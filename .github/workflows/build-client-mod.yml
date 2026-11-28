@@ -3,7 +3,12 @@ name: Build Aetheria Client Mod
 on:
   push:
     paths:
+      - 'common/**'
+      - 'mc26_*/**'
+      - 'mc1_21_*/**'
       - 'mod/**'
+      - 'build.gradle'
+      - 'gradle.properties'
       - '.github/workflows/build-client-mod.yml'
   workflow_dispatch:
 
@@ -20,7 +25,6 @@ jobs:
         with:
           gradle-version: '9.7.1'
       - name: Build 1.21.1, 1.21.11, 26.1, 26.2, 26.3
-        working-directory: mod
         run: gradle buildAllModern --no-daemon
       - uses: actions/upload-artifact@v4
         with:
