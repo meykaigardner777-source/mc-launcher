@@ -21,7 +21,10 @@ public final class ClientState {
     private static volatile double stickyTargetDist = 0.0;
     private static volatile long stickyTargetUntilMs = 0L;
     private static volatile boolean activeSeedFlag = false;
+    private static volatile long activeSeedValue = 0L;
 
+    public static void setActiveSeed(long seed, boolean active) { activeSeedValue = seed; activeSeedFlag = active; }
+    public static long getActiveSeed() { return activeSeedValue; }
     public static void setActiveSeedFlag(boolean active) { activeSeedFlag = active; }
     public static boolean hasActiveSeed() { return activeSeedFlag; }
 

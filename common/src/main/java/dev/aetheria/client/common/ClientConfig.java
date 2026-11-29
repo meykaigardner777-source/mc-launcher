@@ -507,7 +507,7 @@ public class ClientConfig {
                     if (e.getValue().isJsonPrimitive()) worldProfiles.put(e.getKey(), e.getValue().getAsString());
                 }
             }
-            worldSeeds.clear(); worldProfiles.clear();
+            worldSeeds.clear();
             if (root.has("worldSeeds") && root.get("worldSeeds").isJsonObject()) {
                 for (Map.Entry<String, JsonElement> e : root.getAsJsonObject("worldSeeds").entrySet()) {
                     if (e.getValue().isJsonPrimitive()) worldSeeds.put(e.getKey(), e.getValue().getAsString());
@@ -667,5 +667,5 @@ public class ClientConfig {
     public void toggleModule(HudModule m) { m.enabled = !m.enabled; if (m.optId != null) options.put(m.optId, new JsonPrimitive(Boolean.valueOf(m.enabled))); save(); }
     public double getZoomFactor() { return Math.max(1.5, getDouble("cam_zoom_fac", 4.0)); }
     public void resetLayout() { Map<String, JsonElement> kept = new LinkedHashMap<String, JsonElement>(options); initDefaults(); options.putAll(kept); save(); }
-    public void resetAll() { options.clear(); waypoints.clear(); lootedStructures.clear(); visitedStructures.clear(); worldSeeds.clear(); worldProfiles.clear(); resetTitleLayout(); initDefaults(); save(); }
+    public void resetAll() { options.clear(); waypoints.clear(); lootedStructures.clear(); visitedStructures.clear(); worldSeeds.clear(); resetTitleLayout(); initDefaults(); save(); }
 }
