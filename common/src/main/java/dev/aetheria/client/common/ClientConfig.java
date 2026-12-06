@@ -24,7 +24,6 @@ public class ClientConfig {
     public final Set<String> lootedStructures = new LinkedHashSet<String>();
     public final Set<String> visitedStructures = new LinkedHashSet<String>();
     public final Map<String, String> worldSeeds = new LinkedHashMap<String, String>();
-    public final Map<String, String> worldProfiles = new LinkedHashMap<String, String>();
 
     public static class Waypoint {
         public String id, name, dimension = "minecraft:overworld", worldId = "global", color = "#22d3ee", style = "global";
@@ -106,7 +105,6 @@ public class ClientConfig {
             if (old != null) fresh.enabled = old.enabled;
             titleWidgets.put(id, fresh);
         }
-        if (getBool("profile_auto_world", true) && ClientState.getCurrentWorldKey() != null && !"global".equals(ClientState.getCurrentWorldKey())) { worldProfiles.put(ClientState.getCurrentWorldKey(), activeProfile); }
         save();
     }
 
@@ -231,16 +229,6 @@ public class ClientConfig {
         setDefaultOpt("minimap_seed", ""); setDefaultOpt("minimap_hide_looted", Boolean.FALSE);
         setDefaultOpt("worldmap_chunk_grid", Boolean.FALSE); setDefaultOpt("minimap_coords", Boolean.TRUE);
         setDefaultOpt("tab_numeric_ping", Boolean.TRUE); setDefaultOpt("tab_ping_suffix", Boolean.TRUE);
-        setDefaultOpt("target_sticky", Boolean.TRUE); setDefaultOpt("armor_low_alert", Boolean.TRUE);
-        setDefaultOpt("bo_enabled", Boolean.FALSE); setDefaultOpt("bo_hide_vanilla", Boolean.TRUE); setDefaultOpt("bo_chroma", Boolean.FALSE);
-        setDefaultOpt("bo_color", "#22d3ee"); setDefaultOpt("bo_fill_alpha", Double.valueOf(0.12)); setDefaultOpt("bo_line_width", Double.valueOf(2.0));
-        setDefaultOpt("vis_time_mode", "vanilla"); setDefaultOpt("vis_weather_mode", "vanilla");
-        setDefaultOpt("vis_no_fog", Boolean.FALSE); setDefaultOpt("vis_clear_lava_water", Boolean.FALSE);
-        setDefaultOpt("vis_no_pumpkin", Boolean.FALSE); setDefaultOpt("vis_no_spyglass", Boolean.FALSE); setDefaultOpt("vis_no_portal_overlay", Boolean.FALSE); setDefaultOpt("vis_no_vignette", Boolean.FALSE);
-        setDefaultOpt("part_crit_mult", Integer.valueOf(1)); setDefaultOpt("part_hide_rain", Boolean.FALSE); setDefaultOpt("part_hide_portal", Boolean.FALSE); setDefaultOpt("part_hide_dust", Boolean.FALSE);
-        setDefaultOpt("chat_compact", Boolean.TRUE); setDefaultOpt("chat_timestamps", Boolean.FALSE);
-        setDefaultOpt("chat_mention_highlight", Boolean.TRUE); setDefaultOpt("chat_mention_sound", Boolean.TRUE); setDefaultOpt("chat_coord_picker", Boolean.TRUE);
-        setDefaultOpt("wp_auto_clear_death", Boolean.FALSE); setDefaultOpt("minimap_slime", Boolean.FALSE); setDefaultOpt("profile_auto_world", Boolean.TRUE);
         setDefaultOpt("struct_village", Boolean.TRUE); setDefaultOpt("struct_monument", Boolean.TRUE); setDefaultOpt("struct_outpost", Boolean.TRUE);
         setDefaultOpt("struct_mansion", Boolean.TRUE); setDefaultOpt("struct_trial_chamber", Boolean.TRUE); setDefaultOpt("struct_ancient_city", Boolean.TRUE);
         setDefaultOpt("struct_portal", Boolean.TRUE); setDefaultOpt("struct_temple", Boolean.TRUE); setDefaultOpt("struct_fortress", Boolean.TRUE);
@@ -262,67 +250,6 @@ public class ClientConfig {
         HudModule m = new HudModule(); m.id = id; m.label = label; m.category = cat; m.optId = optId; m.enabled = en; m.x = x; m.y = y; m.anchor = anc; m.desc = desc; hudModules.put(id, m);
     }
 
-    public synchronized String getWorldProfile(String worldKey) {
-        return (worldKey != null && !worldKey.isEmpty()) ? worldProfiles.get(worldKey) : null;
-    }
-    public synchronized void setWorldProfile(String worldKey, String prof) {
-        if (worldKey != null && !worldKey.isEmpty() && prof != null && !prof.isEmpty()) { worldProfiles.put(worldKey, prof); save(); }
-    }
-    public synchronized String exportProfileCode() {
-        JsonObject root = new JsonObject();
-        root.addProperty("profile", activeProfile);
-        JsonObject mods = new JsonObject();
-        for (Map.Entry<String, HudModule> e : hudModules.entrySet()) {
-            HudModule m = e.getValue();
-            JsonObject o = new JsonObject();
-            o.addProperty("en", Boolean.valueOf(m.enabled));
-            o.addProperty("x", Double.valueOf(Math.round(m.x * 1000.0) / 1000.0));
-            o.addProperty("y", Double.valueOf(Math.round(m.y * 1000.0) / 1000.0));
-            o.addProperty("sc", Double.valueOf(Math.round(m.scale * 100.0) / 100.0));
-            o.addProperty("op", Double.valueOf(Math.round(m.opacity * 100.0) / 100.0));
-            o.addProperty("rad", Integer.valueOf(m.borderRadius));
-            o.addProperty("bg", Boolean.valueOf(m.bg)); o.addProperty("brd", Boolean.valueOf(m.border));
-            o.addProperty("col", m.color); o.addProperty("bgc", m.bgColor); o.addProperty("anc", m.anchor);
-            mods.add(e.getKey(), o);
-        }
-        root.add("mods", mods);
-        root.addProperty("accent", getString("ui_accent", "white"));
-        root.addProperty("accentCustom", getString("ui_accent_custom", "#ff3333"));
-        return "AETH1:" + Base64.getEncoder().encodeToString(GSON.toJson(root).getBytes(StandardCharsets.UTF_8));
-    }
-    public synchronized boolean importProfileCode(String code) {
-        if (code == null) return false;
-        String t = code.trim();
-        if (t.startsWith("AETH1:")) t = t.substring(6);
-        try {
-            String json = new String(Base64.getDecoder().decode(t), StandardCharsets.UTF_8);
-            JsonObject root = new JsonParser().parse(json).getAsJsonObject();
-            if (root.has("profile")) activeProfile = root.get("profile").getAsString();
-            if (root.has("accent")) options.put("ui_accent", new JsonPrimitive(root.get("accent").getAsString()));
-            if (root.has("accentCustom")) options.put("ui_accent_custom", new JsonPrimitive(root.get("accentCustom").getAsString()));
-            if (root.has("mods") && root.get("mods").isJsonObject()) {
-                for (Map.Entry<String, JsonElement> e : root.getAsJsonObject("mods").entrySet()) {
-                    HudModule m = hudModules.get(e.getKey());
-                    if (m == null || !e.getValue().isJsonObject()) continue;
-                    JsonObject o = e.getValue().getAsJsonObject();
-                    if (o.has("en")) setModuleEnabledSilent(m, o.get("en").getAsBoolean());
-                    if (o.has("x")) m.x = o.get("x").getAsDouble();
-                    if (o.has("y")) m.y = o.get("y").getAsDouble();
-                    if (o.has("sc")) m.scale = Math.max(0.25, Math.min(4.0, o.get("sc").getAsDouble()));
-                    if (o.has("op")) m.opacity = Math.max(0.0, Math.min(1.0, o.get("op").getAsDouble()));
-                    if (o.has("rad")) m.borderRadius = Math.max(0, Math.min(30, o.get("rad").getAsInt()));
-                    if (o.has("bg")) m.bg = o.get("bg").getAsBoolean();
-                    if (o.has("brd")) m.border = o.get("brd").getAsBoolean();
-                    if (o.has("col")) m.color = o.get("col").getAsString();
-                    if (o.has("bgc")) m.bgColor = o.get("bgc").getAsString();
-                    if (o.has("anc")) m.anchor = o.get("anc").getAsString();
-                }
-            }
-            if (getBool("profile_auto_world", true) && ClientState.getCurrentWorldKey() != null && !"global".equals(ClientState.getCurrentWorldKey())) { worldProfiles.put(ClientState.getCurrentWorldKey(), activeProfile); }
-        save();
-            return true;
-        } catch (Exception ignored) { return false; }
-    }
     public synchronized String getWorldSeed(String worldKey) {
         if (worldKey != null && !worldKey.isEmpty()) {
             String s = worldSeeds.get(worldKey);
@@ -338,7 +265,6 @@ public class ClientConfig {
         }
         options.put("minimap_seed", new JsonPrimitive(clean));
         ClientState.markSeedDirty();
-        if (getBool("profile_auto_world", true) && ClientState.getCurrentWorldKey() != null && !"global".equals(ClientState.getCurrentWorldKey())) { worldProfiles.put(ClientState.getCurrentWorldKey(), activeProfile); }
         save();
     }
     public synchronized boolean isStructureLooted(String key) { return key != null && lootedStructures.contains(key); }
@@ -346,7 +272,6 @@ public class ClientConfig {
     public synchronized void toggleStructureLooted(String key) {
         if (key == null || key.isEmpty()) return;
         if (!lootedStructures.remove(key)) lootedStructures.add(key);
-        if (getBool("profile_auto_world", true) && ClientState.getCurrentWorldKey() != null && !"global".equals(ClientState.getCurrentWorldKey())) { worldProfiles.put(ClientState.getCurrentWorldKey(), activeProfile); }
         save();
     }
     public synchronized void markStructureVisited(String key) {
@@ -355,7 +280,6 @@ public class ClientConfig {
     public synchronized void setAllStructureFilters(boolean en) {
         String[] keys = {"struct_village","struct_monument","struct_outpost","struct_mansion","struct_trial_chamber","struct_ancient_city","struct_portal","struct_temple","struct_fortress","struct_bastion","struct_stronghold","struct_end_city"};
         for (int i = 0; i < keys.length; i++) options.put(keys[i], new JsonPrimitive(Boolean.valueOf(en)));
-        if (getBool("profile_auto_world", true) && ClientState.getCurrentWorldKey() != null && !"global".equals(ClientState.getCurrentWorldKey())) { worldProfiles.put(ClientState.getCurrentWorldKey(), activeProfile); }
         save();
     }
 
@@ -416,7 +340,6 @@ public class ClientConfig {
         else if ("SMP".equalsIgnoreCase(name)) enableOnly(new String[]{"fps","coords","ping","server_tps","server_ip","player_count","waypoints","death_loc","totem_count","armor","potions","session","hotbar","scoreboard"});
         else if ("Minimal".equalsIgnoreCase(name)) enableOnly(new String[]{"fps","coords","ping","hotbar"});
         else if ("Cinematic".equalsIgnoreCase(name)) enableOnly(new String[]{"zoom_indicator"});
-        if (getBool("profile_auto_world", true) && ClientState.getCurrentWorldKey() != null && !"global".equals(ClientState.getCurrentWorldKey())) { worldProfiles.put(ClientState.getCurrentWorldKey(), activeProfile); }
         save();
     }
     public void cycleProfilePreset() {
@@ -500,12 +423,6 @@ public class ClientConfig {
             if (root.has("lootedStructures") && root.get("lootedStructures").isJsonArray()) {
                 lootedStructures.clear();
                 for (JsonElement el : root.getAsJsonArray("lootedStructures")) if (el.isJsonPrimitive()) lootedStructures.add(el.getAsString());
-            }
-            worldProfiles.clear();
-            if (root.has("worldProfiles") && root.get("worldProfiles").isJsonObject()) {
-                for (Map.Entry<String, JsonElement> e : root.getAsJsonObject("worldProfiles").entrySet()) {
-                    if (e.getValue().isJsonPrimitive()) worldProfiles.put(e.getKey(), e.getValue().getAsString());
-                }
             }
             worldSeeds.clear();
             if (root.has("worldSeeds") && root.get("worldSeeds").isJsonObject()) {
@@ -640,10 +557,6 @@ public class ClientConfig {
         for (Map.Entry<String, String> e : worldSeeds.entrySet()) wsObj.addProperty(e.getKey(), e.getValue());
         root.add("worldSeeds", wsObj);
 
-        JsonObject wpObj = new JsonObject();
-        for (Map.Entry<String, String> e : worldProfiles.entrySet()) wpObj.addProperty(e.getKey(), e.getValue());
-        root.add("worldProfiles", wpObj);
-
         JsonObject opts = new JsonObject();
         for (Map.Entry<String, JsonElement> e : options.entrySet()) opts.add(e.getKey(), e.getValue());
         root.add("options", opts);
@@ -661,7 +574,6 @@ public class ClientConfig {
     public void setOption(String id, Object val) {
         options.put(id, GSON.toJsonTree(val));
         for (HudModule m : hudModules.values()) if (id.equals(m.optId) && val instanceof Boolean) m.enabled = ((Boolean) val).booleanValue();
-        if (getBool("profile_auto_world", true) && ClientState.getCurrentWorldKey() != null && !"global".equals(ClientState.getCurrentWorldKey())) { worldProfiles.put(ClientState.getCurrentWorldKey(), activeProfile); }
         save();
     }
     public void toggleModule(HudModule m) { m.enabled = !m.enabled; if (m.optId != null) options.put(m.optId, new JsonPrimitive(Boolean.valueOf(m.enabled))); save(); }

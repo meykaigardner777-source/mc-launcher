@@ -46,10 +46,6 @@ public class SharedModMenu {
         ALL_MODS.add(new ModEntry("hit_color", "Hit Colorizer", "pvp", "Custom damage tint & chroma flash on hit targets"));
         ALL_MODS.add(new ModEntry("hitboxes", "Custom Hitboxes", "pvp", "Customizable 3D hitboxes, eye line & live preview"));
         ALL_MODS.add(new ModEntry("block_break", "Block Break FX", "visuals", "5 custom 3D block breaking animations + preview"));
-        ALL_MODS.add(new ModEntry("block_outline", "Block Outline", "visuals", "Custom wireframe & fill on targeted block"));
-        ALL_MODS.add(new ModEntry("world_env", "Time & Weather", "visuals", "Client sky time, weather, fog & overlay cleaners"));
-        ALL_MODS.add(new ModEntry("particles", "Particles", "pvp", "Crit hit multiplier & clutter particle filters"));
-        ALL_MODS.add(new ModEntry("chat_mod", "Chat & Coords", "utility", "Compact dupes, timestamps, mentions & WP picker"));
         for (ClientConfig.HudModule m : ClientConfig.get().hudModules.values()) {
             if (REAL_HUDS.contains(m.id)) ALL_MODS.add(new ModEntry(m.id, m.label, m.category, m.desc));
         }
@@ -62,8 +58,6 @@ public class SharedModMenu {
     private static final String[] WP_DIMS = {"minecraft:overworld", "minecraft:the_nether", "minecraft:the_end"};
     private static final String[] WP_NAME_PRESETS = {"Base", "Home", "Portal", "Farm", "Raid", "End", "Stronghold", "Village"};
     private static final String[] BB_STYLES = {"shrink", "expand", "rise", "slide_down", "pulse"};
-    private static final String[] TIME_MODES = {"vanilla", "day", "noon", "sunset", "night", "midnight"};
-    private static final String[] WEATHER_MODES = {"vanilla", "clear", "rain", "thunder"};
     private static final String[] ACC_FILTER_TAGS = {"All", "Main", "PvP", "SMP", "Alt", "Test"};
     private static final String[] ANCHORS = {"top-left","top-center","top-right","mid-left","center","mid-right","bottom-left","bottom-center","bottom-right"};
     private static final String[] BORDER_STYLES = {"solid", "dashed", "gradient"};
@@ -972,10 +966,6 @@ public class SharedModMenu {
         else if ("hit_color".equals(editingModId)) buildHitColorRows(rows);
         else if ("hitboxes".equals(editingModId)) buildHitboxRows(rows);
         else if ("block_break".equals(editingModId)) buildBlockBreakRows(rows);
-        else if ("block_outline".equals(editingModId)) buildBlockOutlineRows(rows);
-        else if ("world_env".equals(editingModId)) buildWorldEnvRows(rows);
-        else if ("particles".equals(editingModId)) buildParticlesRows(rows);
-        else if ("chat_mod".equals(editingModId)) buildChatModRows(rows);
         else if (isHud) buildHudInspectorRows(rows, cfg.hudModules.get(editingModId));
         return renderScrollableRows(g, rows, cx, listTop, cw - 10, (cy + ch) - listTop, cw, mx, my, click, accent, accentFg, menuRad);
     }
@@ -992,7 +982,6 @@ public class SharedModMenu {
                 rows.add(sliderRow("Global Waypoint Size", "Multiplier for all waypoints (0.40x-2.50x)", "wp_scale", 0.40, 2.50, 0.05, false));
                 rows.add(cycleRow("Waypoint Style", "Lunar Card, Block Highlighter, Dot, or Tall Beacon", "wp_style", WP_STYLES));
                 rows.add(boolRow("Auto Death Waypoint", "Automatically mark where you died", "wp_auto_death", true));
-                rows.add(boolRow("Auto-Clear Death WP (6m)", "Remove death marker when you walk back within 6m", "wp_auto_clear_death", false));
                 rows.add(boolRow("World Markers", "Show floating markers / block highlights in world", "wp_world_markers", true));
                 rows.add(boolRow("Vertical Beacon Beams", "Draw translucent beam above marker", "wp_beam_beacon", true));
                 rows.add(boolRow("Show Distance (m)", "Display meter distance inside tag", "wp_show_dist", true));
@@ -1011,7 +1000,6 @@ public class SharedModMenu {
                 rows.add(boolRow("Hide Looted Structures", "Hide structures marked as Looted on Worldmap", "minimap_hide_looted", false));
                 rows.add(boolRow("Worldmap Chunk Grid", "Show 16x16 chunk borders on Worldmap", "worldmap_chunk_grid", false));
                 rows.add(boolRow("Minimap Coordinates", "Show XYZ pill at bottom of minimap", "minimap_coords", true));
-                rows.add(boolRow("Slime Chunk Overlay", "Highlight slime chunks on Worldmap (needs seed)", "minimap_slime", false));
                 rows.add(seedInputRow());
                 rows.add(actionRow("Clear Map Cache", "Wipe saved terrain tiles for this world/dimension", "clear_map_cache"));
             }
@@ -1087,12 +1075,10 @@ public class SharedModMenu {
                 rows.add(boolRow("Show Status Icons", "Render effect icons", "potions_show_icon", true));
                 rows.add(boolRow("Blink Low Duration", "Flash under 10s left", "potions_blink", true));
             }
-            if ("armor".equals(m.id)) { rows.add(boolRow("Horizontal Layout", "Side-by-side armor", "armor_horizontal", false)); rows.add(boolRow("Show Durability Text", "Show % or uses", "armor_show_text", true)); rows.add(boolRow("Percentage Mode", "Durability % vs uses", "armor_percent", true)); rows.add(boolRow("Text-Only Mode", "Text instead of icons", "armor_text_mode", false));
-                rows.add(boolRow("Low Armor Alert (<15%)", "Flash red warning on low durability armor", "armor_low_alert", true)); }
+            if ("armor".equals(m.id)) { rows.add(boolRow("Horizontal Layout", "Side-by-side armor", "armor_horizontal", false)); rows.add(boolRow("Show Durability Text", "Show % or uses", "armor_show_text", true)); rows.add(boolRow("Percentage Mode", "Durability % vs uses", "armor_percent", true)); rows.add(boolRow("Text-Only Mode", "Text instead of icons", "armor_text_mode", false)); }
             if ("togglesprint".equals(m.id)) { rows.add(boolRow("Hide HUD Badge", "Keep active without box", "togglesprint_hide_hud", false)); rows.add(boolRow("ToggleSneak", "Tap Sneak to lock crouch", "pvp_togglesneak", false)); }
             if ("pearl_cd".equals(m.id)) rows.add(boolRow("Auto-Hide When Ready", "Hide when ready", "pearl_auto_hide", true));
             if ("shield_cd".equals(m.id)) rows.add(boolRow("Auto-Hide When Ready", "Hide when shield is ready", "shield_auto_hide", true));
-            if ("target_hud".equals(m.id)) rows.add(boolRow("Sticky Target (3.5s)", "Keep last attacked target visible for 3.5 seconds", "target_sticky", true));
             if ("kill_counter".equals(m.id)) rows.add(actionRow("Reset K/D Stats", "Zero session kills & deaths", "kd_reset"));
             if ("fps".equals(m.id)) { rows.add(boolRow("Show 'FPS' Label", "Display 'FPS' suffix", "fps_show_label", true)); rows.add(boolRow("Show 1% Low & Min", "Detailed FPS stats", "fps_detailed", false)); }
             if ("coords".equals(m.id)) { rows.add(boolRow("Show Facing", "Include direction", "coords_facing", true)); rows.add(boolRow("Nether 8:1 Coords", "Auto-convert X/Z", "coords_nether", true)); rows.add(boolRow("Compact Line", "Single-line XYZ", "coords_compact", false)); }
@@ -1160,9 +1146,6 @@ public class SharedModMenu {
 
     private boolean renderProfilesPage(UiBridge.UiDraw g, int cx, int cy, int cw, int ch, int mx, int my, boolean click, int accent, int accentFg, int menuRad) {
         List<SettingRow> rows = new ArrayList<SettingRow>();
-        rows.add(boolRow("Auto-Profile Per World", "Remember active profile separately for each server/world", "profile_auto_world", true));
-        rows.add(actionRow("Export Profile Code", "Copy HUD layout + theme code to clipboard", "prof_export"));
-        rows.add(actionRow("Import Profile Code", "Apply AETH1:... layout code from clipboard", "prof_import"));
         rows.add(profileRow("PvP", "FPS, Ping, CPS, Keystrokes, Target HUD, Combo, Reach, Potions, Armor & Scoreboard"));
         rows.add(profileRow("Survival", "Coords + Nether, Biome, Light Level, Day/Weather, Waypoints, Scoreboard & WAILA"));
         rows.add(profileRow("SMP", "Coords, Ping, TPS, Server IP, Players, Waypoints, Death Tracker, Totems & Scoreboard"));
@@ -1170,6 +1153,7 @@ public class SharedModMenu {
         rows.add(profileRow("Cinematic", "Zero clutter - hides HUDs except active Zoom badge"));
         return renderScrollableRows(g, rows, cx, cy, cw - 10, ch, cw, mx, my, click, accent, accentFg, menuRad);
     }
+
     private boolean renderScrollableRows(UiBridge.UiDraw g, List<SettingRow> rows, int cx, int listY, int rw, int listH, int cw, int mx, int my, boolean click, int accent, int accentFg, int menuRad) {
         int totalH = 0; for (int i = 0; i < rows.size(); i++) totalH += rows.get(i).height() + 6;
         maxScrollPx = Math.max(0, totalH - listH); if (targetScrollPx > maxScrollPx) targetScrollPx = maxScrollPx;
@@ -1227,37 +1211,6 @@ public class SharedModMenu {
         if (!foldedAccordions.contains("hb_style")) { rows.add(boolRow("Enable Custom Hitboxes", "Render customized 3D entity hitboxes", "hb_enabled", false)); rows.add(boolRow("Only When F3+B Active", "Show custom hitboxes only when vanilla F3+B is on", "hb_only_f3b", false)); rows.add(boolRow("Chroma RGB Hitboxes", "Rainbow animated hitbox outlines", "hb_chroma", false)); rows.add(colorRow("Hitbox Color", "opt:hb_color")); rows.add(sliderRow("Line Width", "Stroke thickness (1.0 - 4.0)", "hb_line_width", 1.0, 4.0, 0.5, false)); rows.add(sliderRow("Fill Opacity", "Translucent inner box fill (0% - 50%)", "hb_fill_alpha", 0.0, 0.50, 0.02, false)); }
         rows.add(accordionRow("hb_targets", "TARGETS & LINES"));
         if (!foldedAccordions.contains("hb_targets")) { rows.add(boolRow("Show Eye-Height Line", "Red eye-level bounding ring", "hb_eye_line", true)); rows.add(boolRow("Show Look Vector", "Blue facing sightline", "hb_look_vec", true)); rows.add(boolRow("Players", "Show on other players", "hb_players", true)); rows.add(boolRow("Mobs / Living", "Show on mobs & animals", "hb_mobs", true)); rows.add(boolRow("Projectiles", "Show on arrows, pearls & fireballs", "hb_projectiles", true)); rows.add(boolRow("Dropped Items", "Show on item drops", "hb_items", false)); rows.add(boolRow("Hide Self (3rd Person)", "Hide your own hitbox", "hb_hide_self", true)); }
-    }
-    private void buildBlockOutlineRows(List<SettingRow> rows) {
-        rows.add(boolRow("Enable Block Outline", "Custom wireframe & translucent fill on targeted block", "bo_enabled", false));
-        rows.add(boolRow("Hide Vanilla Wireframe", "Disable default black outline when enabled", "bo_hide_vanilla", true));
-        rows.add(boolRow("Chroma RGB Outline", "Animated rainbow block outline", "bo_chroma", false));
-        rows.add(colorRow("Outline Color", "opt:bo_color"));
-        rows.add(sliderRow("Fill Opacity", "Inner face tint alpha (0% - 50%)", "bo_fill_alpha", 0.0, 0.50, 0.02, false));
-        rows.add(sliderRow("Line Width", "Wireframe thickness (1.0 - 4.0)", "bo_line_width", 1.0, 4.0, 0.5, false));
-    }
-    private void buildWorldEnvRows(List<SettingRow> rows) {
-        rows.add(cycleRow("Client Sky Time", "Override sky time locally (Day, Noon, Sunset, Night, Midnight)", "vis_time_mode", TIME_MODES));
-        rows.add(cycleRow("Client Weather", "Override rain/thunder locally", "vis_weather_mode", WEATHER_MODES));
-        rows.add(boolRow("No World Fog", "Remove atmospheric & render distance fog", "vis_no_fog", false));
-        rows.add(boolRow("Clear Lava & Water Fog", "See clearly underwater and in lava", "vis_clear_lava_water", false));
-        rows.add(boolRow("No Pumpkin Overlay", "Hide carved pumpkin head blur", "vis_no_pumpkin", false));
-        rows.add(boolRow("No Spyglass Overlay", "Hide dark spyglass frame", "vis_no_spyglass", false));
-        rows.add(boolRow("No Portal Overlay", "Hide purple Nether portal swirl", "vis_no_portal_overlay", false));
-        rows.add(boolRow("No Vignette", "Remove dark screen edge vignette", "vis_no_vignette", false));
-    }
-    private void buildParticlesRows(List<SettingRow> rows) {
-        rows.add(sliderRow("Crit Particle Multiplier", "Multiply melee hit crit particles (1x - 5x)", "part_crit_mult", 1, 5, 1, true));
-        rows.add(boolRow("Hide Rain Particles", "Remove rain splash particles for clean FPS", "part_hide_rain", false));
-        rows.add(boolRow("Hide Portal Particles", "Remove portal particle clutter", "part_hide_portal", false));
-        rows.add(boolRow("Hide Block Dust", "Remove block-breaking & falling dust particles", "part_hide_dust", false));
-    }
-    private void buildChatModRows(List<SettingRow> rows) {
-        rows.add(boolRow("Chat Coordinate Picker", "Show '+ WP from Chat' button to assign X/Y/Z from chat numbers", "chat_coord_picker", true));
-        rows.add(boolRow("Compact Duplicate Chat", "Collapse repeated chat lines into [x2], [x3]", "chat_compact", true));
-        rows.add(boolRow("Chat Timestamps", "Prepend [HH:mm] to incoming messages", "chat_timestamps", false));
-        rows.add(boolRow("Highlight Mentions", "Highlight messages containing your username", "chat_mention_highlight", true));
-        rows.add(boolRow("Mention Ping Sound", "Play subtle audio chime when mentioned", "chat_mention_sound", true));
     }
     private void buildBlockBreakRows(List<SettingRow> rows) { rows.add(blockBreakPreviewRow()); rows.add(boolRow("Enable Block Break FX", "Render custom 3D animation while mining", "bb_enabled", false)); rows.add(cycleRow("Animation Style (5x)", "Shrink, Expand, Rise, Slide Down, or Pulse", "bb_style", BB_STYLES)); rows.add(boolRow("Progress Color Gradient", "Shift Green -> Yellow -> Red as block breaks", "bb_progress_color", true)); rows.add(colorRow("Static Accent Color", "opt:bb_color")); rows.add(sliderRow("Fill Opacity", "Inner block highlight alpha (0% - 60%)", "bb_fill_alpha", 0.0, 0.60, 0.05, false)); rows.add(sliderRow("Outline Width", "Wireframe thickness (1.0 - 4.0)", "bb_line_width", 1.0, 4.0, 0.5, false)); rows.add(boolRow("Hide Vanilla Cracks", "Disable default crack texture when enabled", "bb_hide_vanilla", false)); }
 
@@ -1627,15 +1580,13 @@ public class SharedModMenu {
             @Override public boolean renderOrHandle(UiBridge.UiDraw g, int x, int y, int w, int mx, int my, boolean click, int accent, int accentFg, int menuRad) {
                 if (!click) { g.drawRoundedRect(x, y, w, 36, menuRad, 0xFF14141B); g.text(label, x + 12, y + 8, ClientState.UI_TEXT, false); g.text(desc, x + 12, y + 20, ClientState.UI_TEXT_DIM, false); }
                 boolean prim = "wp_add".equals(actId) || "homescreen_cfg".equals(actId) || "open_worldmap".equals(actId) || "struct_all_on".equals(actId);
-                if (drawBtn(g, "act_" + actId, x + w - 74, y + 8, 64, 20, Math.max(2, menuRad / 2), "wp_add".equals(actId) ? "Add" : (("homescreen_cfg".equals(actId) || "open_worldmap".equals(actId)) ? "Open" : ("struct_all_on".equals(actId) ? "All ON" : ("struct_all_off".equals(actId) ? "All OFF" : ("clear_map_cache".equals(actId) ? "Clear" : ("prof_export".equals(actId) ? "Copy" : ("prof_import".equals(actId) ? "Paste" : "Run")))))), prim ? accent : 0xFF3B1A1E, prim ? accentFg : ClientState.UI_TEXT, prim, mx, my, click)) {
+                if (drawBtn(g, "act_" + actId, x + w - 74, y + 8, 64, 20, Math.max(2, menuRad / 2), "wp_add".equals(actId) ? "Add" : (("homescreen_cfg".equals(actId) || "open_worldmap".equals(actId)) ? "Open" : ("struct_all_on".equals(actId) ? "All ON" : ("struct_all_off".equals(actId) ? "All OFF" : ("clear_map_cache".equals(actId) ? "Clear" : "Run")))), prim ? accent : 0xFF3B1A1E, prim ? accentFg : ClientState.UI_TEXT, prim, mx, my, click)) {
                     if ("wp_add".equals(actId)) ClientConfig.get().addWaypointAt("WP #" + (ClientConfig.get().waypoints.size() + 1), ClientState.getPlayerX(), ClientState.getPlayerY(), ClientState.getPlayerZ(), ClientState.getPlayerDim(), ClientState.getCurrentWorldKey());
                     else if ("homescreen_cfg".equals(actId)) { activeMenu = "title_screen"; clearSubEdits(); resetScroll(); }
                     else if ("open_worldmap".equals(actId)) { if (hostActions != null) hostActions.openWorldMap(); }
                     else if ("struct_all_on".equals(actId)) ClientConfig.get().setAllStructureFilters(true);
                     else if ("struct_all_off".equals(actId)) ClientConfig.get().setAllStructureFilters(false);
                     else if ("clear_map_cache".equals(actId)) ClientState.markMapCacheDirty();
-                    else if ("prof_export".equals(actId)) { if (uiHostBridge != null) uiHostBridge.setClipboardText(ClientConfig.get().exportProfileCode()); }
-                    else if ("prof_import".equals(actId)) { if (uiHostBridge != null) ClientConfig.get().importProfileCode(uiHostBridge.clipboardText()); }
                     else if ("kd_reset".equals(actId)) ClientState.resetKd();
                     else if ("reset_layout".equals(actId)) ClientConfig.get().resetLayout();
                     else if ("reset_all".equals(actId)) ClientConfig.get().resetAll();
@@ -1686,9 +1637,6 @@ public class SharedModMenu {
         if ("hb_fill_alpha".equals(key)) return cfg.getDouble("hb_fill_alpha", 0.12);
         if ("bb_line_width".equals(key)) return cfg.getDouble("bb_line_width", 2.5);
         if ("bb_fill_alpha".equals(key)) return cfg.getDouble("bb_fill_alpha", 0.30);
-        if ("bo_line_width".equals(key)) return cfg.getDouble("bo_line_width", 2.0);
-        if ("bo_fill_alpha".equals(key)) return cfg.getDouble("bo_fill_alpha", 0.12);
-        if ("part_crit_mult".equals(key)) return cfg.getDouble("part_crit_mult", 1);
         if ("pvp_small_totem_scale".equals(key)) return cfg.getDouble("pvp_small_totem_scale", 0.60);
         if ("pvp_small_totem_y".equals(key)) return cfg.getDouble("pvp_small_totem_y", -0.12);
         if (key.startsWith("vm_")) return cfg.getDouble(key, key.endsWith("_scale") ? 1.0 : 0.0);
@@ -1735,8 +1683,6 @@ public class SharedModMenu {
         else if ("xhair_thick".equals(key)) cfg.setOption("pvp_xhair_thick", Integer.valueOf((int) Math.round(snapped)));
         else if ("xhair_range".equals(key)) cfg.setOption("pvp_xhair_target_range", Integer.valueOf((int) Math.round(snapped)));
         else if ("zoom_fac".equals(key)) cfg.setOption("cam_zoom_fac", Integer.valueOf((int) Math.round(snapped)));
-        else if ("part_crit_mult".equals(key)) cfg.setOption("part_crit_mult", Integer.valueOf((int) Math.round(snapped)));
-        else if ("bo_line_width".equals(key) || "bo_fill_alpha".equals(key)) cfg.setOption(key, Double.valueOf(Math.round(snapped * 100.0) / 100.0));
         else if ("fire_offset".equals(key)) cfg.setOption("pvp_low_fire_offset", Double.valueOf(Math.round(snapped * 100.0) / 100.0));
         else if ("cam_fov_factor".equals(key) || "pvp_hurtcam_factor".equals(key) || key.startsWith("pvp_low_shield_") || "pvp_hit_color_alpha".equals(key) || key.startsWith("hb_") || key.startsWith("bb_") || key.startsWith("vm_") || key.startsWith("pvp_small_totem_")) {
             cfg.setOption(key, Double.valueOf(Math.round(snapped * 100.0) / 100.0));
@@ -1797,10 +1743,6 @@ public class SharedModMenu {
         if ("hit_color".equals(id)) return cfg.getBool("pvp_hit_color", false);
         if ("hitboxes".equals(id)) return cfg.getBool("hb_enabled", false);
         if ("block_break".equals(id)) return cfg.getBool("bb_enabled", false);
-        if ("block_outline".equals(id)) return cfg.getBool("bo_enabled", false);
-        if ("world_env".equals(id)) return !"vanilla".equalsIgnoreCase(cfg.getString("vis_time_mode", "vanilla")) || !"vanilla".equalsIgnoreCase(cfg.getString("vis_weather_mode", "vanilla")) || cfg.getBool("vis_no_fog", false) || cfg.getBool("vis_clear_lava_water", false) || cfg.getBool("vis_no_pumpkin", false) || cfg.getBool("vis_no_spyglass", false) || cfg.getBool("vis_no_portal_overlay", false) || cfg.getBool("vis_no_vignette", false);
-        if ("particles".equals(id)) return cfg.getDouble("part_crit_mult", 1.0) > 1.1 || cfg.getBool("part_hide_rain", false) || cfg.getBool("part_hide_portal", false) || cfg.getBool("part_hide_dust", false);
-        if ("chat_mod".equals(id)) return cfg.getBool("chat_coord_picker", true) || cfg.getBool("chat_compact", true) || cfg.getBool("chat_timestamps", false) || cfg.getBool("chat_mention_highlight", true);
         ClientConfig.HudModule m = cfg.hudModules.get(id); return m != null && m.enabled;
     }
 
@@ -1818,10 +1760,6 @@ public class SharedModMenu {
         else if ("hit_color".equals(id)) cfg.setOption("pvp_hit_color", Boolean.valueOf(!cfg.getBool("pvp_hit_color", false)));
         else if ("hitboxes".equals(id)) cfg.setOption("hb_enabled", Boolean.valueOf(!cfg.getBool("hb_enabled", false)));
         else if ("block_break".equals(id)) cfg.setOption("bb_enabled", Boolean.valueOf(!cfg.getBool("bb_enabled", false)));
-        else if ("block_outline".equals(id)) cfg.setOption("bo_enabled", Boolean.valueOf(!cfg.getBool("bo_enabled", false)));
-        else if ("world_env".equals(id)) cfg.setOption("vis_no_fog", Boolean.valueOf(!cfg.getBool("vis_no_fog", false)));
-        else if ("particles".equals(id)) cfg.setOption("part_crit_mult", Integer.valueOf(cfg.getDouble("part_crit_mult", 1.0) > 1.1 ? 1 : 2));
-        else if ("chat_mod".equals(id)) cfg.setOption("chat_coord_picker", Boolean.valueOf(!cfg.getBool("chat_coord_picker", true)));
         else { ClientConfig.HudModule m = cfg.hudModules.get(id); if (m != null) cfg.toggleModule(m); }
     }
 

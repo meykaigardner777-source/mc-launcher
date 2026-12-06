@@ -3,7 +3,6 @@ package dev.aetheria.client.common;
 import java.lang.management.GarbageCollectorMXBean;
 import java.lang.management.ManagementFactory;
 import java.util.*;
-import java.util.regex.*;
 
 public final class ClientState {
     public static final long START_TIME_MS = System.currentTimeMillis();
@@ -16,74 +15,6 @@ public final class ClientState {
     private static long lastZoomFrameNs = 0L, lastHitTimeMs = 0L;
     private static int comboCount = 0, swingsTotal = 0, swingsLanded = 0, killCount = 0, deathCount = 0;
     private static double lastReachBlocks = 0.0;
-    private static volatile String stickyTargetName = "";
-    private static volatile float stickyTargetHp = 0.0F, stickyTargetMaxHp = 20.0F, stickyTargetAbs = 0.0F;
-    private static volatile double stickyTargetDist = 0.0;
-    private static volatile long stickyTargetUntilMs = 0L;
-    private static volatile boolean activeSeedFlag = false;
-    private static volatile long activeSeedValue = 0L;
-
-    public static void setActiveSeed(long seed, boolean active) { activeSeedValue = seed; activeSeedFlag = active; }
-    public static long getActiveSeed() { return activeSeedValue; }
-    public static void setActiveSeedFlag(boolean active) { activeSeedFlag = active; }
-    public static boolean hasActiveSeed() { return activeSeedFlag; }
-
-    public static void updateStickyTarget(String name, float hp, float maxHp, float abs, double dist) {
-        if (name == null || name.isEmpty() || hp <= 0.0F) return;
-        stickyTargetName = name; stickyTargetHp = hp; stickyTargetMaxHp = Math.max(1.0F, maxHp);
-        stickyTargetAbs = Math.max(0.0F, abs); stickyTargetDist = dist;
-        stickyTargetUntilMs = System.currentTimeMillis() + 3500L;
-    }
-    public static boolean hasStickyTarget() { return System.currentTimeMillis() <= stickyTargetUntilMs && !stickyTargetName.isEmpty() && stickyTargetHp > 0.0F; }
-    public static String getStickyTargetName() { return stickyTargetName; }
-    public static float getStickyTargetHp() { return stickyTargetHp; }
-    public static float getStickyTargetMaxHp() { return stickyTargetMaxHp; }
-    public static float getStickyTargetAbs() { return stickyTargetAbs; }
-    public static double getStickyTargetDist() { return stickyTargetDist; }
-
-    public static class ChatCoordEntry {
-        public final String preview;
-        public final int[] numbers;
-        public final long timeMs;
-        public ChatCoordEntry(String preview, int[] numbers) {
-            this.preview = preview;
-            this.numbers = numbers;
-            this.timeMs = System.currentTimeMillis();
-        }
-    }
-    private static final List<ChatCoordEntry> CHAT_COORD_ENTRIES = new ArrayList<ChatCoordEntry>();
-    private static final Pattern NUM_PATTERN = Pattern.compile("(?<![\\w.])(-?\\d{1,7})(?![\\w.])");
-    private static volatile long lastMentionPingMs = 0L;
-
-    public static synchronized boolean processIncomingChat(String rawText, String selfName) {
-        if (rawText == null || rawText.isEmpty()) return false;
-        String clean = rawText.replaceAll("\\u00a7.", "").trim();
-        if (clean.isEmpty()) return false;
-        String forNums = clean.replaceFirst("^\\[\\d{1,2}:\\d{2}(:\\d{2})?\\]\\s*", "");
-        Matcher m = NUM_PATTERN.matcher(forNums);
-        List<Integer> found = new ArrayList<Integer>();
-        while (m.find() && found.size() < 8) {
-            try { found.add(Integer.valueOf(Integer.parseInt(m.group(1)))); } catch (Exception ignored) {}
-        }
-        if (found.size() >= 2) {
-            int[] arr = new int[found.size()];
-            for (int i = 0; i < found.size(); i++) arr[i] = found.get(i).intValue();
-            String shortTxt = forNums.length() > 44 ? (forNums.substring(0, 42) + "..") : forNums;
-            CHAT_COORD_ENTRIES.add(0, new ChatCoordEntry(shortTxt, arr));
-            if (CHAT_COORD_ENTRIES.size() > 15) CHAT_COORD_ENTRIES.remove(CHAT_COORD_ENTRIES.size() - 1);
-        }
-        if (selfName != null && !selfName.isEmpty() && clean.toLowerCase().contains(selfName.toLowerCase())) {
-            String shortM = clean.length() > 48 ? (clean.substring(0, 46) + "..") : clean;
-            CHAT_MENTIONS.addFirst(shortM);
-            while (CHAT_MENTIONS.size() > 5) CHAT_MENTIONS.removeLast();
-            long now = System.currentTimeMillis();
-            if (now - lastMentionPingMs > 600L) { lastMentionPingMs = now; return true; }
-        }
-        return false;
-    }
-    public static synchronized List<ChatCoordEntry> getChatCoordEntries() {
-        return new ArrayList<ChatCoordEntry>(CHAT_COORD_ENTRIES);
-    }
 
     private static volatile int playerX = 0, playerY = 64, playerZ = 0;
     private static volatile String playerDim = "minecraft:overworld", currentWorldKey = "global";
