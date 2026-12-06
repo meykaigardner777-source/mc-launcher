@@ -13,6 +13,7 @@ import net.minecraft.core.HolderGetter;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
+import net.minecraft.tags.FluidTags;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.biome.Climate;
 import net.minecraft.world.level.biome.MultiNoiseBiomeSource;
@@ -55,7 +56,8 @@ public final class MapEngine {
     private static float lastMiniYaw = 999F;
     private static boolean lastMiniCircle = true;
     private static double lastWmCx = 1e9, lastWmCz = 1e9, lastWmBpp = -1.0;
-    private static boolean lastWmGrid = false;
+    private static boolean lastWmGrid = false, lastWmSlime = false;
+    private static volatile boolean miniTerrainDirty = true, worldTerrainDirty = true;
 
     private static volatile long currentTaskVersion = 0L;
     private static int cachedSeedChunkX = Integer.MIN_VALUE, cachedSeedChunkZ = Integer.MIN_VALUE;
@@ -87,22 +89,22 @@ public final class MapEngine {
             ClientState.markSeedDirty();
             lastMiniX = 1e9;
             lastWmCx = 1e9;
+            miniTerrainDirty = true;
+            worldTerrainDirty = true;
         }
     }
 
     private static void ensureMiniTex(Minecraft mc) {
         if (miniDyn != null || mc == null) return;
-        NativeImage ni = new NativeImage(NativeImage.Format.RGBA, MINI_SZ, MINI_SZ, false);
+        NativeImage ni = new NativeImage(NativeImage.Format.RGBA, MINI_SZ, MINI_SZ, true);
         miniDyn = new DynamicTexture(() -> "aetheria_minimap_terrain_hq", ni);
-        AetheriaCleanFont.enableLinearFilter(miniDyn);
         mc.getTextureManager().register(MINI_TEX, miniDyn);
     }
 
     private static void ensureWorldTex(Minecraft mc) {
         if (worldDyn != null || mc == null) return;
-        NativeImage ni = new NativeImage(NativeImage.Format.RGBA, WORLD_W, WORLD_H, false);
+        NativeImage ni = new NativeImage(NativeImage.Format.RGBA, WORLD_W, WORLD_H, true);
         worldDyn = new DynamicTexture(() -> "aetheria_worldmap_terrain_hq", ni);
-        AetheriaCleanFont.enableLinearFilter(worldDyn);
         mc.getTextureManager().register(WORLD_TEX, worldDyn);
     }
 
@@ -116,6 +118,8 @@ public final class MapEngine {
             SCANNED_STRUCT_CHUNKS.clear();
             lastMiniX = 1e9;
             lastWmCx = 1e9;
+            miniTerrainDirty = true;
+            worldTerrainDirty = true;
         }
 
         int pcx = mc.player.blockPosition().getX() >> 4;
@@ -142,13 +146,13 @@ public final class MapEngine {
             }
         }
 
-        if (now - lastTickScanMs < 90L) return;
+        if (now - lastTickScanMs < 75L) return;
         lastTickScanMs = now;
 
         int sampled = 0;
-        for (int r = 0; r <= 9 && sampled < 16; r++) {
-            for (int dx = -r; dx <= r && sampled < 16; dx++) {
-                for (int dz = -r; dz <= r && sampled < 16; dz++) {
+        for (int r = 0; r <= 14 && sampled < 24; r++) {
+            for (int dx = -r; dx <= r && sampled < 24; dx++) {
+                for (int dz = -r; dz <= r && sampled < 24; dz++) {
                     if (Math.abs(dx) != r && Math.abs(dz) != r) continue;
                     int cx = pcx + dx, cz = pcz + dz;
                     long ck = chunkKey(cx, cz);
@@ -167,21 +171,57 @@ public final class MapEngine {
         }
     }
 
+    private static void scanLoadedAround(Minecraft mc, int centerCx, int centerCz) {
+        if (mc == null || mc.level == null || mc.player == null) return;
+        String dim = mc.level.dimension().identifier().toString();
+        String wKey = McBridge.data(mc).worldKey();
+        boolean isNether = "minecraft:the_nether".equals(dim);
+        int py = mc.player.blockPosition().getY();
+        int sampled = 0;
+        for (int r = 0; r <= 8 && sampled < 16; r++) {
+            for (int dx = -r; dx <= r && sampled < 16; dx++) {
+                for (int dz = -r; dz <= r && sampled < 16; dz++) {
+                    int cx = centerCx + dx, cz = centerCz + dz;
+                    long ck = chunkKey(cx, cz);
+                    if (CHUNK_PIXELS.containsKey(ck)) continue;
+                    LevelChunk chunk = mc.level.getChunkSource().getChunkNow(cx, cz);
+                    if (chunk == null) continue;
+                    sampleChunk(mc, chunk, cx, cz, isNether, py);
+                    sampled++;
+                }
+            }
+        }
+    }
+
     private static void sampleChunk(Minecraft mc, LevelChunk chunk, int cx, int cz, boolean isNether, int playerY) {
         int[] cols = new int[256];
         int[] hgts = new int[256];
         BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
         int minY = mc.level.getMinY();
+        int maxY = minY + mc.level.getHeight() - 1;
 
         for (int lz = 0; lz < 16; lz++) {
             for (int lx = 0; lx < 16; lx++) {
                 int wx = (cx << 4) + lx, wz = (cz << 4) + lz;
-                int y = isNether ? findNetherSurface(chunk, pos, wx, wz, playerY) : chunk.getHeight(Heightmap.Types.WORLD_SURFACE, lx, lz);
+                int y;
+                if (isNether) {
+                    y = findNetherSurface(chunk, pos, wx, wz, playerY);
+                } else {
+                    int hWs = chunk.getHeight(Heightmap.Types.WORLD_SURFACE, lx, lz);
+                    int hMb = chunk.getHeight(Heightmap.Types.MOTION_BLOCKING, lx, lz);
+                    y = Math.max(hWs, hMb);
+                    if (y <= minY + 1) {
+                        y = Math.min(maxY, Math.max(128, playerY + 64));
+                    } else {
+                        y = Math.min(maxY, y);
+                    }
+                }
                 int rgb = 0x1E222A;
                 boolean isWater = false;
                 int waterDepth = 0;
+                int floorLimit = (y <= minY + 1) ? minY : Math.max(minY, y - 48);
 
-                for (int yy = y; yy >= Math.max(minY, y - 16); yy--) {
+                for (int yy = y; yy >= floorLimit; yy--) {
                     pos.set(wx, yy, wz);
                     BlockState st = chunk.getBlockState(pos);
                     if (st.isAir()) continue;
@@ -189,7 +229,7 @@ public final class MapEngine {
                     if (mcCol == null || mcCol.col == 0) continue;
                     rgb = mcCol.col;
                     y = yy;
-                    if (!st.getFluidState().isEmpty() && st.getFluidState().toString().toLowerCase().contains("water")) {
+                    if (!st.getFluidState().isEmpty() && st.getFluidState().is(FluidTags.WATER)) {
                         isWater = true;
                         for (int d = 1; d <= 10 && yy - d >= minY; d++) {
                             pos.set(wx, yy - d, wz);
@@ -206,7 +246,7 @@ public final class MapEngine {
                     float factor = Math.max(0.45F, 1.05F - waterDepth * 0.055F);
                     rgb = (Math.min(255, Math.round(r * factor)) << 16)
                         | (Math.min(255, Math.round(g * factor)) << 8)
-                        | Math.min(255, Math.round(b * Math.min(1.1F, factor + 0.12F)));
+                        | Math.min(255, Math.round(b * Math.min(1.1F, factor + 0.14F)));
                 }
 
                 int idx = (lz << 4) | lx;
@@ -217,7 +257,9 @@ public final class MapEngine {
         long ck = chunkKey(cx, cz);
         CHUNK_PIXELS.put(ck, cols);
         CHUNK_HEIGHTS.put(ck, hgts);
-        if (CHUNK_PIXELS.size() > 6400) {
+        miniTerrainDirty = true;
+        worldTerrainDirty = true;
+        if (CHUNK_PIXELS.size() > 8000) {
             Iterator<Long> it = CHUNK_PIXELS.keySet().iterator();
             for (int k = 0; k < 600 && it.hasNext(); k++) {
                 Long rm = it.next();
@@ -300,7 +342,12 @@ public final class MapEngine {
         final int targetPcz = pcz;
         final String targetDim = dim;
         final String targetWKey = wKey;
-        final RegistryAccess regAccess = mc.level != null ? mc.level.registryAccess() : null;
+        RegistryAccess reg = null;
+        try {
+            if (mc.getSingleplayerServer() != null) reg = mc.getSingleplayerServer().registryAccess();
+        } catch (Throwable ignored) {}
+        if (reg == null && mc.level != null) reg = mc.level.registryAccess();
+        final RegistryAccess regAccess = reg;
         final Minecraft mcInstance = mc;
 
         SEED_WORKER.submit(() -> {
@@ -459,15 +506,16 @@ public final class MapEngine {
 
                 int checkY = "ancient_city".equals(type) ? -51 : ("trial_chamber".equals(type) ? -30 : 72);
                 String biome = sampleBiomeSafe(mc, sampler, cx, cz, wx, checkY, wz);
-                if (biome.isEmpty()) continue;
-
-                if (checkY > 0 && isUndergroundBiome(biome)) {
-                    String upper = sampleBiomeSafe(mc, sampler, cx, cz, wx, 112, wz);
-                    if (!upper.isEmpty()) biome = upper;
+                if (!biome.isEmpty()) {
+                    if (checkY > 0 && isUndergroundBiome(biome)) {
+                        String upper = sampleBiomeSafe(mc, sampler, cx, cz, wx, 112, wz);
+                        if (!upper.isEmpty()) biome = upper;
+                    }
+                    if (!isBiomeValidForStructure(type, salt, biome)) continue;
+                    if ("monument".equals(type) && sampler != null && !hasOceanSurroundings(sampler, wx, wz)) continue;
+                } else if (sampler != null) {
+                    continue;
                 }
-
-                if (!isBiomeValidForStructure(type, salt, biome)) continue;
-                if ("monument".equals(type) && sampler != null && !hasOceanSurroundings(sampler, wx, wz)) continue;
 
                 if (recordChunks != null) recordChunks.add(new long[]{cx, cz});
                 out.add(new ClientState.StructurePin(name, type, wx, wz, dim, wKey, true));
@@ -596,27 +644,47 @@ public final class MapEngine {
         return found ? new int[]{bestX, bestZ} : null;
     }
 
-    private static int sampleShadedPixel(int wx, int wz, boolean showChunkGrid) {
+    private static boolean isSlimeChunk(int cx, int cz, long seed) {
+        Random rnd = new Random((seed + (long) (cx * cx * 0x4c1906) + (long) (cx * 0x5ac0db) + (long) (cz * cz) * 0x4307a7L + (long) (cz * 0x5f24f)) ^ 0x3ad8025fL);
+        return rnd.nextInt(10) == 0;
+    }
+
+    private static int sampleShadedPixel(int wx, int wz, boolean showChunkGrid, boolean showSlime, long seed) {
         int cx = wx >> 4, cz = wz >> 4;
         long ck = chunkKey(cx, cz);
         int[] cols = CHUNK_PIXELS.get(ck);
+        int outCol;
         if (cols == null) {
-            if (!showChunkGrid) return 0xFF090B10;
-            return (((wx >> 4) + (wz >> 4)) & 1) == 0 ? 0xFF0B0D13 : 0xFF0E1017;
+            if (!showChunkGrid) outCol = 0xFF0A0D14;
+            else outCol = (((cx + cz) & 1) == 0) ? 0xFF0D1018 : 0xFF111520;
+        } else {
+            int idx = ((wz & 15) << 4) | (wx & 15);
+            int argb = cols[idx];
+            int[] hgts = CHUNK_HEIGHTS.get(ck);
+            if (hgts == null) {
+                outCol = argb;
+            } else {
+                int y = hgts[idx];
+                int yn = getH(wx, wz - 1, y);
+                int yw = getH(wx - 1, wz, y);
+                int diff = Math.max(-28, Math.min(28, (y - yn) * 8 + (y - yw) * 5));
+                if (diff == 0) {
+                    outCol = argb;
+                } else {
+                    int r = Math.max(0, Math.min(255, ((argb >> 16) & 0xFF) + diff));
+                    int g = Math.max(0, Math.min(255, ((argb >> 8) & 0xFF) + diff));
+                    int b = Math.max(0, Math.min(255, (argb & 0xFF) + diff));
+                    outCol = 0xFF000000 | (r << 16) | (g << 8) | b;
+                }
+            }
         }
-        int idx = ((wz & 15) << 4) | (wx & 15);
-        int argb = cols[idx];
-        int[] hgts = CHUNK_HEIGHTS.get(ck);
-        if (hgts == null) return argb;
-        int y = hgts[idx];
-        int yn = getH(wx, wz - 1, y);
-        int yw = getH(wx - 1, wz, y);
-        int diff = Math.max(-28, Math.min(28, (y - yn) * 8 + (y - yw) * 5));
-        if (diff == 0) return argb;
-        int r = Math.max(0, Math.min(255, ((argb >> 16) & 0xFF) + diff));
-        int g = Math.max(0, Math.min(255, ((argb >> 8) & 0xFF) + diff));
-        int b = Math.max(0, Math.min(255, (argb & 0xFF) + diff));
-        return 0xFF000000 | (r << 16) | (g << 8) | b;
+        if (showSlime && isSlimeChunk(cx, cz, seed)) {
+            int r = (((outCol >> 16) & 0xFF) * 65 + 0x22 * 35) / 100;
+            int g = (((outCol >> 8) & 0xFF) * 65 + 0xC5 * 35) / 100;
+            int b = ((outCol & 0xFF) * 65 + 0x5E * 35) / 100;
+            outCol = 0xFF000000 | (r << 16) | (g << 8) | b;
+        }
+        return outCol;
     }
 
     private static int getH(int wx, int wz, int defY) {
@@ -634,7 +702,8 @@ public final class MapEngine {
 
         boolean moved = Math.abs(px - lastMiniX) > 0.35 || Math.abs(pz - lastMiniZ) > 0.35
                 || Math.abs(yaw - lastMiniYaw) > 1.5F || Math.abs(zoom - lastMiniZoom) > 0.02 || circle != lastMiniCircle;
-        if ((moved && now - lastMiniUploadMs >= 45L) || now - lastMiniUploadMs >= 350L) {
+        if (miniTerrainDirty || (moved && now - lastMiniUploadMs >= 45L) || now - lastMiniUploadMs >= 300L) {
+            miniTerrainDirty = false;
             lastMiniUploadMs = now;
             lastMiniX = px; lastMiniZ = pz; lastMiniYaw = yaw; lastMiniZoom = zoom; lastMiniCircle = circle;
             NativeImage ni = miniDyn.getPixels();
@@ -655,7 +724,7 @@ public final class MapEngine {
                         }
                         int wx = (int) Math.floor(px - dx * cosY + dy * sinY);
                         int wz = (int) Math.floor(pz - dx * sinY - dy * cosY);
-                        int pix = sampleShadedPixel(wx, wz, false);
+                        int pix = sampleShadedPixel(wx, wz, false, false, 0L);
                         ni.setPixel(ppx, py, (alpha << 24) | (pix & 0x00FFFFFF));
                     }
                 }
@@ -673,12 +742,17 @@ public final class MapEngine {
             queueSeedStructureWorker(mc, mc.player.blockPosition().getX() >> 4, mc.player.blockPosition().getZ() >> 4,
                     mc.level.dimension().identifier().toString(), McBridge.data(mc).worldKey(), true);
         }
+        scanLoadedAround(mc, ((int) Math.floor(centerX)) >> 4, ((int) Math.floor(centerZ)) >> 4);
         boolean showGrid = ClientConfig.get().getBool("worldmap_chunk_grid", false);
+        boolean showSlime = ClientConfig.get().getBool("minimap_slime", false) && ClientState.hasActiveSeed()
+                && "minecraft:overworld".equals(mc.level.dimension().identifier().toString());
+        long seed = ClientState.getActiveSeed();
         long now = System.currentTimeMillis();
-        if (now - lastWorldUploadMs >= 80L || Math.abs(centerX - lastWmCx) > 0.25 || Math.abs(centerZ - lastWmCz) > 0.25
-                || Math.abs(blocksPerPx - lastWmBpp) > 0.005 || showGrid != lastWmGrid) {
+        if (worldTerrainDirty || now - lastWorldUploadMs >= 75L || Math.abs(centerX - lastWmCx) > 0.25 || Math.abs(centerZ - lastWmCz) > 0.25
+                || Math.abs(blocksPerPx - lastWmBpp) > 0.005 || showGrid != lastWmGrid || showSlime != lastWmSlime) {
+            worldTerrainDirty = false;
             lastWorldUploadMs = now;
-            lastWmCx = centerX; lastWmCz = centerZ; lastWmBpp = blocksPerPx; lastWmGrid = showGrid;
+            lastWmCx = centerX; lastWmCz = centerZ; lastWmBpp = blocksPerPx; lastWmGrid = showGrid; lastWmSlime = showSlime;
             NativeImage ni = worldDyn.getPixels();
             if (ni != null) {
                 double scaleX = w / (double) WORLD_W, scaleY = h / (double) WORLD_H;
@@ -687,7 +761,7 @@ public final class MapEngine {
                     int wz = (int) Math.floor(centerZ + (py + 0.5 - halfH) * scaleY * blocksPerPx);
                     for (int ppx = 0; ppx < WORLD_W; ppx++) {
                         int wx = (int) Math.floor(centerX + (ppx + 0.5 - halfW) * scaleX * blocksPerPx);
-                        ni.setPixel(ppx, py, sampleShadedPixel(wx, wz, showGrid));
+                        ni.setPixel(ppx, py, sampleShadedPixel(wx, wz, showGrid, showSlime, seed));
                     }
                 }
                 worldDyn.upload();

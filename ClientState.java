@@ -130,7 +130,7 @@ public final class ClientState {
         return fallback;
     }
 
-        public static class StructurePin {
+    public static class StructurePin {
         public final String name, type, worldId, dimension;
         public final int x, z;
         public final boolean fromSeed;
@@ -204,13 +204,73 @@ public final class ClientState {
     public static float getBreakProgress() { return breakProgress; }
 
     public static int getAccentColor() {
-        String t = ClientConfig.get().getString("ui_accent", "white");
+        String t = ClientConfig.get().getString("ui_accent", "cyan");
         if ("custom".equals(t)) return parseHexColor(ClientConfig.get().getString("ui_accent_custom", "#ff3333"), 0xFFFF3333);
         if ("crimson".equals(t)) return 0xFFFF3333; if ("cyan".equals(t)) return 0xFF22D3EE; if ("emerald".equals(t)) return 0xFF10B981;
         if ("amethyst".equals(t)) return 0xFFA855F7; if ("amber".equals(t)) return 0xFFF59E0B; if ("lime".equals(t)) return 0xFF84CC16;
+        if ("rose".equals(t)) return 0xFFF43F5E; if ("cobalt".equals(t)) return 0xFF3B82F6; if ("mint".equals(t)) return 0xFF2DD4BF;
+        if ("gold".equals(t)) return 0xFFFACC15;
         return 0xFFFFFFFF;
     }
-    public static int getAccentFg() { String t = ClientConfig.get().getString("ui_accent", "white"); return ("amethyst".equals(t) || "crimson".equals(t) || "custom".equals(t)) ? 0xFFFFFFFF : 0xFF09090B; }
+    public static int getAccentFg() {
+        int col = getAccentColor();
+        int r = (col >>> 16) & 0xFF, g = (col >>> 8) & 0xFF, b = col & 0xFF;
+        double lum = r * 0.299 + g * 0.587 + b * 0.114;
+        return lum > 155.0 ? 0xFF09090B : 0xFFFFFFFF;
+    }
+
+    public static int getThemePanelRgb() {
+        String th = ClientConfig.get().getString("ui_theme", "midnight");
+        if ("obsidian".equals(th)) return 0xFF09090D;
+        if ("slate".equals(th)) return 0xFF121622;
+        if ("cyber".equals(th)) return 0xFF0A1419;
+        if ("sakura".equals(th)) return 0xFF18101C;
+        if ("emerald_glass".equals(th)) return 0xFF091612;
+        if ("crimson_dark".equals(th)) return 0xFF180C10;
+        return 0xFF0E1019; // midnight
+    }
+    public static int getThemeSidebarBg() {
+        String th = ClientConfig.get().getString("ui_theme", "midnight");
+        if ("obsidian".equals(th)) return 0xEE08080B;
+        if ("slate".equals(th)) return 0xEE0E121C;
+        if ("cyber".equals(th)) return 0xEE071014;
+        if ("sakura".equals(th)) return 0xEE130C17;
+        if ("emerald_glass".equals(th)) return 0xEE07110E;
+        if ("crimson_dark".equals(th)) return 0xEE13090C;
+        return 0xEE0B0D15;
+    }
+    public static int getThemeHeaderBg() {
+        String th = ClientConfig.get().getString("ui_theme", "midnight");
+        if ("obsidian".equals(th)) return 0xFF111116;
+        if ("slate".equals(th)) return 0xFF171C2B;
+        if ("cyber".equals(th)) return 0xFF0E1B21;
+        if ("sakura".equals(th)) return 0xFF201526;
+        if ("emerald_glass".equals(th)) return 0xFF0E1E19;
+        if ("crimson_dark".equals(th)) return 0xFF201015;
+        return 0xFF131624;
+    }
+    public static int getThemeCardBg() {
+        String th = ClientConfig.get().getString("ui_theme", "midnight");
+        if ("obsidian".equals(th)) return 0xFF131319;
+        if ("slate".equals(th)) return 0xFF1A2030;
+        if ("cyber".equals(th)) return 0xFF102027;
+        if ("sakura".equals(th)) return 0xFF23182A;
+        if ("emerald_glass".equals(th)) return 0xFF10221C;
+        if ("crimson_dark".equals(th)) return 0xFF231318;
+        return 0xFF151927;
+    }
+    public static int getThemeCardHoverBg() { return brightenArgb(getThemeCardBg(), 12); }
+    public static int getThemeBorder() {
+        String th = ClientConfig.get().getString("ui_theme", "midnight");
+        if ("obsidian".equals(th)) return 0xFF27272E;
+        if ("slate".equals(th)) return 0xFF2A3348;
+        if ("cyber".equals(th)) return 0xFF1A343E;
+        if ("sakura".equals(th)) return 0xFF392742;
+        if ("emerald_glass".equals(th)) return 0xFF1A3A2F;
+        if ("crimson_dark".equals(th)) return 0xFF3A1E26;
+        return 0xFF252B3F;
+    }
+
     public static int withAlpha(int rgbOrArgb, int alpha255) { return ((alpha255 & 0xFF) << 24) | (rgbOrArgb & 0x00FFFFFF); }
     public static int scaleAlpha(int argb, double factor) { return ((((int) Math.round(((argb >>> 24) & 0xFF) * Math.max(0.0, Math.min(1.0, factor)))) & 0xFF) << 24) | (argb & 0x00FFFFFF); }
     public static int lerpColor(int a, int b, float t) {

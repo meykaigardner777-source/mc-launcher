@@ -116,7 +116,7 @@ public class SharedWorldMap {
         if (wpPopupOpen) drawOrHandleQuickWpBar(g, d, sw, mx, my, false, accent, accentFg);
         if (seedPopupOpen) drawOrHandleSeedBar(g, d, sw, mx, my, false, accent, accentFg);
 
-        String hint = "Drag=Pan  |  Scroll=Zoom (" + String.format("%.2fx", Double.valueOf(1.0 / blocksPerPx)) + ")  |  LClick Struct=Looted  |  RClick=Quick WP  |  ESC=Close";
+        String hint = "Drag=Pan | Scroll=Zoom (" + String.format("%.2fx", Double.valueOf(1.0 / blocksPerPx)) + ") | LClick Struct=Looted | RClick=Quick WP | ESC=Close";
         int hw = g.textWidth(hint) + 16;
         g.drawGlassCard(8, sh - 24, hw, 18, 6, 0xD009090B, ClientState.UI_BORDER);
         g.text(hint, 16, sh - 19, ClientState.UI_TEXT_MUTED, false);
@@ -124,12 +124,15 @@ public class SharedWorldMap {
         int scaleMeters = pickNiceScaleMeters(blocksPerPx);
         int scalePx = Math.max(24, (int) Math.round(scaleMeters / blocksPerPx));
         String scaleTxt = scaleMeters + "m";
-        int sbx = sw - scalePx - 20, sby = sh - 24;
+        int sbx = sw - scalePx - 64, sby = sh - 24;
         g.drawGlassCard(sbx - 8, sby, scalePx + 16, 18, 6, 0xD009090B, ClientState.UI_BORDER);
         g.fill(sbx, sby + 12, sbx + scalePx, sby + 14, accent);
         g.fill(sbx, sby + 9, sbx + 1, sby + 14, accent);
         g.fill(sbx + scalePx - 1, sby + 9, sbx + scalePx, sby + 14, accent);
         g.text(scaleTxt, sbx + (scalePx - g.textWidth(scaleTxt)) / 2, sby + 3, ClientState.UI_TEXT, false);
+
+        btn(g, sw - 48, sby, 18, 18, "+", 0xFF161622, ClientState.UI_TEXT, mx, my, false);
+        btn(g, sw - 26, sby, 18, 18, "-", 0xFF161622, ClientState.UI_TEXT, mx, my, false);
 
         if (hoverTooltip != null) {
             int tw = g.textWidth(hoverTooltip) + 14;
@@ -150,6 +153,9 @@ public class SharedWorldMap {
         if (btn == 0 && drawOrHandleTopBar(g, d, sw, sh, (int) mx, (int) my, true, actions, ClientState.getAccentColor(), ClientState.getAccentFg())) {
             return true;
         }
+        int sby = sh - 24;
+        if (btn == 0 && btn(g, sw - 48, sby, 18, 18, "+", 0, 0, (int) mx, (int) my, true)) { mouseScrolled(1.0); return true; }
+        if (btn == 0 && btn(g, sw - 26, sby, 18, 18, "-", 0, 0, (int) mx, (int) my, true)) { mouseScrolled(-1.0); return true; }
         if (btn == 0 && wpPopupOpen && drawOrHandleQuickWpBar(g, d, sw, (int) mx, (int) my, true, ClientState.getAccentColor(), ClientState.getAccentFg())) {
             return true;
         }
@@ -313,7 +319,7 @@ public class SharedWorldMap {
     }
 
     private boolean drawOrHandleTopBar(UiBridge.UiDraw g, UiBridge.HudData d, int sw, int sh, int mx, int my, boolean click, Actions actions, int accent, int accentFg) {
-        int barW = Math.min(735, sw - 16), bx = (sw - barW) / 2, by = 8, bh = 24;
+        int barW = Math.min(785, sw - 16), bx = (sw - barW) / 2, by = 8, bh = 24;
         if (click && (mx < bx || mx > bx + barW || my < by || my > by + bh)) return false;
 
         ClientConfig cfg = ClientConfig.get();
@@ -321,9 +327,9 @@ public class SharedWorldMap {
         int curWz = (int) Math.round(centerZ + (my - sh * 0.5) * blocksPerPx);
         if (!click) {
             g.drawGlassCard(bx, by, barW, bh, 8, 0xDC09090B, ClientState.UI_BORDER);
-            String info = "WORLDMAP  X:" + curWx + " Z:" + curWz + "  [" + ClientState.getActiveSeedMode() + "]";
-            int maxInfoW = barW - 420;
-            while (info.length() > 8 && g.textWidth(info) > maxInfoW) info = info.substring(0, info.length() - 1);
+            String info = "MAP X:" + curWx + " Z:" + curWz + " [" + ClientState.getActiveSeedMode() + "]";
+            int maxInfoW = barW - 472;
+            while (info.length() > 6 && g.textWidth(info) > maxInfoW) info = info.substring(0, info.length() - 1);
             g.text(info, bx + 9, by + 8, ClientState.UI_TEXT_MUTED, false);
         }
 
@@ -346,6 +352,9 @@ public class SharedWorldMap {
             return true;
         }
         rx -= 39;
+        boolean slimeOn = cfg.getBool("minimap_slime", false);
+        if (btn(g, rx - 46, y0, 46, 16, "Slm:" + (slimeOn ? "ON" : "OFF"), slimeOn ? 0xFF163B25 : 0xFF1A1A24, slimeOn ? 0xFF4ADE80 : ClientState.UI_TEXT_DIM, mx, my, click)) { cfg.setOption("minimap_slime", Boolean.valueOf(!slimeOn)); return true; }
+        rx -= 49;
         boolean gridOn = cfg.getBool("worldmap_chunk_grid", false);
         if (btn(g, rx - 48, y0, 48, 16, "Grid:" + (gridOn ? "ON" : "OFF"), gridOn ? ClientState.withAlpha(accent, 45) : 0xFF1A1A24, gridOn ? ClientState.UI_TEXT : ClientState.UI_TEXT_DIM, mx, my, click)) { cfg.setOption("worldmap_chunk_grid", Boolean.valueOf(!gridOn)); return true; }
         rx -= 51;
