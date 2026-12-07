@@ -10,7 +10,7 @@
     "GameRendererMixin",
     "CameraMixin",
     "EntityMixin",
-    "OptionInstanceMixin",`n    "LightTextureMixin",
+    "OptionInstanceMixin",
     "ScreenEffectRendererMixin",
     "ItemInHandRendererMixin",
     "LivingEntityRendererMixin",
