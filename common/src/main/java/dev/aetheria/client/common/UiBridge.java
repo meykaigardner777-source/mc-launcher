@@ -21,7 +21,6 @@ public final class UiBridge {
         default String lastServerIp() { return "Singleplayer"; }
         default void openUrl(String url) {}
         default String clipboardText() { return ""; }
-        default void setClipboardText(String txt) {}
         default void drawMinimapTerrain(int x, int y, int size, boolean circle, double zoom) {}
         default void drawWorldMapTiles(int x, int y, int w, int h, double centerX, double centerZ, double blocksPerPx) {}
         default boolean supportsStructureIcons() { return false; }
@@ -142,13 +141,10 @@ public final class UiBridge {
         default int renderedEntities() { return 0; } default int totalEntities() { return 0; }
         default String lookingAtBlock() { return "Air"; } default String lookingAtEntity() { return "None"; }
         default String targetName() { return ""; } default float targetHealth() { return 0.0F; } default float targetMaxHealth() { return 20.0F; } default double targetDistance() { return 0.0; }
-        default float targetAbsorption() { return 0.0F; }
-        default String biomeAt(int wx, int wz) { return ""; }
         default int countItem(String keyword) { return 0; } default int freeSlots() { return 36; } default int usedSlots() { return 0; }
         default String offhandDurability() { return "Off: --"; } default int armorReductionPct() { return 0; } default int armorEpf() { return 0; }
         default float attackCooldownPct() { return 1.0F; } default boolean isBlockingOrCooling() { return false; }
         default double fovDegrees() { return 70.0; } default double gammaPercent() { return 100.0; }
-        default boolean isFirstPerson() { return true; }
         default boolean isF1Hidden() { return false; } default boolean isChatOpen() { return false; }
         default boolean isInventoryOpen() { return false; } default boolean isF3Open() { return false; }
         default String resourcePacks() { return "Default"; } default int[] nearbyEntityRadar() { return new int[0]; } default String mountStats() { return "Not Riding"; }

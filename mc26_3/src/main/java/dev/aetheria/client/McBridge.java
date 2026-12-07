@@ -45,7 +45,6 @@ public final class McBridge {
     }
     public static UiBridge.HudData data(Minecraft mc) {
         return new UiBridge.HudData() {
-            @Override public boolean isFirstPerson() { return mc.options.getCameraType().isFirstPerson(); }
             @Override public boolean hasWorld() { return mc.player != null && mc.level != null; }
             @Override public int fps() { return mc.getFps(); }
             @Override public int x() { return mc.player.blockPosition().getX(); }

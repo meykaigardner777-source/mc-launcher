@@ -371,7 +371,6 @@ public final class McBridge {
 
     public static UiBridge.HudData data(Minecraft mc) {
         return new UiBridge.HudData() {
-            @Override public boolean isFirstPerson() { return mc.options.getCameraType().isFirstPerson(); }
             @Override public boolean hasWorld() { return mc.player != null && mc.level != null; }
             @Override public String dimensionId() { return mc.level.dimension().identifier().toString(); }
             @Override public boolean isSingleplayer() { return mc.getSingleplayerServer() != null; }

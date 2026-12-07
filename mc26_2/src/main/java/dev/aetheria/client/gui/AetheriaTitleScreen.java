@@ -13,8 +13,6 @@ import net.minecraft.client.gui.screens.worldselection.SelectWorldScreen;
 import net.minecraft.client.input.*;
 import net.minecraft.network.chat.Component;
 
-import java.lang.reflect.Method;
-
 public class AetheriaTitleScreen extends Screen {
     private final SharedTitleScreen titleUi;
     public AetheriaTitleScreen() { this(false); }
@@ -25,28 +23,6 @@ public class AetheriaTitleScreen extends Screen {
         return new SharedTitleScreen.HostActions() {
             @Override public void openSingleplayer() { mc.gui.setScreen(new SelectWorldScreen(AetheriaTitleScreen.this)); }
             @Override public void openMultiplayer() { mc.gui.setScreen(new JoinMultiplayerScreen(AetheriaTitleScreen.this)); }
-            @SuppressWarnings({"unchecked", "rawtypes"})
-            @Override public void joinServer(String address) {
-                if (address == null || address.trim().isEmpty()) { openMultiplayer(); return; }
-                String clean = address.trim();
-                try {
-                    Class<?> addrCls = Class.forName("net.minecraft.client.multiplayer.resolver.ServerAddress");
-                    Object srvAddr = addrCls.getMethod("parseString", String.class).invoke(null, clean);
-                    Class<?> dataCls = Class.forName("net.minecraft.client.multiplayer.ServerData");
-                    Class<?> typeCls = Class.forName("net.minecraft.client.multiplayer.ServerData$Type");
-                    Object otherType = Enum.valueOf((Class<Enum>) typeCls, "OTHER");
-                    Object srvData = dataCls.getConstructor(String.class, String.class, typeCls).newInstance(clean, clean, otherType);
-                    Class<?> connCls = Class.forName("net.minecraft.client.gui.screens.ConnectScreen");
-                    for (Method m : connCls.getMethods()) {
-                        if (!"startConnecting".equals(m.getName())) continue;
-                        Class<?>[] pt = m.getParameterTypes();
-                        if (pt.length == 6) { m.invoke(null, AetheriaTitleScreen.this, mc, srvAddr, srvData, Boolean.FALSE, null); return; }
-                        if (pt.length == 5) { m.invoke(null, AetheriaTitleScreen.this, mc, srvAddr, srvData, Boolean.FALSE); return; }
-                        if (pt.length == 4) { m.invoke(null, AetheriaTitleScreen.this, mc, srvAddr, srvData); return; }
-                    }
-                } catch (Throwable ignored) {}
-                openMultiplayer();
-            }
             @Override public void openRealms() {
                 try { mc.gui.setScreen((Screen) Class.forName("com.mojang.realmsclient.RealmsMainScreen").getConstructor(Screen.class).newInstance(AetheriaTitleScreen.this)); }
                 catch (Throwable ignored) { mc.gui.setScreen(new JoinMultiplayerScreen(AetheriaTitleScreen.this)); }
