@@ -18,46 +18,31 @@ jobs:
         include:
           - proj: mc26_3
             ver: "26.3"
-            java: "25"
-            gradle: "9.1.0"
           - proj: mc26_2
             ver: "26.2"
-            java: "25"
-            gradle: "9.1.0"
           - proj: mc26_1
             ver: "26.1"
-            java: "25"
-            gradle: "9.1.0"
           - proj: mc1_21_11
             ver: "1.21.11"
-            java: "21"
-            gradle: "8.14.3"
           - proj: mc1_21_1
             ver: "1.21.1"
-            java: "21"
-            gradle: "8.14.3"
     steps:
       - uses: actions/checkout@v4
 
-      - name: Setup Java ${{ matrix.java }}
+      - name: Setup Java 25
         uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
-          java-version: ${{ matrix.java }}
+          java-version: '25'
 
-      - name: Setup Gradle ${{ matrix.gradle }}
+      - name: Setup Gradle 9.7.0
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: ${{ matrix.gradle }}
+          gradle-version: '9.7.0'
 
       - name: Build ${{ matrix.proj }} (MC ${{ matrix.ver }})
         run: |
-          if [ -f ./gradlew ]; then
-            chmod +x ./gradlew
-            ./gradlew :${{ matrix.proj }}:build --no-daemon --stacktrace
-          else
-            gradle :${{ matrix.proj }}:build --no-daemon --stacktrace
-          fi
+          gradle :${{ matrix.proj }}:build --no-daemon --stacktrace
           mkdir -p out-mod
           for f in ${{ matrix.proj }}/build/libs/*.jar; do
             case "$f" in
@@ -94,7 +79,7 @@ jobs:
           LEGACY_DIR="mc1_8_9"
           if [ ! -d "$LEGACY_DIR" ] && [ -d "mod/mc1_8_9" ]; then LEGACY_DIR="mod/mc1_8_9"; fi
           cd "$LEGACY_DIR"
-          if [ -f ./gradlew ]; then chmod +x ./gradlew && ./gradlew build --no-daemon; else gradle build --no-daemon; fi
+          gradle build --no-daemon
           mkdir -p ../out-legacy
           for f in build/libs/*.jar; do
             case "$f" in
