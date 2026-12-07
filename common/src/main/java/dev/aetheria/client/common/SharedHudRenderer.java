@@ -498,6 +498,7 @@ public final class SharedHudRenderer {
     }
 
     private static void renderCrosshair(UiBridge.UiDraw g, UiBridge.HudData d, int sw, int sh) {
+        if (d.hasWorld() && !d.isFirstPerson()) return;
         ClientConfig cfg = ClientConfig.get(); String style = cfg.getString("pvp_xhair_style", "classic"); if ("vanilla".equalsIgnoreCase(style)) return;
         int size = Math.max(1, (int) Math.round(cfg.getDouble("pvp_xhair_size", 6.0))), gap = Math.max(0, (int) Math.round(cfg.getDouble("pvp_xhair_gap", 2.0))), thick = Math.max(1, Math.min(4, (int) Math.round(cfg.getDouble("pvp_xhair_thick", 1.0))));
         int col = ClientState.parseHexColor(cfg.getString("pvp_xhair_color", "#ffffff"), 0xFFFFFFFF); boolean useTargetCustom = false;

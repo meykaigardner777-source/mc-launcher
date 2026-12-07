@@ -148,6 +148,7 @@ public final class UiBridge {
         default String offhandDurability() { return "Off: --"; } default int armorReductionPct() { return 0; } default int armorEpf() { return 0; }
         default float attackCooldownPct() { return 1.0F; } default boolean isBlockingOrCooling() { return false; }
         default double fovDegrees() { return 70.0; } default double gammaPercent() { return 100.0; }
+        default boolean isFirstPerson() { return true; }
         default boolean isF1Hidden() { return false; } default boolean isChatOpen() { return false; }
         default boolean isInventoryOpen() { return false; } default boolean isF3Open() { return false; }
         default String resourcePacks() { return "Default"; } default int[] nearbyEntityRadar() { return new int[0]; } default String mountStats() { return "Not Riding"; }
