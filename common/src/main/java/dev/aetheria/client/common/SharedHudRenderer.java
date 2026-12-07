@@ -246,10 +246,11 @@ public final class SharedHudRenderer {
                 }
                 return;
             }
-            int bgCol = m.bg ? ClientState.scaleAlpha(ClientState.parseHexColor(m.bgColor, 0xFF09090B), gOpac >= 0 ? gOpac : m.opacity) : 0;
-            int brdCol = m.border ? (m.chroma ? baseTextCol : ClientState.parseHexColor(m.borderColor, 0xFF27272A)) : 0;
-            int brdCol2 = m.border ? (m.chroma ? ClientState.getChromaColor(m.chromaSpeed, m.chromaSat, m.chromaAngle, Math.min(1.0, m.x + 0.15), m.y) : ClientState.parseHexColor(m.borderColor2, brdCol)) : 0;
-            if (m.bg || m.border) g.drawGlassCard(0, 0, boxW, boxH, rad, m.border ? Math.max(1, m.borderWidth) : 0, m.borderStyle, bgCol, brdCol, brdCol2);
+            boolean skipMinimapBox = "minimap".equals(m.id) && !"square".equalsIgnoreCase(ClientConfig.get().getString("minimap_shape", "circle"));
+            int bgCol = (m.bg && !skipMinimapBox) ? ClientState.scaleAlpha(ClientState.parseHexColor(m.bgColor, 0xFF09090B), gOpac >= 0 ? gOpac : m.opacity) : 0;
+            int brdCol = (m.border && !skipMinimapBox) ? (m.chroma ? baseTextCol : ClientState.parseHexColor(m.borderColor, 0xFF27272A)) : 0;
+            int brdCol2 = (m.border && !skipMinimapBox) ? (m.chroma ? ClientState.getChromaColor(m.chromaSpeed, m.chromaSat, m.chromaAngle, Math.min(1.0, m.x + 0.15), m.y) : ClientState.parseHexColor(m.borderColor2, brdCol)) : 0;
+            if (!skipMinimapBox && (m.bg || m.border)) g.drawGlassCard(0, 0, boxW, boxH, rad, m.border ? Math.max(1, m.borderWidth) : 0, m.borderStyle, bgCol, brdCol, brdCol2);
 
             if ("scoreboard".equals(m.id)) renderScoreboard(g, d, px, py, boxW, textCol, shadow);
             else if ("keystrokes".equals(m.id)) renderKeystrokes(g, d, px, py, boxW, textCol, shadow, rad);
@@ -497,6 +498,7 @@ public final class SharedHudRenderer {
     }
 
     private static void renderCrosshair(UiBridge.UiDraw g, UiBridge.HudData d, int sw, int sh) {
+        if (d.hasWorld() && !d.isFirstPerson()) return;
         ClientConfig cfg = ClientConfig.get(); String style = cfg.getString("pvp_xhair_style", "classic"); if ("vanilla".equalsIgnoreCase(style)) return;
         int size = Math.max(1, (int) Math.round(cfg.getDouble("pvp_xhair_size", 6.0))), gap = Math.max(0, (int) Math.round(cfg.getDouble("pvp_xhair_gap", 2.0))), thick = Math.max(1, Math.min(4, (int) Math.round(cfg.getDouble("pvp_xhair_thick", 1.0))));
         int col = ClientState.parseHexColor(cfg.getString("pvp_xhair_color", "#ffffff"), 0xFFFFFFFF); boolean useTargetCustom = false;

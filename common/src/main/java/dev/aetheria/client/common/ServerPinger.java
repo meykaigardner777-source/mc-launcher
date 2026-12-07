@@ -2,6 +2,7 @@ package dev.aetheria.client.common;
 
 import com.google.gson.*;
 import java.io.*;
+import java.lang.reflect.Method;
 import java.net.*;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
@@ -19,10 +20,12 @@ public final class ServerPinger {
     }
 
     private static final Map<String, PingInfo> CACHE = new ConcurrentHashMap<String, PingInfo>();
-    private static final ExecutorService POOL = Executors.newFixedThreadPool(4, r -> {
-        Thread t = new Thread(r, "aetheria-slp-pinger");
-        t.setDaemon(true);
-        return t;
+    private static final ExecutorService POOL = Executors.newFixedThreadPool(4, new ThreadFactory() {
+        @Override public Thread newThread(Runnable r) {
+            Thread t = new Thread(r, "aetheria-slp-pinger");
+            t.setDaemon(true);
+            return t;
+        }
     });
 
     private ServerPinger() {}
@@ -48,6 +51,32 @@ public final class ServerPinger {
         }
     }
 
+    private static String[] resolveSrv(String host) {
+        try {
+            Hashtable<String, String> env = new Hashtable<String, String>();
+            env.put("java.naming.factory.initial", "com.sun.jndi.dns.DnsContextFactory");
+            env.put("java.naming.provider.url", "dns:");
+            env.put("com.sun.jndi.dns.timeout.initial", "1500");
+            env.put("com.sun.jndi.dns.timeout.retries", "1");
+            Class<?> ctxCls = Class.forName("javax.naming.directory.InitialDirContext");
+            Object ctx = ctxCls.getConstructor(Hashtable.class).newInstance(env);
+            Method getAttrs = ctxCls.getMethod("getAttributes", String.class, String[].class);
+            Object attrs = getAttrs.invoke(ctx, "_minecraft._tcp." + host, new String[]{"SRV"});
+            Object attr = attrs.getClass().getMethod("get", String.class).invoke(attrs, "srv");
+            if (attr != null) {
+                Object val = attr.getClass().getMethod("get").invoke(attr);
+                if (val != null) {
+                    String[] parts = String.valueOf(val).trim().split("\\s+");
+                    if (parts.length >= 4) {
+                        String targetHost = parts[3].endsWith(".") ? parts[3].substring(0, parts[3].length() - 1) : parts[3];
+                        return new String[]{targetHost, parts[2]};
+                    }
+                }
+            }
+        } catch (Throwable ignored) {}
+        return null;
+    }
+
     public static void pingAsync(final String address, final boolean force) {
         if (address == null || address.trim().isEmpty()) return;
         final String clean = address.trim();
@@ -61,104 +90,115 @@ public final class ServerPinger {
         info.pinging = true;
         if (info.updatedAtMs == 0L) info.motd = "Pinging...";
 
-        POOL.submit(() -> {
-            Socket sock = null;
-            try {
-                String host = clean;
-                int port = 25565;
-                if (host.startsWith("[")) {
-                    int end = host.indexOf(']');
-                    if (end > 0) {
-                        String rest = host.substring(end + 1);
-                        host = host.substring(1, end);
-                        if (rest.startsWith(":")) try { port = Integer.parseInt(rest.substring(1)); } catch (Exception ignored) {}
-                    }
-                } else {
-                    int colon = host.lastIndexOf(':');
-                    if (colon > 0 && host.indexOf(':') == colon) {
-                        try { port = Integer.parseInt(host.substring(colon + 1)); host = host.substring(0, colon); } catch (Exception ignored) {}
-                    }
-                }
-
-                sock = new Socket();
-                long tStart = System.nanoTime();
-                sock.connect(new InetSocketAddress(host, port), 2500);
-                sock.setSoTimeout(2500);
-                int tcpMs = Math.max(1, (int) ((System.nanoTime() - tStart) / 1_000_000L));
-
-                DataOutputStream out = new DataOutputStream(new BufferedOutputStream(sock.getOutputStream()));
-                DataInputStream in = new DataInputStream(new BufferedInputStream(sock.getInputStream()));
-
-                // Handshake packet (0x00)
-                ByteArrayOutputStream hs = new ByteArrayOutputStream();
-                DataOutputStream hsOut = new DataOutputStream(hs);
-                writeVarInt(hsOut, 0x00);
-                writeVarInt(hsOut, 769);
-                byte[] hostBytes = host.getBytes(StandardCharsets.UTF_8);
-                writeVarInt(hsOut, hostBytes.length);
-                hsOut.write(hostBytes);
-                hsOut.writeShort(port);
-                writeVarInt(hsOut, 1); // status
-                writeVarInt(out, hs.size());
-                out.write(hs.toByteArray());
-
-                // Status request (0x00)
-                writeVarInt(out, 1);
-                writeVarInt(out, 0x00);
-                out.flush();
-
-                readVarInt(in); // packet length
-                int id = readVarInt(in);
-                if (id != 0x00) throw new IOException("Bad status id");
-                int jsonLen = readVarInt(in);
-                if (jsonLen <= 0 || jsonLen > 1048576) throw new IOException("Bad json len");
-                byte[] jsonBytes = new byte[jsonLen];
-                in.readFully(jsonBytes);
-                String json = new String(jsonBytes, StandardCharsets.UTF_8);
-
-                int rttMs = tcpMs;
+        POOL.submit(new Runnable() {
+            @Override public void run() {
+                Socket sock = null;
                 try {
-                    long pingT0 = System.nanoTime();
-                    ByteArrayOutputStream pq = new ByteArrayOutputStream();
-                    DataOutputStream pqOut = new DataOutputStream(pq);
-                    writeVarInt(pqOut, 0x01);
-                    pqOut.writeLong(System.currentTimeMillis());
-                    writeVarInt(out, pq.size());
-                    out.write(pq.toByteArray());
-                    out.flush();
-                    int pLen = readVarInt(in);
-                    if (pLen > 0 && readVarInt(in) == 0x01) {
-                        in.readLong();
-                        rttMs = Math.max(1, (int) ((System.nanoTime() - pingT0) / 1_000_000L));
+                    String host = clean;
+                    int port = 25565;
+                    boolean explicitPort = false;
+                    if (host.startsWith("[")) {
+                        int end = host.indexOf(']');
+                        if (end > 0) {
+                            String rest = host.substring(end + 1);
+                            host = host.substring(1, end);
+                            if (rest.startsWith(":")) {
+                                try { port = Integer.parseInt(rest.substring(1)); explicitPort = true; } catch (Exception ignored) {}
+                            }
+                        }
+                    } else {
+                        int colon = host.lastIndexOf(':');
+                        if (colon > 0 && host.indexOf(':') == colon) {
+                            try { port = Integer.parseInt(host.substring(colon + 1)); host = host.substring(0, colon); explicitPort = true; } catch (Exception ignored) {}
+                        }
                     }
-                } catch (Throwable ignored) {}
 
-                JsonObject root = new JsonParser().parse(json).getAsJsonObject();
-                if (root.has("players") && root.get("players").isJsonObject()) {
-                    JsonObject pl = root.getAsJsonObject("players");
-                    if (pl.has("online")) info.online = pl.get("online").getAsInt();
-                    if (pl.has("max")) info.max = pl.get("max").getAsInt();
+                    if (!explicitPort) {
+                        String[] srv = resolveSrv(host);
+                        if (srv != null) {
+                            host = srv[0];
+                            try { port = Integer.parseInt(srv[1]); } catch (Exception ignored) {}
+                        }
+                    }
+
+                    sock = new Socket();
+                    long tStart = System.nanoTime();
+                    sock.connect(new InetSocketAddress(host, port), 3000);
+                    sock.setSoTimeout(3000);
+                    int tcpMs = Math.max(1, (int) ((System.nanoTime() - tStart) / 1_000_000L));
+
+                    DataOutputStream out = new DataOutputStream(new BufferedOutputStream(sock.getOutputStream()));
+                    DataInputStream in = new DataInputStream(new BufferedInputStream(sock.getInputStream()));
+
+                    ByteArrayOutputStream hs = new ByteArrayOutputStream();
+                    DataOutputStream hsOut = new DataOutputStream(hs);
+                    writeVarInt(hsOut, 0x00);
+                    writeVarInt(hsOut, 769);
+                    byte[] hostBytes = host.getBytes(StandardCharsets.UTF_8);
+                    writeVarInt(hsOut, hostBytes.length);
+                    hsOut.write(hostBytes);
+                    hsOut.writeShort(port);
+                    writeVarInt(hsOut, 1);
+                    writeVarInt(out, hs.size());
+                    out.write(hs.toByteArray());
+
+                    writeVarInt(out, 1);
+                    writeVarInt(out, 0x00);
+                    out.flush();
+
+                    readVarInt(in);
+                    int id = readVarInt(in);
+                    if (id != 0x00) throw new IOException("Bad status id");
+                    int jsonLen = readVarInt(in);
+                    if (jsonLen <= 0 || jsonLen > 1048576) throw new IOException("Bad json len");
+                    byte[] jsonBytes = new byte[jsonLen];
+                    in.readFully(jsonBytes);
+                    String json = new String(jsonBytes, StandardCharsets.UTF_8);
+
+                    int rttMs = tcpMs;
+                    try {
+                        long pingT0 = System.nanoTime();
+                        ByteArrayOutputStream pq = new ByteArrayOutputStream();
+                        DataOutputStream pqOut = new DataOutputStream(pq);
+                        writeVarInt(pqOut, 0x01);
+                        pqOut.writeLong(System.currentTimeMillis());
+                        writeVarInt(out, pq.size());
+                        out.write(pq.toByteArray());
+                        out.flush();
+                        int pLen = readVarInt(in);
+                        if (pLen > 0 && readVarInt(in) == 0x01) {
+                            in.readLong();
+                            rttMs = Math.max(1, (int) ((System.nanoTime() - pingT0) / 1_000_000L));
+                        }
+                    } catch (Throwable ignored) {}
+
+                    JsonObject root = new JsonParser().parse(json).getAsJsonObject();
+                    if (root.has("players") && root.get("players").isJsonObject()) {
+                        JsonObject pl = root.getAsJsonObject("players");
+                        if (pl.has("online")) info.online = pl.get("online").getAsInt();
+                        if (pl.has("max")) info.max = pl.get("max").getAsInt();
+                    }
+                    if (root.has("version") && root.get("version").isJsonObject()) {
+                        JsonObject v = root.getAsJsonObject("version");
+                        if (v.has("name")) info.version = stripFormatting(v.get("name").getAsString());
+                    }
+                    if (root.has("description")) {
+                        String desc = extractText(root.get("description")).replace('\n', ' ').replace('\r', ' ').replaceAll("\\s+", " ").trim();
+                        info.motd = desc.isEmpty() ? "Minecraft Server" : desc;
+                    } else {
+                        info.motd = "Minecraft Server";
+                    }
+                    info.pingMs = rttMs;
+                    info.onlineFlag = true;
+                } catch (Throwable t) {
+                    info.onlineFlag = false;
+                    info.pingMs = -1;
+                    info.motd = "Can't connect to server";
+                } finally {
+                    info.pinging = false;
+                    info.updatedAtMs = System.currentTimeMillis();
+                    if (sock != null) try { sock.close(); } catch (Throwable ignored) {}
                 }
-                if (root.has("version") && root.get("version").isJsonObject()) {
-                    JsonObject v = root.getAsJsonObject("version");
-                    if (v.has("name")) info.version = stripFormatting(v.get("name").getAsString());
-                }
-                if (root.has("description")) {
-                    String desc = extractText(root.get("description")).replace('\n', ' ').replace('\r', ' ').replaceAll("\\s+", " ").trim();
-                    info.motd = desc.isEmpty() ? "Minecraft Server" : desc;
-                } else {
-                    info.motd = "Minecraft Server";
-                }
-                info.pingMs = rttMs;
-                info.onlineFlag = true;
-            } catch (Throwable t) {
-                info.onlineFlag = false;
-                info.pingMs = -1;
-                info.motd = "Can't connect to server";
-            } finally {
-                info.pinging = false;
-                info.updatedAtMs = System.currentTimeMillis();
-                if (sock != null) try { sock.close(); } catch (Throwable ignored) {}
             }
         });
     }

@@ -3,6 +3,7 @@ package dev.aetheria.client.common;
 import java.lang.management.GarbageCollectorMXBean;
 import java.lang.management.ManagementFactory;
 import java.util.*;
+import java.util.regex.*;
 
 public final class ClientState {
     public static final long START_TIME_MS = System.currentTimeMillis();
@@ -15,6 +16,74 @@ public final class ClientState {
     private static long lastZoomFrameNs = 0L, lastHitTimeMs = 0L;
     private static int comboCount = 0, swingsTotal = 0, swingsLanded = 0, killCount = 0, deathCount = 0;
     private static double lastReachBlocks = 0.0;
+    private static volatile String stickyTargetName = "";
+    private static volatile float stickyTargetHp = 0.0F, stickyTargetMaxHp = 20.0F, stickyTargetAbs = 0.0F;
+    private static volatile double stickyTargetDist = 0.0;
+    private static volatile long stickyTargetUntilMs = 0L;
+    private static volatile boolean activeSeedFlag = false;
+    private static volatile long activeSeedValue = 0L;
+
+    public static void setActiveSeed(long seed, boolean active) { activeSeedValue = seed; activeSeedFlag = active; }
+    public static long getActiveSeed() { return activeSeedValue; }
+    public static void setActiveSeedFlag(boolean active) { activeSeedFlag = active; }
+    public static boolean hasActiveSeed() { return activeSeedFlag; }
+
+    public static void updateStickyTarget(String name, float hp, float maxHp, float abs, double dist) {
+        if (name == null || name.isEmpty() || hp <= 0.0F) return;
+        stickyTargetName = name; stickyTargetHp = hp; stickyTargetMaxHp = Math.max(1.0F, maxHp);
+        stickyTargetAbs = Math.max(0.0F, abs); stickyTargetDist = dist;
+        stickyTargetUntilMs = System.currentTimeMillis() + 3500L;
+    }
+    public static boolean hasStickyTarget() { return System.currentTimeMillis() <= stickyTargetUntilMs && !stickyTargetName.isEmpty() && stickyTargetHp > 0.0F; }
+    public static String getStickyTargetName() { return stickyTargetName; }
+    public static float getStickyTargetHp() { return stickyTargetHp; }
+    public static float getStickyTargetMaxHp() { return stickyTargetMaxHp; }
+    public static float getStickyTargetAbs() { return stickyTargetAbs; }
+    public static double getStickyTargetDist() { return stickyTargetDist; }
+
+    public static class ChatCoordEntry {
+        public final String preview;
+        public final int[] numbers;
+        public final long timeMs;
+        public ChatCoordEntry(String preview, int[] numbers) {
+            this.preview = preview;
+            this.numbers = numbers;
+            this.timeMs = System.currentTimeMillis();
+        }
+    }
+    private static final List<ChatCoordEntry> CHAT_COORD_ENTRIES = new ArrayList<ChatCoordEntry>();
+    private static final Pattern NUM_PATTERN = Pattern.compile("(?<![\\w.])(-?\\d{1,7})(?![\\w.])");
+    private static volatile long lastMentionPingMs = 0L;
+
+    public static synchronized boolean processIncomingChat(String rawText, String selfName) {
+        if (rawText == null || rawText.isEmpty()) return false;
+        String clean = rawText.replaceAll("\\u00a7.", "").trim();
+        if (clean.isEmpty()) return false;
+        String forNums = clean.replaceFirst("^\\[\\d{1,2}:\\d{2}(:\\d{2})?\\]\\s*", "");
+        Matcher m = NUM_PATTERN.matcher(forNums);
+        List<Integer> found = new ArrayList<Integer>();
+        while (m.find() && found.size() < 8) {
+            try { found.add(Integer.valueOf(Integer.parseInt(m.group(1)))); } catch (Exception ignored) {}
+        }
+        if (found.size() >= 2) {
+            int[] arr = new int[found.size()];
+            for (int i = 0; i < found.size(); i++) arr[i] = found.get(i).intValue();
+            String shortTxt = forNums.length() > 44 ? (forNums.substring(0, 42) + "..") : forNums;
+            CHAT_COORD_ENTRIES.add(0, new ChatCoordEntry(shortTxt, arr));
+            if (CHAT_COORD_ENTRIES.size() > 15) CHAT_COORD_ENTRIES.remove(CHAT_COORD_ENTRIES.size() - 1);
+        }
+        if (selfName != null && !selfName.isEmpty() && clean.toLowerCase().contains(selfName.toLowerCase())) {
+            String shortM = clean.length() > 48 ? (clean.substring(0, 46) + "..") : clean;
+            CHAT_MENTIONS.addFirst(shortM);
+            while (CHAT_MENTIONS.size() > 5) CHAT_MENTIONS.removeLast();
+            long now = System.currentTimeMillis();
+            if (now - lastMentionPingMs > 600L) { lastMentionPingMs = now; return true; }
+        }
+        return false;
+    }
+    public static synchronized List<ChatCoordEntry> getChatCoordEntries() {
+        return new ArrayList<ChatCoordEntry>(CHAT_COORD_ENTRIES);
+    }
 
     private static volatile int playerX = 0, playerY = 64, playerZ = 0;
     private static volatile String playerDim = "minecraft:overworld", currentWorldKey = "global";
@@ -61,7 +130,7 @@ public final class ClientState {
         return fallback;
     }
 
-        public static class StructurePin {
+    public static class StructurePin {
         public final String name, type, worldId, dimension;
         public final int x, z;
         public final boolean fromSeed;
@@ -135,13 +204,73 @@ public final class ClientState {
     public static float getBreakProgress() { return breakProgress; }
 
     public static int getAccentColor() {
-        String t = ClientConfig.get().getString("ui_accent", "white");
+        String t = ClientConfig.get().getString("ui_accent", "cyan");
         if ("custom".equals(t)) return parseHexColor(ClientConfig.get().getString("ui_accent_custom", "#ff3333"), 0xFFFF3333);
         if ("crimson".equals(t)) return 0xFFFF3333; if ("cyan".equals(t)) return 0xFF22D3EE; if ("emerald".equals(t)) return 0xFF10B981;
         if ("amethyst".equals(t)) return 0xFFA855F7; if ("amber".equals(t)) return 0xFFF59E0B; if ("lime".equals(t)) return 0xFF84CC16;
+        if ("rose".equals(t)) return 0xFFF43F5E; if ("cobalt".equals(t)) return 0xFF3B82F6; if ("mint".equals(t)) return 0xFF2DD4BF;
+        if ("gold".equals(t)) return 0xFFFACC15;
         return 0xFFFFFFFF;
     }
-    public static int getAccentFg() { String t = ClientConfig.get().getString("ui_accent", "white"); return ("amethyst".equals(t) || "crimson".equals(t) || "custom".equals(t)) ? 0xFFFFFFFF : 0xFF09090B; }
+    public static int getAccentFg() {
+        int col = getAccentColor();
+        int r = (col >>> 16) & 0xFF, g = (col >>> 8) & 0xFF, b = col & 0xFF;
+        double lum = r * 0.299 + g * 0.587 + b * 0.114;
+        return lum > 155.0 ? 0xFF09090B : 0xFFFFFFFF;
+    }
+
+    public static int getThemePanelRgb() {
+        String th = ClientConfig.get().getString("ui_theme", "midnight");
+        if ("obsidian".equals(th)) return 0xFF09090D;
+        if ("slate".equals(th)) return 0xFF121622;
+        if ("cyber".equals(th)) return 0xFF0A1419;
+        if ("sakura".equals(th)) return 0xFF18101C;
+        if ("emerald_glass".equals(th)) return 0xFF091612;
+        if ("crimson_dark".equals(th)) return 0xFF180C10;
+        return 0xFF0E1019; // midnight
+    }
+    public static int getThemeSidebarBg() {
+        String th = ClientConfig.get().getString("ui_theme", "midnight");
+        if ("obsidian".equals(th)) return 0xEE08080B;
+        if ("slate".equals(th)) return 0xEE0E121C;
+        if ("cyber".equals(th)) return 0xEE071014;
+        if ("sakura".equals(th)) return 0xEE130C17;
+        if ("emerald_glass".equals(th)) return 0xEE07110E;
+        if ("crimson_dark".equals(th)) return 0xEE13090C;
+        return 0xEE0B0D15;
+    }
+    public static int getThemeHeaderBg() {
+        String th = ClientConfig.get().getString("ui_theme", "midnight");
+        if ("obsidian".equals(th)) return 0xFF111116;
+        if ("slate".equals(th)) return 0xFF171C2B;
+        if ("cyber".equals(th)) return 0xFF0E1B21;
+        if ("sakura".equals(th)) return 0xFF201526;
+        if ("emerald_glass".equals(th)) return 0xFF0E1E19;
+        if ("crimson_dark".equals(th)) return 0xFF201015;
+        return 0xFF131624;
+    }
+    public static int getThemeCardBg() {
+        String th = ClientConfig.get().getString("ui_theme", "midnight");
+        if ("obsidian".equals(th)) return 0xFF131319;
+        if ("slate".equals(th)) return 0xFF1A2030;
+        if ("cyber".equals(th)) return 0xFF102027;
+        if ("sakura".equals(th)) return 0xFF23182A;
+        if ("emerald_glass".equals(th)) return 0xFF10221C;
+        if ("crimson_dark".equals(th)) return 0xFF231318;
+        return 0xFF151927;
+    }
+    public static int getThemeCardHoverBg() { return brightenArgb(getThemeCardBg(), 12); }
+    public static int getThemeBorder() {
+        String th = ClientConfig.get().getString("ui_theme", "midnight");
+        if ("obsidian".equals(th)) return 0xFF27272E;
+        if ("slate".equals(th)) return 0xFF2A3348;
+        if ("cyber".equals(th)) return 0xFF1A343E;
+        if ("sakura".equals(th)) return 0xFF392742;
+        if ("emerald_glass".equals(th)) return 0xFF1A3A2F;
+        if ("crimson_dark".equals(th)) return 0xFF3A1E26;
+        return 0xFF252B3F;
+    }
+
     public static int withAlpha(int rgbOrArgb, int alpha255) { return ((alpha255 & 0xFF) << 24) | (rgbOrArgb & 0x00FFFFFF); }
     public static int scaleAlpha(int argb, double factor) { return ((((int) Math.round(((argb >>> 24) & 0xFF) * Math.max(0.0, Math.min(1.0, factor)))) & 0xFF) << 24) | (argb & 0x00FFFFFF); }
     public static int lerpColor(int a, int b, float t) {
