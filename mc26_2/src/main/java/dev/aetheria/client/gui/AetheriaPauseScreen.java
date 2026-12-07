@@ -31,7 +31,7 @@ public class AetheriaPauseScreen extends Screen {
                 try {
                     if (mc.player != null && mc.player.connection != null) {
                         Class<?> cls = Class.forName("net.minecraft.client.gui.screens.advancements.AdvancementsScreen");
-                        Object advMgr = mc.player.connection.getClass().getMethod("getAdvancements").invoke(mc.player.connection);
+                        Object advMgr = mc.player.connection.getAdvancements();
                         for (java.lang.reflect.Constructor<?> c : cls.getConstructors()) {
                             if (c.getParameterCount() == 2) { mc.gui.setScreen((Screen) c.newInstance(advMgr, AetheriaPauseScreen.this)); return; }
                             if (c.getParameterCount() == 1) { mc.gui.setScreen((Screen) c.newInstance(advMgr)); return; }

@@ -50,6 +50,12 @@ public abstract class AbstractContainerScreenMixin {
                 ctor.setAccessible(true);
                 return (MouseButtonEvent) ctor.newInstance(args);
             }
+            for (Constructor<?> c : cls.getConstructors()) {
+                Class<?>[] pt = c.getParameterTypes();
+                if (pt.length == 3 && pt[0] == double.class && pt[1] == double.class) {
+                    return (MouseButtonEvent) c.newInstance(Double.valueOf(ux), Double.valueOf(uy), ev.buttonInfo());
+                }
+            }
         } catch (Throwable ignored) {}
         return ev;
     }

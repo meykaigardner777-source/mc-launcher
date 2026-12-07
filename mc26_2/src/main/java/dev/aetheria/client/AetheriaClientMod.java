@@ -6,21 +6,21 @@ import dev.aetheria.client.gui.ModMenuScreen;
 import dev.aetheria.client.gui.WorldMapScreen;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
-import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
 public class AetheriaClientMod implements ClientModInitializer {
     private static ItemStack shieldStack = null;
+    private static CameraType savedFreeLookCam = null;
     private static boolean prevMenuDown = false, prevWpDown = false, prevFbDown = false, prevProfDown = false, prevMapDown = false, prevSneakDown = false, prevShieldCd = false;
 
     @Override
     public void onInitializeClient() {
         ClientConfig.get().init(FabricLoader.getInstance().getConfigDir());
-        try {
-            MicrosoftAuth.syncFromLauncher();
-        } catch (Throwable ignored) {}
+        try { MicrosoftAuth.syncFromLauncher(); } catch (Throwable ignored) {}
     }
 
     private static boolean isKeyHeld(Minecraft mc, String optName, int fallback) {
@@ -31,45 +31,44 @@ public class AetheriaClientMod implements ClientModInitializer {
     public static void onClientTick(Minecraft mc) {
         ClientConfig cfg = ClientConfig.get();
         cfg.reloadIfChanged();
+        boolean activeInWorld = mc.gui.screen() == null && mc.isWindowActive();
 
-        boolean menuDown = isKeyHeld(mc, cfg.menuKey, InputConstants.KEY_RSHIFT);
-        if (menuDown && !prevMenuDown && mc.gui.screen() == null) {
-            mc.gui.setScreen(new ModMenuScreen());
-        }
+        boolean menuDown = mc.isWindowActive() && isKeyHeld(mc, cfg.menuKey, InputConstants.KEY_RSHIFT);
+        if (menuDown && !prevMenuDown && mc.gui.screen() == null) mc.gui.setScreen(new ModMenuScreen());
         prevMenuDown = menuDown;
 
-        boolean wpDown = isKeyHeld(mc, cfg.getString("ctl_waypoints_key", "B"), InputConstants.KEY_B);
-        if (wpDown && !prevWpDown && mc.gui.screen() == null) {
-            mc.gui.setScreen(new ModMenuScreen(null, "waypoints"));
-        }
+        boolean wpDown = mc.isWindowActive() && isKeyHeld(mc, cfg.getString("ctl_waypoints_key", "B"), InputConstants.KEY_B);
+        if (wpDown && !prevWpDown && mc.gui.screen() == null) mc.gui.setScreen(new ModMenuScreen(null, "waypoints"));
         prevWpDown = wpDown;
 
-        boolean mapDown = isKeyHeld(mc, cfg.getString("ctl_worldmap_key", "M"), InputConstants.KEY_M);
-        if (mapDown && !prevMapDown && mc.gui.screen() == null && mc.player != null) {
-            mc.gui.setScreen(new WorldMapScreen());
-        }
+        boolean mapDown = mc.isWindowActive() && isKeyHeld(mc, cfg.getString("ctl_worldmap_key", "M"), InputConstants.KEY_M);
+        if (mapDown && !prevMapDown && mc.gui.screen() == null && mc.player != null) mc.gui.setScreen(new WorldMapScreen());
         prevMapDown = mapDown;
 
-        boolean fbDown = isKeyHeld(mc, cfg.getString("ctl_fullbright_key", "F7"), InputConstants.KEY_F7);
-        if (fbDown && !prevFbDown && mc.gui.screen() == null) {
-            cfg.setOption("util_fullbright", Boolean.valueOf(!cfg.getBool("util_fullbright", false)));
-        }
+        boolean fbDown = mc.isWindowActive() && isKeyHeld(mc, cfg.getString("ctl_fullbright_key", "F7"), InputConstants.KEY_F7);
+        if (fbDown && !prevFbDown && mc.gui.screen() == null) cfg.setOption("util_fullbright", Boolean.valueOf(!cfg.getBool("util_fullbright", false)));
         prevFbDown = fbDown;
 
-        boolean profDown = isKeyHeld(mc, cfg.getString("ctl_profile_key", "F6"), InputConstants.KEY_F6);
-        if (profDown && !prevProfDown && mc.gui.screen() == null) {
-            cfg.cycleProfilePreset();
-        }
+        boolean profDown = mc.isWindowActive() && isKeyHeld(mc, cfg.getString("ctl_profile_key", "F6"), InputConstants.KEY_F6);
+        if (profDown && !prevProfDown && mc.gui.screen() == null) cfg.cycleProfilePreset();
         prevProfDown = profDown;
 
-        ClientState.setZooming(mc.gui.screen() == null && cfg.getBool("cam_zoom", true) && isKeyHeld(mc, cfg.getString("cam_zoom_key", "C"), InputConstants.KEY_C));
-        boolean fl = mc.gui.screen() == null && cfg.getBool("util_freelook", true) && isKeyHeld(mc, cfg.getString("util_freelook_key", "LALT"), InputConstants.KEY_LALT);
+        ClientState.setZooming(activeInWorld && cfg.getBool("cam_zoom", true) && isKeyHeld(mc, cfg.getString("cam_zoom_key", "C"), InputConstants.KEY_C));
+
+        boolean fl = activeInWorld && cfg.getBool("util_freelook", true) && isKeyHeld(mc, cfg.getString("util_freelook_key", "LALT"), InputConstants.KEY_LALT);
         if (fl && !ClientState.isFreeLook() && mc.player != null) {
             ClientState.initFreeLook(mc.player.getYRot(), mc.player.getXRot());
+            if (savedFreeLookCam == null) savedFreeLookCam = mc.options.getCameraType();
+            if (mc.options.getCameraType().isFirstPerson()) {
+                mc.options.setCameraType(CameraType.THIRD_PERSON_BACK);
+            }
+        } else if (!fl && savedFreeLookCam != null) {
+            mc.options.setCameraType(savedFreeLookCam);
+            savedFreeLookCam = null;
         }
         ClientState.setFreeLook(fl);
 
-        if (mc.player != null && mc.gui.screen() == null) {
+        if (mc.player != null && activeInWorld) {
             if (cfg.getBool("pvp_togglesprint", true) && mc.options.keyUp.isDown() && !mc.player.isShiftKeyDown() && !mc.player.horizontalCollision
                     && !mc.player.isUsingItem() && !mc.player.hasEffect(MobEffects.BLINDNESS) && (mc.player.getFoodData().getFoodLevel() > 6 || mc.player.getAbilities().mayfly)) {
                 mc.player.setSprinting(true);
@@ -77,11 +76,7 @@ public class AetheriaClientMod implements ClientModInitializer {
             if (cfg.getBool("pvp_togglesneak", false)) {
                 ClientState.setBypassToggleSneak(true);
                 boolean sk;
-                try {
-                    sk = mc.options.keyShift.isDown();
-                } finally {
-                    ClientState.setBypassToggleSneak(false);
-                }
+                try { sk = mc.options.keyShift.isDown(); } finally { ClientState.setBypassToggleSneak(false); }
                 if (sk && !prevSneakDown) ClientState.toggleSneak();
                 prevSneakDown = sk;
                 if (ClientState.isToggleSneaking()) mc.player.setShiftKeyDown(true);
@@ -100,11 +95,8 @@ public class AetheriaClientMod implements ClientModInitializer {
 
         if (mc.player != null && mc.level != null) {
             MapEngine.tick(mc);
-            if (!cfg.getBool("perf_unfocused_fps", true) || mc.isWindowActive()) {
-                McBridge.emitWorldGizmos(mc);
-            }
+            if (!cfg.getBool("perf_unfocused_fps", true) || mc.isWindowActive()) McBridge.emitWorldGizmos(mc);
         }
-
         ClientState.tickComboTimeout();
     }
 }
