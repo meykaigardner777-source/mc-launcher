@@ -4,19 +4,54 @@ import com.mojang.blaze3d.platform.InputConstants;
 import dev.aetheria.client.McBridge;
 import dev.aetheria.client.common.SharedPauseScreen;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.Options;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.options.OptionsScreen;
 import net.minecraft.client.input.*;
 import net.minecraft.network.chat.Component;
 
+import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;
+import java.nio.file.Path;
+import java.util.function.Consumer;
 
 public class AetheriaPauseScreen extends Screen {
-    private final SharedPauseScreen pauseUi = new SharedPauseScreen();
+    private final SharedPauseScreen pauseUi;
+    private final boolean editorMode;
 
-    public AetheriaPauseScreen() { super(Component.literal("Aetheria Pause")); }
-    @Override public boolean isPauseScreen() { return true; }
+    public AetheriaPauseScreen() { this(false); }
+    public AetheriaPauseScreen(boolean editorMode) {
+        super(Component.literal(editorMode ? "Aetheria Pause Editor" : "Aetheria Pause"));
+        this.editorMode = editorMode;
+        this.pauseUi = new SharedPauseScreen(editorMode);
+    }
+    @Override public boolean isPauseScreen() { return !editorMode; }
+
+    private Screen openReflectiveScreen(Minecraft mc, String... classNames) {
+        for (String clsName : classNames) {
+            try {
+                Class<?> cls = Class.forName(clsName);
+                for (Constructor<?> c : cls.getConstructors()) {
+                    Class<?>[] pt = c.getParameterTypes();
+                    if (pt.length == 3 && Screen.class.isAssignableFrom(pt[0]) && pt[1] == Options.class) {
+                        if (pt[2].isAssignableFrom(mc.getLanguageManager().getClass())) {
+                            return (Screen) c.newInstance(AetheriaPauseScreen.this, mc.options, mc.getLanguageManager());
+                        }
+                    } else if (pt.length == 2 && Screen.class.isAssignableFrom(pt[0]) && pt[1] == Options.class) {
+                        return (Screen) c.newInstance(AetheriaPauseScreen.this, mc.options);
+                    } else if (pt.length == 2 && Screen.class.isAssignableFrom(pt[0]) && pt[1] == Minecraft.class) {
+                        return (Screen) c.newInstance(AetheriaPauseScreen.this, mc);
+                    } else if (pt.length == 3 && Screen.class.isAssignableFrom(pt[0]) && pt[1] == Minecraft.class && pt[2] == Options.class) {
+                        return (Screen) c.newInstance(AetheriaPauseScreen.this, mc, mc.options);
+                    } else if (pt.length == 1 && Screen.class.isAssignableFrom(pt[0])) {
+                        return (Screen) c.newInstance(AetheriaPauseScreen.this);
+                    }
+                }
+            } catch (Throwable ignored) {}
+        }
+        return null;
+    }
 
     private SharedPauseScreen.HostActions actions(Minecraft mc) {
         return new SharedPauseScreen.HostActions() {
@@ -26,19 +61,81 @@ public class AetheriaPauseScreen extends Screen {
             @Override public void openWorldMap() { mc.gui.setScreen(new WorldMapScreen()); }
             @Override public void openWaypoints() { mc.gui.setScreen(new ModMenuScreen(null, "waypoints")); }
             @Override public void openOptions() { mc.gui.setScreen(new OptionsScreen(AetheriaPauseScreen.this, mc.options, false)); }
+            @Override public void openVideoSettings() {
+                Screen s = openReflectiveScreen(mc, "net.minecraft.client.gui.screens.options.VideoSettingsScreen");
+                mc.gui.setScreen(s != null ? s : new OptionsScreen(AetheriaPauseScreen.this, mc.options, false));
+            }
+            @Override public void openSoundSettings() {
+                Screen s = openReflectiveScreen(mc, "net.minecraft.client.gui.screens.options.SoundOptionsScreen");
+                mc.gui.setScreen(s != null ? s : new OptionsScreen(AetheriaPauseScreen.this, mc.options, false));
+            }
+            @Override public void openControls() {
+                Screen s = openReflectiveScreen(mc, "net.minecraft.client.gui.screens.options.controls.ControlsScreen", "net.minecraft.client.gui.screens.options.controls.KeyBindsScreen");
+                mc.gui.setScreen(s != null ? s : new OptionsScreen(AetheriaPauseScreen.this, mc.options, false));
+            }
+            @Override public void openLanguage() {
+                Screen s = openReflectiveScreen(mc, "net.minecraft.client.gui.screens.options.LanguageSelectScreen");
+                mc.gui.setScreen(s != null ? s : new OptionsScreen(AetheriaPauseScreen.this, mc.options, false));
+            }
+            @Override public void openSkinCustomization() {
+                Screen s = openReflectiveScreen(mc, "net.minecraft.client.gui.screens.options.SkinCustomizationScreen");
+                mc.gui.setScreen(s != null ? s : new OptionsScreen(AetheriaPauseScreen.this, mc.options, false));
+            }
+            @Override public void openResourcePacks() {
+                try {
+                    Class<?> cls = Class.forName("net.minecraft.client.gui.screens.packs.PackSelectionScreen");
+                    Object repo = mc.getResourcePackRepository();
+                    Path dir = mc.getResourcePackDirectory();
+                    Consumer<Object> apply = r -> {
+                        try { mc.options.getClass().getMethod("updateResourcePacks", repo.getClass()).invoke(mc.options, r); } catch (Throwable ignored) {}
+                        mc.gui.setScreen(AetheriaPauseScreen.this);
+                    };
+                    for (Constructor<?> c : cls.getConstructors()) {
+                        Class<?>[] pt = c.getParameterTypes();
+                        if (pt.length == 4 && pt[0].isAssignableFrom(repo.getClass()) && pt[1] == Consumer.class && pt[2] == Path.class && pt[3] == Component.class) {
+                            mc.gui.setScreen((Screen) c.newInstance(repo, apply, dir, Component.translatable("resourcePack.title")));
+                            return;
+                        }
+                    }
+                } catch (Throwable ignored) {}
+                openOptions();
+            }
             @Override public void openServerList() { mc.gui.setScreen(new AetheriaServerListScreen(AetheriaPauseScreen.this)); }
             @Override public void openAdvancements() {
                 try {
                     if (mc.player != null && mc.player.connection != null) {
                         Class<?> cls = Class.forName("net.minecraft.client.gui.screens.advancements.AdvancementsScreen");
                         Object advMgr = mc.player.connection.getAdvancements();
-                        for (java.lang.reflect.Constructor<?> c : cls.getConstructors()) {
+                        for (Constructor<?> c : cls.getConstructors()) {
                             if (c.getParameterCount() == 2) { mc.gui.setScreen((Screen) c.newInstance(advMgr, AetheriaPauseScreen.this)); return; }
                             if (c.getParameterCount() == 1) { mc.gui.setScreen((Screen) c.newInstance(advMgr)); return; }
                         }
                     }
                 } catch (Throwable ignored) {}
                 openOptions();
+            }
+            @Override public void openStats() {
+                try {
+                    if (mc.player != null) {
+                        Class<?> cls = Class.forName("net.minecraft.client.gui.screens.achievement.StatsScreen");
+                        Object stats = mc.player.getStats();
+                        for (Constructor<?> c : cls.getConstructors()) {
+                            if (c.getParameterCount() == 2 && Screen.class.isAssignableFrom(c.getParameterTypes()[0])) {
+                                mc.gui.setScreen((Screen) c.newInstance(AetheriaPauseScreen.this, stats));
+                                return;
+                            }
+                        }
+                    }
+                } catch (Throwable ignored) {}
+                openOptions();
+            }
+            @Override public void openToLan() {
+                if (mc.getSingleplayerServer() == null) return;
+                Screen s = openReflectiveScreen(mc, "net.minecraft.client.gui.screens.ShareToLanScreen");
+                if (s != null) mc.gui.setScreen(s);
+            }
+            @Override public void exitEditor() {
+                mc.gui.setScreen(mc.level != null ? new AetheriaPauseScreen(false) : new ModMenuScreen(null, "pause_screen"));
             }
             @Override public void disconnect() {
                 boolean isSp = mc.getSingleplayerServer() != null;
@@ -99,9 +196,19 @@ public class AetheriaPauseScreen extends Screen {
         return super.mouseClicked(event, dbl);
     }
 
+    @Override public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) {
+        return (event.button() == InputConstants.MOUSE_BUTTON_LEFT && pauseUi.mouseDragged(event.x(), event.y())) || super.mouseDragged(event, dx, dy);
+    }
+
+    @Override public boolean mouseReleased(MouseButtonEvent event) {
+        return (event.button() == InputConstants.MOUSE_BUTTON_LEFT && pauseUi.mouseReleased()) || super.mouseReleased(event);
+    }
+
     @Override public boolean keyPressed(KeyEvent event) {
+        Minecraft mc = Minecraft.getInstance();
+        if (editorMode && pauseUi.keyPressedCode(event.key(), actions(mc))) return true;
         if (event.key() == InputConstants.KEY_ESCAPE) {
-            Minecraft.getInstance().gui.setScreen(null);
+            mc.gui.setScreen(editorMode ? (mc.level != null ? new AetheriaPauseScreen(false) : new ModMenuScreen(null, "pause_screen")) : null);
             return true;
         }
         return super.keyPressed(event);

@@ -12,12 +12,11 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(ScreenEffectRenderer.class)
 public class ScreenEffectRendererMixin {
-    @Inject(method = "submitFire", at = @At("HEAD"))
+    @Inject(method = "submitFire", at = @At("HEAD"), require = 0)
     private static void aetheria$lowFire(PoseStack ps, SubmitNodeCollector snc, TextureAtlasSprite sp, CallbackInfo ci) {
         ClientConfig cfg = ClientConfig.get();
         if (cfg.getBool("pvp_low_fire", true)) {
-            double offset = cfg.getDouble("pvp_low_fire_offset", -0.32);
-            ps.translate(0.0, offset, 0.0);
+            ps.translate(0.0, cfg.getDouble("pvp_low_fire_offset", -0.32), 0.0);
         }
     }
 }

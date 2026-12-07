@@ -2,6 +2,7 @@ package dev.aetheria.client.gui;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import dev.aetheria.client.McBridge;
+import dev.aetheria.client.ServerListBridge;
 import dev.aetheria.client.common.SharedServerList;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -9,8 +10,6 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen;
 import net.minecraft.client.input.*;
 import net.minecraft.network.chat.Component;
-
-import java.lang.reflect.Method;
 
 public class AetheriaServerListScreen extends Screen {
     public static volatile boolean bypassOnce = false;
@@ -20,6 +19,7 @@ public class AetheriaServerListScreen extends Screen {
     public AetheriaServerListScreen(Screen parent) {
         super(Component.literal("Aetheria Server List"));
         this.parent = parent;
+        ServerListBridge.syncFromGame(Minecraft.getInstance());
     }
 
     @Override public boolean isPauseScreen() { return false; }
@@ -31,27 +31,8 @@ public class AetheriaServerListScreen extends Screen {
                 bypassOnce = true;
                 mc.gui.setScreen(new JoinMultiplayerScreen(parent != null ? parent : new AetheriaTitleScreen(false)));
             }
-            @SuppressWarnings({"unchecked", "rawtypes"})
             @Override public void joinServer(String address) {
-                if (address == null || address.trim().isEmpty()) return;
-                String clean = address.trim();
-                try {
-                    Class<?> addrCls = Class.forName("net.minecraft.client.multiplayer.resolver.ServerAddress");
-                    Object srvAddr = addrCls.getMethod("parseString", String.class).invoke(null, clean);
-                    Class<?> dataCls = Class.forName("net.minecraft.client.multiplayer.ServerData");
-                    Class<?> typeCls = Class.forName("net.minecraft.client.multiplayer.ServerData$Type");
-                    Object otherType = Enum.valueOf((Class<Enum>) typeCls, "OTHER");
-                    Object srvData = dataCls.getConstructor(String.class, String.class, typeCls).newInstance(clean, clean, otherType);
-                    Class<?> connCls = Class.forName("net.minecraft.client.gui.screens.ConnectScreen");
-                    for (Method m : connCls.getMethods()) {
-                        if (!"startConnecting".equals(m.getName())) continue;
-                        Class<?>[] pt = m.getParameterTypes();
-                        if (pt.length == 6) { m.invoke(null, AetheriaServerListScreen.this, mc, srvAddr, srvData, Boolean.FALSE, null); return; }
-                        if (pt.length == 5) { m.invoke(null, AetheriaServerListScreen.this, mc, srvAddr, srvData, Boolean.FALSE); return; }
-                        if (pt.length == 4) { m.invoke(null, AetheriaServerListScreen.this, mc, srvAddr, srvData); return; }
-                    }
-                } catch (Throwable ignored) {}
-                openVanillaList();
+                ServerListBridge.connect(AetheriaServerListScreen.this, mc, address, this::openVanillaList);
             }
         };
     }
@@ -76,7 +57,8 @@ public class AetheriaServerListScreen extends Screen {
 
     @Override public boolean keyPressed(KeyEvent event) {
         Minecraft mc = Minecraft.getInstance();
-        if (listUi.keyPressed(event.key() == InputConstants.KEY_BACKSPACE, event.key() == InputConstants.KEY_ESCAPE, event.key() == 257 || event.key() == 335, actions(mc))) return true;
+        if (listUi.keyPressed(event.key() == InputConstants.KEY_BACKSPACE, event.key() == InputConstants.KEY_ESCAPE,
+                event.key() == 257 || event.key() == 335, McBridge.draw(null, mc), actions(mc))) return true;
         if (event.key() == InputConstants.KEY_ESCAPE) {
             mc.gui.setScreen(parent != null ? parent : new AetheriaTitleScreen(false));
             return true;

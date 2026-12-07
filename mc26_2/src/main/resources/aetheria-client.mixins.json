@@ -17,7 +17,17 @@
     "MultiPlayerGameModeMixin",
     "ClientLevelMixin",
     "TitleScreenMixin",
-    "PlayerTabOverlayMixin"
+    "PauseScreenMixin",
+    "JoinMultiplayerScreenMixin",
+    "AbstractContainerScreenMixin",
+    "PlayerTabOverlayMixin",
+    "ClientClockManagerMixin",
+    "LevelMixin",
+    "FogRendererMixin",
+    "LevelRendererMixin",
+    "ParticleEngineMixin",
+    "ChatComponentMixin",
+    "ChatScreenMixin"
   ],
   "injectors": { "defaultRequire": 1 }
 }

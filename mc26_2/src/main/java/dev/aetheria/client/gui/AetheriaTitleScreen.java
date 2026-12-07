@@ -2,6 +2,8 @@ package dev.aetheria.client.gui;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import dev.aetheria.client.McBridge;
+import dev.aetheria.client.ServerListBridge;
+import dev.aetheria.client.common.ClientConfig;
 import dev.aetheria.client.common.SharedTitleScreen;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -22,10 +24,19 @@ public class AetheriaTitleScreen extends Screen {
     private SharedTitleScreen.HostActions actions(Minecraft mc) {
         return new SharedTitleScreen.HostActions() {
             @Override public void openSingleplayer() { mc.gui.setScreen(new SelectWorldScreen(AetheriaTitleScreen.this)); }
-            @Override public void openMultiplayer() { mc.gui.setScreen(new JoinMultiplayerScreen(AetheriaTitleScreen.this)); }
+            @Override public void openMultiplayer() {
+                if (ClientConfig.get().getBool("ui_custom_servers", true)) {
+                    mc.gui.setScreen(new AetheriaServerListScreen(AetheriaTitleScreen.this));
+                } else {
+                    mc.gui.setScreen(new JoinMultiplayerScreen(AetheriaTitleScreen.this));
+                }
+            }
+            @Override public void joinServer(String address) {
+                ServerListBridge.connect(AetheriaTitleScreen.this, mc, address, this::openMultiplayer);
+            }
             @Override public void openRealms() {
                 try { mc.gui.setScreen((Screen) Class.forName("com.mojang.realmsclient.RealmsMainScreen").getConstructor(Screen.class).newInstance(AetheriaTitleScreen.this)); }
-                catch (Throwable ignored) { mc.gui.setScreen(new JoinMultiplayerScreen(AetheriaTitleScreen.this)); }
+                catch (Throwable ignored) { openMultiplayer(); }
             }
             @Override public void openOptions() { mc.gui.setScreen(new OptionsScreen(AetheriaTitleScreen.this, mc.options, false)); }
             @Override public void openClientMenu() { mc.gui.setScreen(new ModMenuScreen()); }

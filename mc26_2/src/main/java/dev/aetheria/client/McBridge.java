@@ -36,9 +36,8 @@ import java.util.*;
 
 public final class McBridge {
     private static final Identifier CIRCLE_TEX = Identifier.fromNamespaceAndPath("aetheria", "circle_aa_512");
-    private static final Identifier RING_TEX_1 = Identifier.fromNamespaceAndPath("aetheria", "ring_aa_1_512");
-    private static final Identifier RING_TEX_2 = Identifier.fromNamespaceAndPath("aetheria", "ring_aa_2_512");
-    private static final Identifier RING_TEX_3 = Identifier.fromNamespaceAndPath("aetheria", "ring_aa_3_512");
+    private static final Map<Integer, Identifier> RING_CACHE = new HashMap<Integer, Identifier>();
+    private static Map<String, ItemStack> modIconMap = null;
     private static boolean texturesInit = false, debugChecked = false;
     private static Method debugMethod = null, hitboxEnabledMethod = null;
     private static Object hitboxEntryObj = null;
@@ -59,24 +58,141 @@ public final class McBridge {
         try {
             int s = 512; double center = 256.0, rad = 255.0;
             NativeImage circleImg = new NativeImage(NativeImage.Format.RGBA, s, s, false);
-            NativeImage ring1 = new NativeImage(NativeImage.Format.RGBA, s, s, false);
-            NativeImage ring2 = new NativeImage(NativeImage.Format.RGBA, s, s, false);
-            NativeImage ring3 = new NativeImage(NativeImage.Format.RGBA, s, s, false);
             for (int py = 0; py < s; py++) {
                 for (int px = 0; px < s; px++) {
                     double d = Math.hypot(px + 0.5 - center, py + 0.5 - center);
                     double aFill = Math.max(0.0, Math.min(1.0, (rad - d) * 0.5));
                     circleImg.setPixel(px, py, (((int) Math.round(aFill * 255.0)) << 24) | 0x00FFFFFF);
-                    ring1.setPixel(px, py, (((int) Math.round(Math.min(aFill, Math.max(0.0, Math.min(1.0, (d - 224.0) * 0.5))) * 255.0)) << 24) | 0x00FFFFFF);
-                    ring2.setPixel(px, py, (((int) Math.round(Math.min(aFill, Math.max(0.0, Math.min(1.0, (d - 200.0) * 0.5))) * 255.0)) << 24) | 0x00FFFFFF);
-                    ring3.setPixel(px, py, (((int) Math.round(Math.min(aFill, Math.max(0.0, Math.min(1.0, (d - 176.0) * 0.5))) * 255.0)) << 24) | 0x00FFFFFF);
                 }
             }
             regAaTex(mc, CIRCLE_TEX, "aetheria_circle_aa_512", circleImg);
-            regAaTex(mc, RING_TEX_1, "aetheria_ring_aa_1_512", ring1);
-            regAaTex(mc, RING_TEX_2, "aetheria_ring_aa_2_512", ring2);
-            regAaTex(mc, RING_TEX_3, "aetheria_ring_aa_3_512", ring3);
         } catch (Throwable ignored) {}
+    }
+
+    private static Identifier getRingTex(Minecraft mc, int r, int t) {
+        int cr = Math.max(2, Math.min(128, r));
+        int ct = Math.max(1, Math.min(3, t));
+        int key = (cr << 4) | ct;
+        Identifier existing = RING_CACHE.get(Integer.valueOf(key));
+        if (existing != null) return existing;
+
+        int sc = 2;
+        int texSz = cr * 2 * sc;
+        double center = cr * sc;
+        double rOut = cr * sc;
+        double rIn = Math.max(0.0, (cr - ct) * sc);
+
+        NativeImage img = new NativeImage(NativeImage.Format.RGBA, texSz, texSz, false);
+        for (int py = 0; py < texSz; py++) {
+            for (int px = 0; px < texSz; px++) {
+                double d = Math.hypot(px + 0.5 - center, py + 0.5 - center);
+                double aOut = Math.max(0.0, Math.min(1.0, rOut - d + 0.5));
+                double aIn = (ct >= cr) ? 1.0 : Math.max(0.0, Math.min(1.0, d - rIn + 0.5));
+                double a = Math.min(aOut, aIn);
+                img.setPixel(px, py, (((int) Math.round(a * 255.0)) << 24) | 0x00FFFFFF);
+            }
+        }
+        Identifier id = Identifier.fromNamespaceAndPath("aetheria", "ring_rt_" + cr + "_" + ct);
+        regAaTex(mc, id, "aetheria_ring_" + cr + "_" + ct, img);
+        RING_CACHE.put(Integer.valueOf(key), id);
+        return id;
+    }
+
+    private static ItemStack getModIconStack(String modId) {
+        if (modIconMap == null) {
+            modIconMap = new HashMap<String, ItemStack>();
+            modIconMap.put("crosshair", new ItemStack(Items.TARGET));
+            modIconMap.put("zoom", new ItemStack(Items.SPYGLASS));
+            modIconMap.put("freelook", new ItemStack(Items.ENDER_EYE));
+            modIconMap.put("fullbright", new ItemStack(Items.GLOWSTONE));
+            modIconMap.put("fov_mod", new ItemStack(Items.AMETHYST_SHARD));
+            modIconMap.put("hurtcam", new ItemStack(Items.GOLDEN_CARROT));
+            modIconMap.put("view_bobbing", new ItemStack(Items.FEATHER));
+            modIconMap.put("low_fire", new ItemStack(Items.FLINT_AND_STEEL));
+            modIconMap.put("low_shield", new ItemStack(Items.SHIELD));
+            modIconMap.put("viewmodel", new ItemStack(Items.TOTEM_OF_UNDYING));
+            modIconMap.put("hit_color", new ItemStack(Items.REDSTONE));
+            modIconMap.put("hitboxes", new ItemStack(Items.SLIME_BALL));
+            modIconMap.put("block_break", new ItemStack(Items.DIAMOND_PICKAXE));
+            modIconMap.put("block_outline", new ItemStack(Items.SCAFFOLDING));
+            modIconMap.put("world_env", new ItemStack(Items.SUNFLOWER));
+            modIconMap.put("particles", new ItemStack(Items.FIREWORK_ROCKET));
+            modIconMap.put("chat_mod", new ItemStack(Items.WRITABLE_BOOK));
+            modIconMap.put("fps", new ItemStack(Items.FEATHER));
+            modIconMap.put("frametime_graph", new ItemStack(Items.SUGAR));
+            modIconMap.put("ram_usage", new ItemStack(Items.COMPARATOR));
+            modIconMap.put("cpu_load", new ItemStack(Items.REPEATER));
+            modIconMap.put("gc_monitor", new ItemStack(Items.REDSTONE_TORCH));
+            modIconMap.put("ping", new ItemStack(Items.LIGHTNING_ROD));
+            modIconMap.put("ping_graph", new ItemStack(Items.LIGHTNING_ROD));
+            modIconMap.put("server_tps", new ItemStack(Items.HOPPER));
+            modIconMap.put("packet_counter", new ItemStack(Items.OBSERVER));
+            modIconMap.put("session", new ItemStack(Items.CLOCK));
+            modIconMap.put("total_playtime", new ItemStack(Items.CLOCK));
+            modIconMap.put("clock", new ItemStack(Items.CLOCK));
+            modIconMap.put("stopwatch", new ItemStack(Items.RECOVERY_COMPASS));
+            modIconMap.put("countdown", new ItemStack(Items.BELL));
+            modIconMap.put("chunk_updates", new ItemStack(Items.GRASS_BLOCK));
+            modIconMap.put("entity_counter", new ItemStack(Items.NAME_TAG));
+            modIconMap.put("cps", new ItemStack(Items.IRON_SWORD));
+            modIconMap.put("cps_graph", new ItemStack(Items.IRON_SWORD));
+            modIconMap.put("keystrokes", new ItemStack(Items.STONE_BUTTON));
+            modIconMap.put("mouse_visualizer", new ItemStack(Items.STONE_BUTTON));
+            modIconMap.put("combo", new ItemStack(Items.DIAMOND_SWORD));
+            modIconMap.put("reach", new ItemStack(Items.NETHERITE_SWORD));
+            modIconMap.put("hit_accuracy", new ItemStack(Items.BOW));
+            modIconMap.put("sprint_reset", new ItemStack(Items.DIAMOND_BOOTS));
+            modIconMap.put("target_hud", new ItemStack(Items.PLAYER_HEAD));
+            modIconMap.put("armor", new ItemStack(Items.DIAMOND_CHESTPLATE));
+            modIconMap.put("durability", new ItemStack(Items.ANVIL));
+            modIconMap.put("potions", new ItemStack(Items.POTION));
+            modIconMap.put("potion_count", new ItemStack(Items.SPLASH_POTION));
+            modIconMap.put("heal_count", new ItemStack(Items.GOLDEN_APPLE));
+            modIconMap.put("arrow_count", new ItemStack(Items.ARROW));
+            modIconMap.put("totem_count", new ItemStack(Items.TOTEM_OF_UNDYING));
+            modIconMap.put("kill_counter", new ItemStack(Items.IRON_AXE));
+            modIconMap.put("pearl_cd", new ItemStack(Items.ENDER_PEARL));
+            modIconMap.put("shield_cd", new ItemStack(Items.SHIELD));
+            modIconMap.put("attack_charge", new ItemStack(Items.DIAMOND_SWORD));
+            modIconMap.put("togglesprint", new ItemStack(Items.DIAMOND_BOOTS));
+            modIconMap.put("speedometer", new ItemStack(Items.RABBIT_FOOT));
+            modIconMap.put("coords", new ItemStack(Items.COMPASS));
+            modIconMap.put("chunk_coords", new ItemStack(Items.MAP));
+            modIconMap.put("compass", new ItemStack(Items.COMPASS));
+            modIconMap.put("biome", new ItemStack(Items.OAK_SAPLING));
+            modIconMap.put("light_level", new ItemStack(Items.TORCH));
+            modIconMap.put("slime_chunk", new ItemStack(Items.SLIME_BALL));
+            modIconMap.put("day_count", new ItemStack(Items.CLOCK));
+            modIconMap.put("moon_phase", new ItemStack(Items.END_STONE));
+            modIconMap.put("weather", new ItemStack(Items.WATER_BUCKET));
+            modIconMap.put("minimap", new ItemStack(Items.FILLED_MAP));
+            modIconMap.put("waypoints", new ItemStack(Items.BEACON));
+            modIconMap.put("spawn_dist", new ItemStack(Items.LODESTONE));
+            modIconMap.put("death_loc", new ItemStack(Items.RECOVERY_COMPASS));
+            modIconMap.put("y_alert", new ItemStack(Items.DIAMOND_ORE));
+            modIconMap.put("saturation", new ItemStack(Items.GOLDEN_CARROT));
+            modIconMap.put("oxygen", new ItemStack(Items.TURTLE_HELMET));
+            modIconMap.put("elytra_guide", new ItemStack(Items.ELYTRA));
+            modIconMap.put("villager_timer", new ItemStack(Items.EMERALD));
+            modIconMap.put("waila_block", new ItemStack(Items.GRASS_BLOCK));
+            modIconMap.put("waila_entity", new ItemStack(Items.NAME_TAG));
+            modIconMap.put("inv_space", new ItemStack(Items.CHEST));
+            modIconMap.put("mini_inventory", new ItemStack(Items.CHEST));
+            modIconMap.put("server_ip", new ItemStack(Items.LANTERN));
+            modIconMap.put("player_count", new ItemStack(Items.PLAYER_HEAD));
+            modIconMap.put("bw_resources", new ItemStack(Items.RED_BED));
+            modIconMap.put("uhc_border", new ItemStack(Items.BARRIER));
+            modIconMap.put("scoreboard", new ItemStack(Items.OAK_SIGN));
+            modIconMap.put("paperdoll", new ItemStack(Items.ARMOR_STAND));
+            modIconMap.put("zoom_indicator", new ItemStack(Items.SPYGLASS));
+            modIconMap.put("gamma_level", new ItemStack(Items.GLOWSTONE_DUST));
+            modIconMap.put("fov_indicator", new ItemStack(Items.AMETHYST_SHARD));
+            modIconMap.put("watermark", new ItemStack(Items.NAME_TAG));
+            modIconMap.put("low_hp_vignette", new ItemStack(Items.REDSTONE_BLOCK));
+            modIconMap.put("hotbar", new ItemStack(Items.CRAFTING_TABLE));
+        }
+        ItemStack st = modIconMap.get(modId);
+        return st != null ? st : new ItemStack(Items.BOOK);
     }
 
     private static boolean checkDebugOverlayVisible(Minecraft mc) {
@@ -180,6 +296,17 @@ public final class McBridge {
             else { double ins = 0.45 * p; box = new AABB(bx + ins, by + ins, bz + ins, bx + 1 - ins, by + 1 - ins, bz + 1 - ins).inflate(0.002); }
             Gizmos.cuboid(box, GizmoStyle.strokeAndFill(col, lw, fill));
         }
+
+        if (cfg.getBool("bo_enabled", false) && mc.hitResult instanceof BlockHitResult bhr && bhr.getType() == HitResult.Type.BLOCK) {
+            BlockPos bp = bhr.getBlockPos();
+            int col = cfg.getBool("bo_chroma", false)
+                ? ClientState.getChromaColor(1.5, 0.85, 45.0, 0.5, 0.5)
+                : ClientState.parseHexColor(cfg.getString("bo_color", "#22d3ee"), 0xFF22D3EE);
+            float lw = (float) Math.max(1.0, Math.min(4.0, cfg.getDouble("bo_line_width", 2.0)));
+            int fill = ClientState.scaleAlpha(col, cfg.getDouble("bo_fill_alpha", 0.12));
+            AABB box = new AABB(bp).inflate(0.003);
+            Gizmos.cuboid(box, (fill >>> 24) > 2 ? GizmoStyle.strokeAndFill(col, lw, fill) : GizmoStyle.stroke(col, lw));
+        }
     }
 
     public static void renderInGame(GuiGraphicsExtractor g) {
@@ -220,6 +347,24 @@ public final class McBridge {
             @Override public void pushTransform(float tx, float ty, float scale) { if (g != null) { g.pose().pushMatrix(); g.pose().translate(tx, ty); g.pose().scale(scale, scale); } }
             @Override public void popTransform() { if (g != null) g.pose().popMatrix(); }
             @Override public boolean supportsItemIcons() { return true; }
+            @Override public boolean supportsModIcons() { return true; }
+            @Override public void drawModIcon(String modId, int x, int y, float scale, int accentCol) {
+                if (g == null) return;
+                ItemStack st = getModIconStack(modId);
+                g.pose().pushMatrix();
+                g.pose().translate(x, y);
+                g.pose().scale(scale, scale);
+                g.item(st, 0, 0);
+                g.pose().popMatrix();
+            }
+            @Override public boolean drawTitleBackground(String style, int sw, int sh, float parX, float parY, int accent, double speed, double blur, double dim, String panoPreset) {
+                return TitleBgEngine.draw(g, mc, style, sw, sh, parX, parY, accent, speed, blur, dim, panoPreset);
+            }
+            @Override public void syncServerListFromGame() { ServerListBridge.syncFromGame(mc); }
+            @Override public void addGameServer(String name, String address) { ServerListBridge.addServer(mc, name, address); }
+            @Override public void removeGameServer(String address) { ServerListBridge.removeServer(mc, address); }
+            @Override public void editGameServer(String oldAddress, String newName, String newAddress) { ServerListBridge.editServer(mc, oldAddress, newName, newAddress); }
+            @Override public void swapGameServers(String addrA, String addrB) { ServerListBridge.swapServers(mc, addrA, addrB); }
             @Override public String currentUsername() { return mc.getUser() != null ? mc.getUser().getName() : "Player"; }
             @Override public String currentUuid() { return mc.getUser() != null && mc.getUser().getProfileId() != null ? mc.getUser().getProfileId().toString() : ""; }
             @Override public String currentAccountType() {
@@ -256,7 +401,7 @@ public final class McBridge {
                 return "26.2";
             }
             @Override public void drawMinimapTerrain(int x, int y, int size, boolean circle, double zoom) { MapEngine.drawMinimap(g, mc, x, y, size, circle, zoom); }
-                        @Override public boolean supportsStructureIcons() { return true; }
+            @Override public boolean supportsStructureIcons() { return true; }
             @Override public void drawStructureIcon(String type, int x, int y, float scale, boolean dimmed) {
                 if (g == null) return;
                 ItemStack st;
@@ -285,6 +430,7 @@ public final class McBridge {
             }
             @Override public void drawWorldMapTiles(int x, int y, int w, int h, double centerX, double centerZ, double blocksPerPx) { MapEngine.drawWorldMap(g, mc, x, y, w, h, centerX, centerZ, blocksPerPx); }
             @Override public String clipboardText() { try { return mc.keyboardHandler.getClipboard(); } catch (Throwable t) { return ""; } }
+            @Override public void setClipboardText(String txt) { try { mc.keyboardHandler.setClipboard(txt == null ? "" : txt); } catch (Throwable ignored) {} }
             @Override public String lastServerIp() { return mc.getCurrentServer() != null ? mc.getCurrentServer().ip : "Singleplayer"; }
             @Override public void openUrl(String url) {
                 try {
@@ -344,19 +490,44 @@ public final class McBridge {
             @Override public void drawRoundedOutline(int x, int y, int w, int h, int r, int thickness, String style, int argb, int argb2) {
                 if (g == null || w <= 1 || h <= 1 || thickness <= 0 || ((argb >>> 24) & 0xFF) == 0) return;
                 int t = Math.max(1, Math.min(3, thickness)); r = Math.max(0, Math.min(r, Math.min(w, h) / 2));
-                g.fill(x + r, y, x + w - r, y + t, argb); g.fill(x + r, y + h - t, x + w - r, y + h, argb2);
-                g.fill(x, y + r, x + t, y + h - r, argb); g.fill(x + w - t, y + r, x + w, y + h - r, argb2);
+                if ("dashed".equalsIgnoreCase(style)) {
+                    for (int sx = x + r; sx < x + w - r; sx += 6) {
+                        int ex = Math.min(x + w - r, sx + 3);
+                        g.fill(sx, y, ex, y + t, argb);
+                        g.fill(sx, y + h - t, ex, y + h, argb2);
+                    }
+                    for (int sy = y + r; sy < y + h - r; sy += 6) {
+                        int ey = Math.min(y + h - r, sy + 3);
+                        g.fill(x, sy, x + t, ey, argb);
+                        g.fill(x + w - t, sy, x + w, ey, argb2);
+                    }
+                } else {
+                    g.fill(x + r, y, x + w - r, y + t, argb);
+                    g.fill(x + r, y + h - t, x + w - r, y + h, argb2);
+                    g.fill(x, y + r, x + t, y + h - r, argb);
+                    g.fill(x + w - t, y + r, x + w, y + h - r, argb2);
+                }
                 if (r > 1) {
-                    ensureTextures(mc);
-                    Identifier ring = t >= 3 ? RING_TEX_3 : (t == 2 ? RING_TEX_2 : RING_TEX_1);
-                    g.blit(RenderPipelines.GUI_TEXTURED, ring, x, y, 0.0F, 0.0F, r, r, 256, 256, 512, 512, argb);
-                    g.blit(RenderPipelines.GUI_TEXTURED, ring, x + w - r, y, 256.0F, 0.0F, r, r, 256, 256, 512, 512, argb2);
-                    g.blit(RenderPipelines.GUI_TEXTURED, ring, x + w - r, y + h - r, 256.0F, 256.0F, r, r, 256, 256, 512, 512, argb2);
-                    g.blit(RenderPipelines.GUI_TEXTURED, ring, x, y + h - r, 0.0F, 256.0F, r, r, 256, 256, 512, 512, argb);
+                    int cr = Math.min(r, 128);
+                    Identifier ring = getRingTex(mc, cr, t);
+                    int sc = 2, quad = cr * sc, texSz = quad * 2;
+                    int midCol = ClientState.lerpColor(argb, argb2, 0.5F);
+                    g.blit(RenderPipelines.GUI_TEXTURED, ring, x, y, 0.0F, 0.0F, r, r, quad, quad, texSz, texSz, argb);
+                    g.blit(RenderPipelines.GUI_TEXTURED, ring, x + w - r, y, quad, 0.0F, r, r, quad, quad, texSz, texSz, "gradient".equalsIgnoreCase(style) ? midCol : argb2);
+                    g.blit(RenderPipelines.GUI_TEXTURED, ring, x + w - r, y + h - r, quad, quad, r, r, quad, quad, texSz, texSz, argb2);
+                    g.blit(RenderPipelines.GUI_TEXTURED, ring, x, y + h - r, 0.0F, quad, r, r, quad, quad, texSz, texSz, "gradient".equalsIgnoreCase(style) ? midCol : argb);
                 }
             }
             @Override public void drawCircleFilled(int cx, int cy, int r, int argb) { if (g != null && r > 0 && ((argb >>> 24) & 0xFF) != 0) { ensureTextures(mc); g.blit(RenderPipelines.GUI_TEXTURED, CIRCLE_TEX, cx - r, cy - r, 0.0F, 0.0F, r * 2, r * 2, 512, 512, 512, 512, argb); } }
-            @Override public void drawCircle(int cx, int cy, int r, int t, int col) { if (g != null && r > 0 && ((col >>> 24) & 0xFF) != 0) { ensureTextures(mc); g.blit(RenderPipelines.GUI_TEXTURED, t >= 3 ? RING_TEX_3 : (t == 2 ? RING_TEX_2 : RING_TEX_1), cx - r, cy - r, 0.0F, 0.0F, r * 2, r * 2, 512, 512, 512, 512, col); } }
+            @Override public void drawCircle(int cx, int cy, int r, int t, int col) {
+                if (g != null && r > 0 && ((col >>> 24) & 0xFF) != 0) {
+                    int cr = Math.max(2, Math.min(128, r));
+                    int ct = Math.max(1, Math.min(3, t));
+                    Identifier ring = getRingTex(mc, cr, ct);
+                    int texSz = cr * 4;
+                    g.blit(RenderPipelines.GUI_TEXTURED, ring, cx - r, cy - r, 0.0F, 0.0F, r * 2, r * 2, texSz, texSz, texSz, texSz, col);
+                }
+            }
             @Override public void drawPaperdoll(int x1, int y1, int x2, int y2, int size, float mouseX, float mouseY) {
                 if (g == null || mc.player == null) return;
                 try {
@@ -371,6 +542,7 @@ public final class McBridge {
 
     public static UiBridge.HudData data(Minecraft mc) {
         return new UiBridge.HudData() {
+            @Override public boolean isFirstPerson() { return mc.options.getCameraType().isFirstPerson(); }
             @Override public boolean hasWorld() { return mc.player != null && mc.level != null; }
             @Override public String dimensionId() { return mc.level.dimension().identifier().toString(); }
             @Override public boolean isSingleplayer() { return mc.getSingleplayerServer() != null; }
@@ -490,10 +662,27 @@ public final class McBridge {
             @Override public int totalEntities() { return renderedEntities(); }
             @Override public String lookingAtBlock() { return mc.hitResult instanceof BlockHitResult bhr ? mc.level.getBlockState(bhr.getBlockPos()).getBlock().getName().getString() : "Air"; }
             @Override public String lookingAtEntity() { return mc.hitResult instanceof EntityHitResult ehr ? ehr.getEntity().getName().getString() : "None"; }
-            @Override public String targetName() { return mc.hitResult instanceof EntityHitResult ehr ? ehr.getEntity().getName().getString() : ""; }
-            @Override public float targetHealth() { return (mc.hitResult instanceof EntityHitResult ehr && ehr.getEntity() instanceof LivingEntity le) ? le.getHealth() : 0.0F; }
-            @Override public float targetMaxHealth() { return (mc.hitResult instanceof EntityHitResult ehr && ehr.getEntity() instanceof LivingEntity le) ? le.getMaxHealth() : 20.0F; }
-            @Override public double targetDistance() { return (mc.hitResult instanceof EntityHitResult ehr) ? mc.player.distanceTo(ehr.getEntity()) : 0.0; }
+            @Override public String targetName() {
+                if (mc.hitResult instanceof EntityHitResult ehr && ehr.getEntity() instanceof LivingEntity le) {
+                    if (ClientConfig.get().getBool("target_sticky", true)) {
+                        ClientState.updateStickyTarget(le.getName().getString(), le.getHealth(), le.getMaxHealth(), le.getAbsorptionAmount(), mc.player.distanceTo(le));
+                    }
+                    return le.getName().getString();
+                }
+                return ClientConfig.get().getBool("target_sticky", true) && ClientState.hasStickyTarget() ? ClientState.getStickyTargetName() : "";
+            }
+            @Override public float targetHealth() {
+                if (mc.hitResult instanceof EntityHitResult ehr && ehr.getEntity() instanceof LivingEntity le) return le.getHealth();
+                return ClientConfig.get().getBool("target_sticky", true) && ClientState.hasStickyTarget() ? ClientState.getStickyTargetHp() : 0.0F;
+            }
+            @Override public float targetMaxHealth() {
+                if (mc.hitResult instanceof EntityHitResult ehr && ehr.getEntity() instanceof LivingEntity le) return le.getMaxHealth();
+                return ClientConfig.get().getBool("target_sticky", true) && ClientState.hasStickyTarget() ? ClientState.getStickyTargetMaxHp() : 20.0F;
+            }
+            @Override public double targetDistance() {
+                if (mc.hitResult instanceof EntityHitResult ehr) return mc.player.distanceTo(ehr.getEntity());
+                return ClientConfig.get().getBool("target_sticky", true) && ClientState.hasStickyTarget() ? ClientState.getStickyTargetDist() : 0.0;
+            }
             @Override public int[] nearbyEntityRadar() {
                 List<Integer> pts = new ArrayList<>(); double rad = Math.toRadians(mc.player.getYRot()), cos = Math.cos(rad), sin = Math.sin(rad);
                 for (Entity e : mc.level.entitiesForRendering()) {
@@ -523,7 +712,7 @@ public final class McBridge {
         };
     }
 
-        private static Object resolveUserType(Class<?> enumCls, boolean isMsa) {
+    private static Object resolveUserType(Class<?> enumCls, boolean isMsa) {
         if (!enumCls.isEnum()) return null;
         Object[] vals = enumCls.getEnumConstants();
         String want = isMsa ? "MSA" : "LEGACY";
