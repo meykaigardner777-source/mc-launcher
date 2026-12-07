@@ -3,7 +3,7 @@ plugins {
     id 'net.fabricmc.fabric-loom-remap' version "${loom_version}" apply false
 }
 
-def outModsDir = file("${rootDir}/extensions/aetheria-client/mods")
+def outModsDir = file("${rootDir}/../extensions/aetheria-client/mods")
 
 subprojects {
     version = rootProject.mod_version
