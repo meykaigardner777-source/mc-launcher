@@ -1,9 +1,10 @@
-package dev.aetheria.client;
+﻿package dev.aetheria.client;
 
 import com.mojang.blaze3d.platform.NativeImage;
 import dev.aetheria.client.common.*;
 import dev.aetheria.client.gui.HudEditorScreen;
 import dev.aetheria.client.mixin.MinecraftAccessor;
+import net.minecraft.core.BlockPos;
 import net.minecraft.SharedConstants;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
@@ -123,8 +124,8 @@ public final class McBridge {
             modIconMap.put("ram_usage", new ItemStack(Items.COMPARATOR));
             modIconMap.put("cpu_load", new ItemStack(Items.REPEATER));
             modIconMap.put("gc_monitor", new ItemStack(Items.REDSTONE_TORCH));
-            modIconMap.put("ping", new ItemStack(Items.LIGHTNING_ROD));
-            modIconMap.put("ping_graph", new ItemStack(Items.LIGHTNING_ROD));
+            modIconMap.put("ping", new ItemStack(Items.COPPER_INGOT));
+            modIconMap.put("ping_graph", new ItemStack(Items.COPPER_INGOT));
             modIconMap.put("server_tps", new ItemStack(Items.HOPPER));
             modIconMap.put("packet_counter", new ItemStack(Items.OBSERVER));
             modIconMap.put("session", new ItemStack(Items.CLOCK));
@@ -180,7 +181,7 @@ public final class McBridge {
             modIconMap.put("mini_inventory", new ItemStack(Items.CHEST));
             modIconMap.put("server_ip", new ItemStack(Items.LANTERN));
             modIconMap.put("player_count", new ItemStack(Items.PLAYER_HEAD));
-            modIconMap.put("bw_resources", new ItemStack(Items.RED_BED));
+            modIconMap.put("bw_resources", new ItemStack(Items.GOLD_INGOT));
             modIconMap.put("uhc_border", new ItemStack(Items.BARRIER));
             modIconMap.put("scoreboard", new ItemStack(Items.OAK_SIGN));
             modIconMap.put("paperdoll", new ItemStack(Items.ARMOR_STAND));

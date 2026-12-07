@@ -1,4 +1,4 @@
-package dev.aetheria.client;
+﻿package dev.aetheria.client;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import dev.aetheria.client.common.*;
@@ -13,7 +13,13 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
 public class AetheriaClientMod implements ClientModInitializer {
-    private static ItemStack shieldStack = null;
+        private static ItemStack shieldStack = null;
+    private static ItemStack getShieldStack() {
+        if (shieldStack == null) {
+            shieldStack = new ItemStack(Items.SHIELD);
+        }
+        return shieldStack;
+    }
     private static CameraType savedFreeLookCam = null;
     private static boolean prevMenuDown = false, prevWpDown = false, prevFbDown = false, prevProfDown = false, prevMapDown = false, prevSneakDown = false, prevShieldCd = false;
 

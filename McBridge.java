@@ -1,9 +1,10 @@
-package dev.aetheria.client;
+﻿package dev.aetheria.client;
 
 import com.mojang.blaze3d.platform.NativeImage;
 import dev.aetheria.client.common.*;
 import dev.aetheria.client.gui.HudEditorScreen;
 import dev.aetheria.client.mixin.MinecraftAccessor;
+import net.minecraft.core.BlockPos;
 import net.minecraft.SharedConstants;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
