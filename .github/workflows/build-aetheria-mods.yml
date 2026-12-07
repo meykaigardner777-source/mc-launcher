@@ -12,34 +12,65 @@ permissions:
 jobs:
   build-modern:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - proj: mc26_3
+            ver: "26.3"
+            java: "25"
+            gradle: "9.1.0"
+          - proj: mc26_2
+            ver: "26.2"
+            java: "25"
+            gradle: "9.1.0"
+          - proj: mc26_1
+            ver: "26.1"
+            java: "25"
+            gradle: "9.1.0"
+          - proj: mc1_21_11
+            ver: "1.21.11"
+            java: "21"
+            gradle: "8.14.3"
+          - proj: mc1_21_1
+            ver: "1.21.1"
+            java: "21"
+            gradle: "8.14.3"
     steps:
       - uses: actions/checkout@v4
 
-      - name: Setup Java 25
+      - name: Setup Java ${{ matrix.java }}
         uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
-          java-version: '25'
+          java-version: ${{ matrix.java }}
 
-      - name: Setup Gradle
+      - name: Setup Gradle ${{ matrix.gradle }}
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '9.1.0'
+          gradle-version: ${{ matrix.gradle }}
 
-      - name: Build Modern Versions (26.3, 26.2, 26.1, 1.21.11, 1.21.1)
+      - name: Build ${{ matrix.proj }} (MC ${{ matrix.ver }})
         run: |
           if [ -f ./gradlew ]; then
             chmod +x ./gradlew
-            ./gradlew buildAllModern --no-daemon --stacktrace
+            ./gradlew :${{ matrix.proj }}:build --no-daemon --stacktrace
           else
-            gradle buildAllModern --no-daemon --stacktrace
+            gradle :${{ matrix.proj }}:build --no-daemon --stacktrace
           fi
+          mkdir -p out-mod
+          for f in ${{ matrix.proj }}/build/libs/*.jar; do
+            case "$f" in
+              *-sources.jar|*-dev.jar) continue ;;
+              *) cp "$f" "out-mod/aetheria-client-mod-${{ matrix.ver }}.jar"; break ;;
+            esac
+          done
 
-      - name: Upload Modern Mod JARs
+      - name: Upload ${{ matrix.ver }} Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: aetheria-modern-mods
-          path: extensions/aetheria-client/mods/*.jar
+          name: mod-${{ matrix.proj }}
+          path: out-mod/*.jar
           if-no-files-found: error
 
   build-legacy:
@@ -59,23 +90,24 @@ jobs:
           gradle-version: '8.12'
 
       - name: Build Legacy 1.8.9
-        working-directory: mod/mc1_8_9
         run: |
-          if [ -f ./gradlew ]; then
-            chmod +x ./gradlew
-            ./gradlew build --no-daemon
-          else
-            gradle build --no-daemon
-          fi
-          mkdir -p out
-          cp build/libs/*.jar out/ 2>/dev/null || true
-          rm -f out/*-sources.jar out/*-dev.jar
+          LEGACY_DIR="mc1_8_9"
+          if [ ! -d "$LEGACY_DIR" ] && [ -d "mod/mc1_8_9" ]; then LEGACY_DIR="mod/mc1_8_9"; fi
+          cd "$LEGACY_DIR"
+          if [ -f ./gradlew ]; then chmod +x ./gradlew && ./gradlew build --no-daemon; else gradle build --no-daemon; fi
+          mkdir -p ../out-legacy
+          for f in build/libs/*.jar; do
+            case "$f" in
+              *-sources.jar|*-dev.jar) continue ;;
+              *) cp "$f" "../out-legacy/aetheria-client-mod-1.8.9.jar"; break ;;
+            esac
+          done
 
-      - name: Upload Legacy 1.8.9 JAR
+      - name: Upload Legacy 1.8.9 Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: aetheria-legacy-1.8.9
-          path: mod/mc1_8_9/out/*.jar
+          name: mod-mc1_8_9
+          path: "**/out-legacy/*.jar"
           if-no-files-found: ignore
 
   package-and-release:
@@ -87,7 +119,7 @@ jobs:
         with:
           path: dist-artifacts
 
-      - name: Flatten Release JARs
+      - name: Collect All Built JARs
         run: |
           mkdir -p release-jars
           find dist-artifacts -type f -name "*.jar" -exec cp {} release-jars/ \;
@@ -100,11 +132,10 @@ jobs:
           path: release-jars/*.jar
           if-no-files-found: error
 
-      - name: Create GitHub Release (on v* tag or manual run)
-        if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+      - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('v1.1.0-build.{0}', github.run_number) }}
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('v1.2.0-b{0}', github.run_number) }}
           name: Aetheria Client Mods ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('Build #{0}', github.run_number) }}
           files: release-jars/*.jar
           generate_release_notes: true
