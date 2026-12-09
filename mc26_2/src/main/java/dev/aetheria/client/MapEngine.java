@@ -10,6 +10,7 @@ import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.core.HolderGetter;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
@@ -19,6 +20,7 @@ import net.minecraft.world.level.biome.Climate;
 import net.minecraft.world.level.biome.MultiNoiseBiomeSource;
 import net.minecraft.world.level.biome.MultiNoiseBiomeSourceParameterList;
 import net.minecraft.world.level.biome.MultiNoiseBiomeSourceParameterLists;
+import net.minecraft.world.level.biome.TheEndBiomeSource;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunk;
@@ -41,6 +43,7 @@ public final class MapEngine {
 
     private static final Map<Long, int[]> CHUNK_PIXELS = new ConcurrentHashMap<Long, int[]>();
     private static final Map<Long, int[]> CHUNK_HEIGHTS = new ConcurrentHashMap<Long, int[]>();
+    private static final Map<Long, Integer> SEED_BIOME_CHUNKS = new ConcurrentHashMap<Long, Integer>();
     private static final Set<Long> SCANNED_STRUCT_CHUNKS = ConcurrentHashMap.newKeySet();
 
     private static final ExecutorService SEED_WORKER = Executors.newSingleThreadExecutor(r -> {
@@ -66,6 +69,7 @@ public final class MapEngine {
     private static long samplerCacheSeed = 0L;
     private static String samplerCacheDim = "";
     private static BiomeSampler samplerCache = null;
+    private static HolderLookup.Provider vanillaLookupCache = null;
 
     private MapEngine() {}
 
@@ -82,6 +86,7 @@ public final class MapEngine {
             activeCacheKey = fullKey;
             CHUNK_PIXELS.clear();
             CHUNK_HEIGHTS.clear();
+            SEED_BIOME_CHUNKS.clear();
             SCANNED_STRUCT_CHUNKS.clear();
             cachedSeedChunkX = Integer.MIN_VALUE;
             cachedSeedChunkZ = Integer.MIN_VALUE;
@@ -115,6 +120,7 @@ public final class MapEngine {
         if (ClientState.consumeMapCacheDirty()) {
             CHUNK_PIXELS.clear();
             CHUNK_HEIGHTS.clear();
+            SEED_BIOME_CHUNKS.clear();
             SCANNED_STRUCT_CHUNKS.clear();
             lastMiniX = 1e9;
             lastWmCx = 1e9;
@@ -134,6 +140,7 @@ public final class MapEngine {
 
         if (dirty || now - lastStructUpdateMs > 2500L) {
             lastStructUpdateMs = now;
+            if (dirty) SEED_BIOME_CHUNKS.clear();
             queueSeedStructureWorker(mc, pcx, pcz, dim, wKey, dirty);
 
             List<ClientState.StructurePin> vis = ClientState.getVisibleStructures(dim, wKey);
@@ -210,11 +217,7 @@ public final class MapEngine {
                     int hWs = chunk.getHeight(Heightmap.Types.WORLD_SURFACE, lx, lz);
                     int hMb = chunk.getHeight(Heightmap.Types.MOTION_BLOCKING, lx, lz);
                     y = Math.max(hWs, hMb);
-                    if (y <= minY + 1) {
-                        y = Math.min(maxY, Math.max(128, playerY + 64));
-                    } else {
-                        y = Math.min(maxY, y);
-                    }
+                    y = (y <= minY + 1) ? Math.min(maxY, Math.max(128, playerY + 64)) : Math.min(maxY, y);
                 }
                 int rgb = 0x1E222A;
                 boolean isWater = false;
@@ -316,6 +319,19 @@ public final class MapEngine {
         return null;
     }
 
+    private static synchronized HolderLookup.Provider getVanillaLookup() {
+        if (vanillaLookupCache != null) return vanillaLookupCache;
+        try {
+            Class<?> vrCls = Class.forName("net.minecraft.data.registries.VanillaRegistries");
+            Object res = vrCls.getMethod("createLookup").invoke(null);
+            if (res instanceof HolderLookup.Provider p) {
+                vanillaLookupCache = p;
+                return p;
+            }
+        } catch (Throwable ignored) {}
+        return null;
+    }
+
     private static void queueSeedStructureWorker(Minecraft mc, int pcx, int pcz, String dim, String wKey, boolean force) {
         Long seedObj = resolveSeed(mc, wKey);
         if (seedObj == null) {
@@ -329,8 +345,8 @@ public final class MapEngine {
 
         String seedTag = seed + "|" + dim + "|" + wKey;
         if (!force && seedTag.equals(cachedSeedStr) && cachedSeedChunkX != Integer.MIN_VALUE
-                && Math.abs((long) pcx - (long) cachedSeedChunkX) < 12L
-                && Math.abs((long) pcz - (long) cachedSeedChunkZ) < 12L) {
+                && Math.abs((long) pcx - (long) cachedSeedChunkX) < 18L
+                && Math.abs((long) pcz - (long) cachedSeedChunkZ) < 18L) {
             return;
         }
         cachedSeedStr = seedTag;
@@ -342,12 +358,13 @@ public final class MapEngine {
         final int targetPcz = pcz;
         final String targetDim = dim;
         final String targetWKey = wKey;
-        RegistryAccess reg = null;
+        HolderLookup.Provider reg = null;
         try {
             if (mc.getSingleplayerServer() != null) reg = mc.getSingleplayerServer().registryAccess();
         } catch (Throwable ignored) {}
+        if (reg == null) reg = getVanillaLookup();
         if (reg == null && mc.level != null) reg = mc.level.registryAccess();
-        final RegistryAccess regAccess = reg;
+        final HolderLookup.Provider regAccess = reg;
         final Minecraft mcInstance = mc;
 
         SEED_WORKER.submit(() -> {
@@ -355,6 +372,24 @@ public final class MapEngine {
                 List<ClientState.StructurePin> results = calculateStructuresAsync(mcInstance, regAccess, seed, targetPcx, targetPcz, targetDim, targetWKey, taskId);
                 if (taskId == currentTaskVersion && results != null) {
                     ClientState.setSeedStructures(results);
+                }
+                // Pre-populate subtle seed biome colors for unexplored chunks around viewport
+                BiomeSampler bs = samplerCache;
+                if (bs != null && taskId == currentTaskVersion) {
+                    int bRad = 32;
+                    for (int dx = -bRad; dx <= bRad; dx++) {
+                        if (taskId != currentTaskVersion) break;
+                        for (int dz = -bRad; dz <= bRad; dz++) {
+                            int cx = targetPcx + dx, cz = targetPcz + dz;
+                            long ck = chunkKey(cx, cz);
+                            if (!SEED_BIOME_CHUNKS.containsKey(ck)) {
+                                String b = bs.getBiomeAt((cx << 4) + 8, 72, (cz << 4) + 8);
+                                SEED_BIOME_CHUNKS.put(ck, Integer.valueOf(biomeToMapColor(b, targetDim)));
+                            }
+                        }
+                    }
+                    worldTerrainDirty = true;
+                    if (SEED_BIOME_CHUNKS.size() > 14000) SEED_BIOME_CHUNKS.clear();
                 }
             } catch (Throwable ignored) {}
         });
@@ -364,19 +399,25 @@ public final class MapEngine {
         String getBiomeAt(int blockX, int blockY, int blockZ);
     }
 
-    private static synchronized BiomeSampler getOrBuildBiomeSampler(RegistryAccess reg, long seed, String dim) {
-        if (reg == null) return null;
+    private static synchronized BiomeSampler getOrBuildBiomeSampler(HolderLookup.Provider reg, long seed, String dim) {
         if (samplerCache != null && samplerCacheSeed == seed && dim.equals(samplerCacheDim)) {
             return samplerCache;
         }
+        HolderLookup.Provider provider = reg;
+        if (provider == null || provider.lookup(Registries.NOISE_SETTINGS).isEmpty() || provider.lookup(Registries.NOISE).isEmpty()) {
+            HolderLookup.Provider fallback = getVanillaLookup();
+            if (fallback != null) provider = fallback;
+        }
+        if (provider == null) return null;
+
         try {
             if ("minecraft:overworld".equals(dim)) {
-                HolderGetter<NoiseGeneratorSettings> noiseSettingsGetter = reg.lookupOrThrow(Registries.NOISE_SETTINGS);
+                HolderGetter<NoiseGeneratorSettings> noiseSettingsGetter = provider.lookupOrThrow(Registries.NOISE_SETTINGS);
                 NoiseGeneratorSettings overworldSettings = noiseSettingsGetter.getOrThrow(NoiseGeneratorSettings.OVERWORLD).value();
-                HolderGetter<NormalNoise.NoiseParameters> noiseParams = reg.lookupOrThrow(Registries.NOISE);
+                HolderGetter<NormalNoise.NoiseParameters> noiseParams = provider.lookupOrThrow(Registries.NOISE);
                 RandomState randomState = RandomState.create(overworldSettings, noiseParams, seed);
 
-                HolderGetter<MultiNoiseBiomeSourceParameterList> paramListGetter = reg.lookupOrThrow(Registries.MULTI_NOISE_BIOME_SOURCE_PARAMETER_LIST);
+                HolderGetter<MultiNoiseBiomeSourceParameterList> paramListGetter = provider.lookupOrThrow(Registries.MULTI_NOISE_BIOME_SOURCE_PARAMETER_LIST);
                 Holder<MultiNoiseBiomeSourceParameterList> overworldParams = paramListGetter.getOrThrow(MultiNoiseBiomeSourceParameterLists.OVERWORLD);
                 MultiNoiseBiomeSource biomeSource = MultiNoiseBiomeSource.createFromPreset(overworldParams);
                 Climate.Sampler sampler = randomState.sampler();
@@ -391,12 +432,12 @@ public final class MapEngine {
                 };
                 return samplerCache;
             } else if ("minecraft:the_nether".equals(dim)) {
-                HolderGetter<NoiseGeneratorSettings> noiseSettingsGetter = reg.lookupOrThrow(Registries.NOISE_SETTINGS);
+                HolderGetter<NoiseGeneratorSettings> noiseSettingsGetter = provider.lookupOrThrow(Registries.NOISE_SETTINGS);
                 NoiseGeneratorSettings netherSettings = noiseSettingsGetter.getOrThrow(NoiseGeneratorSettings.NETHER).value();
-                HolderGetter<NormalNoise.NoiseParameters> noiseParams = reg.lookupOrThrow(Registries.NOISE);
+                HolderGetter<NormalNoise.NoiseParameters> noiseParams = provider.lookupOrThrow(Registries.NOISE);
                 RandomState randomState = RandomState.create(netherSettings, noiseParams, seed);
 
-                HolderGetter<MultiNoiseBiomeSourceParameterList> paramListGetter = reg.lookupOrThrow(Registries.MULTI_NOISE_BIOME_SOURCE_PARAMETER_LIST);
+                HolderGetter<MultiNoiseBiomeSourceParameterList> paramListGetter = provider.lookupOrThrow(Registries.MULTI_NOISE_BIOME_SOURCE_PARAMETER_LIST);
                 Holder<MultiNoiseBiomeSourceParameterList> netherParams = paramListGetter.getOrThrow(MultiNoiseBiomeSourceParameterLists.NETHER);
                 MultiNoiseBiomeSource biomeSource = MultiNoiseBiomeSource.createFromPreset(netherParams);
                 Climate.Sampler sampler = randomState.sampler();
@@ -410,28 +451,48 @@ public final class MapEngine {
                     } catch (Throwable t) { return ""; }
                 };
                 return samplerCache;
+            } else if ("minecraft:the_end".equals(dim)) {
+                HolderGetter<NoiseGeneratorSettings> noiseSettingsGetter = provider.lookupOrThrow(Registries.NOISE_SETTINGS);
+                NoiseGeneratorSettings endSettings = noiseSettingsGetter.getOrThrow(NoiseGeneratorSettings.END).value();
+                HolderGetter<NormalNoise.NoiseParameters> noiseParams = provider.lookupOrThrow(Registries.NOISE);
+                RandomState randomState = RandomState.create(endSettings, noiseParams, seed);
+
+                HolderGetter<Biome> biomeGetter = provider.lookupOrThrow(Registries.BIOME);
+                TheEndBiomeSource endSource = TheEndBiomeSource.create(biomeGetter);
+                Climate.Sampler sampler = randomState.sampler();
+
+                samplerCacheSeed = seed;
+                samplerCacheDim = dim;
+                samplerCache = (bx, by, bz) -> {
+                    try {
+                        Holder<Biome> b = endSource.getNoiseBiome(bx >> 2, by >> 2, bz >> 2, sampler);
+                        return b.unwrapKey().map(k -> k.identifier().getPath()).orElse("");
+                    } catch (Throwable t) { return ""; }
+                };
+                return samplerCache;
             }
         } catch (Throwable ignored) {}
         return null;
     }
 
-    private static List<ClientState.StructurePin> calculateStructuresAsync(Minecraft mc, RegistryAccess regAccess, long seed, int pcx, int pcz, String dim, String wKey, long taskId) {
+    private static List<ClientState.StructurePin> calculateStructuresAsync(Minecraft mc, HolderLookup.Provider regAccess, long seed, int pcx, int pcz, String dim, String wKey, long taskId) {
         List<ClientState.StructurePin> out = new ArrayList<ClientState.StructurePin>();
         BiomeSampler sampler = getOrBuildBiomeSampler(regAccess, seed, dim);
-        int radiusChunks = 96;
+        int radiusChunks = 112;
 
         if ("minecraft:overworld".equals(dim)) {
             List<long[]> validVillageChunks = new ArrayList<long[]>();
-            addVerifiedStructure(mc, out, sampler, seed, pcx, pcz, radiusChunks, 34, 8, 10387312, false, "Village", "village", dim, wKey, taskId, validVillageChunks, null);
-            addVerifiedStructure(mc, out, sampler, seed, pcx, pcz, radiusChunks, 32, 5, 10387313, true, "Ocean Monument", "monument", dim, wKey, taskId, null, null);
-            addVerifiedStructure(mc, out, sampler, seed, pcx, pcz, radiusChunks, 32, 8, 165745296, false, "Pillager Outpost", "outpost", dim, wKey, taskId, null, validVillageChunks);
-            addVerifiedStructure(mc, out, sampler, seed, pcx, pcz, radiusChunks, 80, 20, 10387319, true, "Woodland Mansion", "mansion", dim, wKey, taskId, null, null);
-            addVerifiedStructure(mc, out, sampler, seed, pcx, pcz, radiusChunks, 34, 12, 94251327, false, "Trial Chamber", "trial_chamber", dim, wKey, taskId, null, null);
-            addVerifiedStructure(mc, out, sampler, seed, pcx, pcz, radiusChunks, 24, 8, 20083232, false, "Ancient City", "ancient_city", dim, wKey, taskId, null, null);
-            addVerifiedStructure(mc, out, sampler, seed, pcx, pcz, radiusChunks, 40, 15, 34222645, false, "Ruined Portal", "portal", dim, wKey, taskId, null, null);
-            addVerifiedStructure(mc, out, sampler, seed, pcx, pcz, radiusChunks, 32, 8, 14357617, false, "Desert Pyramid", "temple", dim, wKey, taskId, null, null);
-            addVerifiedStructure(mc, out, sampler, seed, pcx, pcz, radiusChunks, 32, 8, 14357619, false, "Jungle Temple", "temple", dim, wKey, taskId, null, null);
-            addVerifiedStructure(mc, out, sampler, seed, pcx, pcz, radiusChunks, 32, 8, 14357620, false, "Swamp Hut", "temple", dim, wKey, taskId, null, null);
+            addVerifiedStructure(mc, out, sampler, seed, pcx, pcz, radiusChunks, 34, 8, 10387312, false, "Village", "village", dim, wKey, taskId, validVillageChunks, null, false);
+            addVerifiedStructure(mc, out, sampler, seed, pcx, pcz, radiusChunks, 32, 5, 10387313, true, "Ocean Monument", "monument", dim, wKey, taskId, null, null, false);
+            addVerifiedStructure(mc, out, sampler, seed, pcx, pcz, radiusChunks, 32, 8, 165745296, false, "Pillager Outpost", "outpost", dim, wKey, taskId, null, validVillageChunks, true);
+            addVerifiedStructure(mc, out, sampler, seed, pcx, pcz, radiusChunks, 80, 20, 10387319, true, "Woodland Mansion", "mansion", dim, wKey, taskId, null, null, false);
+            addVerifiedStructure(mc, out, sampler, seed, pcx, pcz, radiusChunks, 34, 12, 94251327, false, "Trial Chamber", "trial_chamber", dim, wKey, taskId, null, null, false);
+            addVerifiedStructure(mc, out, sampler, seed, pcx, pcz, radiusChunks, 24, 8, 20083232, false, "Ancient City", "ancient_city", dim, wKey, taskId, null, null, false);
+            addVerifiedStructure(mc, out, sampler, seed, pcx, pcz, radiusChunks, 40, 15, 34222645, false, "Ruined Portal", "portal", dim, wKey, taskId, null, null, false);
+            addVerifiedStructure(mc, out, sampler, seed, pcx, pcz, radiusChunks, 32, 8, 14357617, false, "Desert Pyramid", "temple", dim, wKey, taskId, null, null, false);
+            addVerifiedStructure(mc, out, sampler, seed, pcx, pcz, radiusChunks, 32, 8, 14357618, false, "Igloo", "temple", dim, wKey, taskId, null, null, false);
+            addVerifiedStructure(mc, out, sampler, seed, pcx, pcz, radiusChunks, 32, 8, 14357619, false, "Jungle Temple", "temple", dim, wKey, taskId, null, null, false);
+            addVerifiedStructure(mc, out, sampler, seed, pcx, pcz, radiusChunks, 32, 8, 14357620, false, "Swamp Hut", "temple", dim, wKey, taskId, null, null, false);
             addStrongholds(out, sampler, seed, pcx, pcz, radiusChunks, dim, wKey, taskId);
         } else if ("minecraft:the_nether".equals(dim)) {
             int spacing = 27, sep = 4, salt = 30084232;
@@ -449,8 +510,10 @@ public final class MapEngine {
                     Random pickRng = new Random((long) cx * mulA ^ (long) cz * mulB ^ seed);
                     boolean bastion = pickRng.nextInt(5) >= 2;
                     int wx = (cx << 4) + 8, wz = (cz << 4) + 8;
-                    String biome = sampler != null ? sampler.getBiomeAt(wx, 64, wz) : "";
-                    if (bastion && "basalt_deltas".equals(biome)) continue;
+                    if (bastion && sampler != null) {
+                        String biome = sampler.getBiomeAt(wx, 64, wz);
+                        if ("basalt_deltas".equals(biome) || biome.isEmpty()) continue;
+                    }
                     out.add(new ClientState.StructurePin(bastion ? "Bastion Remnant" : "Nether Fortress", bastion ? "bastion" : "fortress", wx, wz, dim, wKey, true));
                 }
             }
@@ -467,6 +530,10 @@ public final class MapEngine {
                     int cz = rz * spacing + ((rng.nextInt(b) + rng.nextInt(b)) / 2);
                     int wx = (cx << 4) + 8, wz = (cz << 4) + 8;
                     if (Math.hypot(wx, wz) >= 1008.0) {
+                        if (sampler != null) {
+                            String biome = sampler.getBiomeAt(wx, 64, wz);
+                            if (!"end_highlands".equals(biome) && !"end_midlands".equals(biome)) continue;
+                        }
                         out.add(new ClientState.StructurePin("End City", "end_city", wx, wz, dim, wKey, true));
                     }
                 }
@@ -478,7 +545,7 @@ public final class MapEngine {
     private static void addVerifiedStructure(Minecraft mc, List<ClientState.StructurePin> out, BiomeSampler sampler,
                                              long seed, int pcx, int pcz, int radChunks, int spacing, int sep, int salt,
                                              boolean tri, String name, String type, String dim, String wKey, long taskId,
-                                             List<long[]> recordChunks, List<long[]> excludeWithin10) {
+                                             List<long[]> recordChunks, List<long[]> excludeWithin10, boolean outpostLegacyFreq) {
         int minR = Math.floorDiv(pcx - radChunks, spacing), maxR = Math.floorDiv(pcx + radChunks, spacing);
         int minRZ = Math.floorDiv(pcz - radChunks, spacing), maxRZ = Math.floorDiv(pcz + radChunks, spacing);
         int b = spacing - sep;
@@ -490,7 +557,12 @@ public final class MapEngine {
                 int ox = tri ? ((rng.nextInt(b) + rng.nextInt(b)) / 2) : rng.nextInt(b);
                 int oz = tri ? ((rng.nextInt(b) + rng.nextInt(b)) / 2) : rng.nextInt(b);
                 int cx = rx * spacing + ox, cz = rz * spacing + oz;
-                int wx = (cx << 4) + 8, wz = (cz << 4) + 8;
+
+                if (outpostLegacyFreq) {
+                    Random fRng = new Random((long) ((cx >> 4) ^ ((cz >> 4) << 4)) ^ seed);
+                    fRng.nextInt();
+                    if (fRng.nextInt(5) != 0) continue;
+                }
 
                 if (excludeWithin10 != null) {
                     boolean blocked = false;
@@ -504,6 +576,7 @@ public final class MapEngine {
                     if (blocked) continue;
                 }
 
+                int wx = (cx << 4) + 8, wz = (cz << 4) + 8;
                 int checkY = "ancient_city".equals(type) ? -51 : ("trial_chamber".equals(type) ? -30 : 72);
                 String biome = sampleBiomeSafe(mc, sampler, cx, cz, wx, checkY, wz);
                 if (!biome.isEmpty()) {
@@ -573,15 +646,10 @@ public final class MapEngine {
         if ("portal".equals(type)) {
             return true;
         }
-        if (salt == 14357617) {
-            return "desert".equals(biome);
-        }
-        if (salt == 14357619) {
-            return "jungle".equals(biome) || "bamboo_jungle".equals(biome);
-        }
-        if (salt == 14357620) {
-            return "swamp".equals(biome);
-        }
+        if (salt == 14357617) return "desert".equals(biome);
+        if (salt == 14357618) return "snowy_plains".equals(biome) || "snowy_taiga".equals(biome) || "snowy_slopes".equals(biome);
+        if (salt == 14357619) return "jungle".equals(biome) || "bamboo_jungle".equals(biome);
+        if (salt == 14357620) return "swamp".equals(biome);
         return false;
     }
 
@@ -596,7 +664,7 @@ public final class MapEngine {
             int cz = (int) Math.round(Math.sin(angle) * dist);
             int wx = (cx << 4) + 8, wz = (cz << 4) + 8;
 
-            if (Math.abs(cx - pcx) <= radChunks + 8 && Math.abs(cz - pcz) <= radChunks + 8) {
+            if (Math.abs(cx - pcx) <= radChunks + 10 && Math.abs(cz - pcz) <= radChunks + 10) {
                 if (sampler != null) {
                     int[] snapped = findStrongholdBiomeSpiral(sampler, wx, wz, rng);
                     if (snapped != null) {
@@ -621,8 +689,7 @@ public final class MapEngine {
     }
 
     private static int[] findStrongholdBiomeSpiral(BiomeSampler sampler, int cx, int cz, Random rng) {
-        int bestX = cx, bestZ = cz;
-        int count = 0;
+        int bestX = cx, bestZ = cz, count = 0;
         boolean found = false;
         for (int r = 0; r <= 112; r += 16) {
             for (int dx = -r; dx <= r; dx += 16) {
@@ -630,12 +697,10 @@ public final class MapEngine {
                     if (Math.abs(dx) != r && Math.abs(dz) != r) continue;
                     int x = cx + dx, z = cz + dz;
                     String b = sampler.getBiomeAt(x, 64, z);
-                    if (!b.isEmpty() && !b.contains("ocean") && !b.contains("river") && !"beach".equals(b) && !"snowy_beach".equals(b) && !"stony_shore".equals(b)) {
+                    if (!b.isEmpty() && !b.contains("ocean") && !b.contains("river") && !"beach".equals(b) && !"snowy_beach".equals(b) && !"stony_shore".equals(b) && !"deep_dark".equals(b)) {
                         count++;
                         if (rng.nextInt(count) == 0) {
-                            bestX = x;
-                            bestZ = z;
-                            found = true;
+                            bestX = x; bestZ = z; found = true;
                         }
                     }
                 }
@@ -644,19 +709,57 @@ public final class MapEngine {
         return found ? new int[]{bestX, bestZ} : null;
     }
 
+    private static int biomeToMapColor(String b, String dim) {
+        if ("minecraft:the_nether".equals(dim)) {
+            if ("crimson_forest".equals(b)) return 0xFF331115;
+            if ("warped_forest".equals(b)) return 0xFF0E2B2A;
+            if ("soul_sand_valley".equals(b)) return 0xFF1A252C;
+            if ("basalt_deltas".equals(b)) return 0xFF202229;
+            return 0xFF281214;
+        }
+        if ("minecraft:the_end".equals(dim)) {
+            if ("end_highlands".equals(b) || "end_midlands".equals(b)) return 0xFF2B281B;
+            if ("end_barrens".equals(b) || "small_end_islands".equals(b)) return 0xFF1D1B17;
+            return 0xFF09080F;
+        }
+        if (b == null || b.isEmpty()) return 0xFF0A0D14;
+        if (b.contains("deep_") && b.contains("ocean")) return 0xFF0A1B33;
+        if (b.contains("ocean")) return 0xFF0E2744;
+        if (b.contains("river")) return 0xFF123052;
+        if (b.contains("desert") || b.contains("badlands")) return 0xFF302718;
+        if (b.contains("snow") || b.contains("frozen") || b.contains("ice") || b.contains("grove")) return 0xFF28313D;
+        if (b.contains("jungle") || b.contains("bamboo")) return 0xFF132D16;
+        if (b.contains("dark_forest") || b.contains("pale_garden")) return 0xFF142214;
+        if (b.contains("swamp") || b.contains("mangrove")) return 0xFF16241B;
+        if (b.contains("savanna")) return 0xFF242616;
+        if (b.contains("taiga")) return 0xFF14241C;
+        if (b.contains("peaks") || b.contains("stony")) return 0xFF252830;
+        if (b.contains("cherry")) return 0xFF2B1C28;
+        return 0xFF152418;
+    }
+
     private static boolean isSlimeChunk(int cx, int cz, long seed) {
         Random rnd = new Random((seed + (long) (cx * cx * 0x4c1906) + (long) (cx * 0x5ac0db) + (long) (cz * cz) * 0x4307a7L + (long) (cz * 0x5f24f)) ^ 0x3ad8025fL);
         return rnd.nextInt(10) == 0;
     }
 
-    private static int sampleShadedPixel(int wx, int wz, boolean showChunkGrid, boolean showSlime, long seed) {
+    private static int sampleShadedPixel(int wx, int wz, boolean showChunkGrid, boolean showSlime, long seed, boolean useSeedBiomeBg) {
         int cx = wx >> 4, cz = wz >> 4;
         long ck = chunkKey(cx, cz);
         int[] cols = CHUNK_PIXELS.get(ck);
         int outCol;
         if (cols == null) {
-            if (!showChunkGrid) outCol = 0xFF0A0D14;
-            else outCol = (((cx + cz) & 1) == 0) ? 0xFF0D1018 : 0xFF111520;
+            Integer sb = useSeedBiomeBg ? SEED_BIOME_CHUNKS.get(ck) : null;
+            if (sb != null) {
+                outCol = sb.intValue();
+                if (showChunkGrid && (((cx + cz) & 1) == 1)) {
+                    outCol = ClientState.brightenArgb(outCol, 4);
+                }
+            } else if (!showChunkGrid) {
+                outCol = 0xFF0A0D14;
+            } else {
+                outCol = (((cx + cz) & 1) == 0) ? 0xFF0D1018 : 0xFF111520;
+            }
         } else {
             int idx = ((wz & 15) << 4) | (wx & 15);
             int argb = cols[idx];
@@ -724,7 +827,7 @@ public final class MapEngine {
                         }
                         int wx = (int) Math.floor(px - dx * cosY + dy * sinY);
                         int wz = (int) Math.floor(pz - dx * sinY - dy * cosY);
-                        int pix = sampleShadedPixel(wx, wz, false, false, 0L);
+                        int pix = sampleShadedPixel(wx, wz, false, false, 0L, true);
                         ni.setPixel(ppx, py, (alpha << 24) | (pix & 0x00FFFFFF));
                     }
                 }
@@ -738,16 +841,28 @@ public final class MapEngine {
         if (g == null || mc == null || mc.level == null) return;
         ensureContext(mc);
         ensureWorldTex(mc);
-        if (ClientState.consumeSeedDirty() && mc.player != null) {
-            queueSeedStructureWorker(mc, mc.player.blockPosition().getX() >> 4, mc.player.blockPosition().getZ() >> 4,
-                    mc.level.dimension().identifier().toString(), McBridge.data(mc).worldKey(), true);
+        int centerCx = ((int) Math.floor(centerX)) >> 4;
+        int centerCz = ((int) Math.floor(centerZ)) >> 4;
+        String dim = mc.level.dimension().identifier().toString();
+        String wKey = McBridge.data(mc).worldKey();
+
+        boolean seedDirty = ClientState.consumeSeedDirty();
+        boolean pannedFar = cachedSeedChunkX == Integer.MIN_VALUE
+            || Math.abs((long) centerCx - (long) cachedSeedChunkX) >= 24L
+            || Math.abs((long) centerCz - (long) cachedSeedChunkZ) >= 24L;
+        if (seedDirty || pannedFar) {
+            if (seedDirty) SEED_BIOME_CHUNKS.clear();
+            queueSeedStructureWorker(mc, centerCx, centerCz, dim, wKey, seedDirty || pannedFar);
         }
-        scanLoadedAround(mc, ((int) Math.floor(centerX)) >> 4, ((int) Math.floor(centerZ)) >> 4);
+
+        scanLoadedAround(mc, centerCx, centerCz);
         boolean showGrid = ClientConfig.get().getBool("worldmap_chunk_grid", false);
         boolean showSlime = ClientConfig.get().getBool("minimap_slime", false) && ClientState.hasActiveSeed()
-                && "minecraft:overworld".equals(mc.level.dimension().identifier().toString());
+                && "minecraft:overworld".equals(dim);
         long seed = ClientState.getActiveSeed();
+        boolean hasSeed = ClientState.hasActiveSeed();
         long now = System.currentTimeMillis();
+
         if (worldTerrainDirty || now - lastWorldUploadMs >= 75L || Math.abs(centerX - lastWmCx) > 0.25 || Math.abs(centerZ - lastWmCz) > 0.25
                 || Math.abs(blocksPerPx - lastWmBpp) > 0.005 || showGrid != lastWmGrid || showSlime != lastWmSlime) {
             worldTerrainDirty = false;
@@ -761,7 +876,7 @@ public final class MapEngine {
                     int wz = (int) Math.floor(centerZ + (py + 0.5 - halfH) * scaleY * blocksPerPx);
                     for (int ppx = 0; ppx < WORLD_W; ppx++) {
                         int wx = (int) Math.floor(centerX + (ppx + 0.5 - halfW) * scaleX * blocksPerPx);
-                        ni.setPixel(ppx, py, sampleShadedPixel(wx, wz, showGrid, showSlime, seed));
+                        ni.setPixel(ppx, py, sampleShadedPixel(wx, wz, showGrid, showSlime, seed, hasSeed));
                     }
                 }
                 worldDyn.upload();

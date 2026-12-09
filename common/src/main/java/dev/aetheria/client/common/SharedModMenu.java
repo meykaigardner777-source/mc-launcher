@@ -67,6 +67,9 @@ public class SharedModMenu {
     private static final String[] TIME_MODES = {"vanilla", "day", "noon", "sunset", "night", "midnight"};
     private static final String[] WEATHER_MODES = {"vanilla", "clear", "rain", "thunder"};
     private static final String[] PANO_PRESETS = {"vanilla", "sunset", "midnight", "crimson", "emerald", "amethyst"};
+    private static final String[] OW_TIME_PRESETS = {"day", "sunrise", "sunset", "night"};
+    private static final String[] NETHER_BIOMES = {"crimson", "soul", "basalt", "warped"};
+    private static final String[] END_THEMES = {"classic", "chorus", "ender"};
     private static final String[] ACC_FILTER_TAGS = {"All", "Main", "PvP", "SMP", "Alt", "Test"};
     private static final String[] ANCHORS = {"top-left","top-center","top-right","mid-left","center","mid-right","bottom-left","bottom-center","bottom-right"};
     private static final String[] BORDER_STYLES = {"solid", "dashed", "gradient"};
@@ -124,7 +127,7 @@ public class SharedModMenu {
         float scale = (0.95F + 0.05F * ease) * (float) menuScale;
         int umx = (int) Math.round((mx - sw / 2.0) / Math.max(0.5, scale) + sw / 2.0);
         int umy = (int) Math.round((my - sh / 2.0) / Math.max(0.5, scale) + sh / 2.0);
-        g.fill(0, 0, sw, sh, ClientState.scaleAlpha(0x99000000, ease));
+        g.fill(0, 0, sw, sh, ClientState.scaleAlpha(0x6C000000, ease));
         if (Math.abs(scale - 1.0F) > 0.002F) { g.pushTransform((sw / 2.0F) * (1.0F - scale), (sh / 2.0F) * (1.0F - scale), scale); handleFrame(g, sw, sh, umx, umy, false, hostActions); g.popTransform(); }
         else handleFrame(g, sw, sh, umx, umy, false, hostActions);
         if (hoveredTooltip != null && !hoveredTooltip.isEmpty() && cfg.getBool("ui_tooltips", true)) {
@@ -285,7 +288,7 @@ public class SharedModMenu {
         int accent = ClientState.getAccentColor(), accentFg = ClientState.getAccentFg();
         double gRad = cfg.getDouble("global_hud_rounding", -1.0), gOpac = cfg.getDouble("global_hud_opacity", -1.0);
         int menuRad = gRad >= 0 ? (int) Math.round(gRad) : Math.max(0, Math.min(24, (int) Math.round(cfg.getDouble("ui_menu_rounding", 10.0))));
-        int panelBg = ClientState.withAlpha(ClientState.getThemePanelRgb(), (int) Math.round(Math.max(0.45, Math.min(1.0, gOpac >= 0 ? Math.max(0.45, gOpac) : cfg.getDouble("ui_menu_opacity", 0.94))) * 255.0));
+        int panelBg = ClientState.withAlpha(ClientState.getThemePanelRgb(), (int) Math.round(Math.max(0.45, Math.min(1.0, gOpac >= 0 ? Math.max(0.45, gOpac) : cfg.getDouble("ui_menu_opacity", 0.90))) * 255.0));
         String layout = cfg.getString("ui_menu_layout", "oneclient");
         boolean isOneClient = "oneclient".equalsIgnoreCase(layout);
         int panelW = Math.min(isOneClient ? 690 : 650, sw - 16), panelH = Math.min(isOneClient ? 416 : 396, sh - 16);
@@ -750,8 +753,8 @@ public class SharedModMenu {
         boolean customOn = cfg.getBool("ui_custom_title", true);
         if (!click) {
             g.drawGlassCard(cx, cy, cw, 34, menuRad, 0xFF14141B, ClientState.UI_BORDER);
-            g.text("Custom Homescreen (20 Widgets + 3D Panorama)", cx + 10, cy + 7, ClientState.UI_TEXT, false);
-            g.text("Choose 3D Panorama or smooth shader wallpapers + customize every button", cx + 10, cy + 19, ClientState.UI_TEXT_DIM, false);
+            g.text("Custom Homescreen (20 Widgets + 3D Worlds)", cx + 10, cy + 7, ClientState.UI_TEXT, false);
+            g.text("Real 3D Panorama, Overworld, Nether & End backgrounds + per-world settings", cx + 10, cy + 19, ClientState.UI_TEXT_DIM, false);
         }
         if (drawSwitch(g, "hs_enable", cx + cw - 48, cy + 8, 38, 18, customOn, accent, accentFg, mx, my, click)) {
             cfg.setOption("ui_custom_title", Boolean.valueOf(!customOn)); return true;
@@ -760,15 +763,14 @@ public class SharedModMenu {
             if (hostActions != null) hostActions.openTitleEditor(); return true;
         }
 
-        // Row 1: Background Dropdown + Panorama Preset + Reset 20
-        int ddY = cy + 39, ddW = Math.min(200, cw / 2 - 20);
+        int ddY = cy + 39, ddW = Math.min(205, cw / 2 - 14);
         String curBgId = cfg.getString("title_bg_style", "mc_panorama");
         String curBgLabel = "1. MC 3D Panorama";
         for (int i = 0; i < SharedTitleScreen.BG_PRESETS.length; i++) {
             if (SharedTitleScreen.BG_PRESETS[i][0].equalsIgnoreCase(curBgId)) { curBgLabel = SharedTitleScreen.BG_PRESETS[i][1]; break; }
         }
 
-        int menuX = cx, menuY = ddY + 24, menuW = Math.min(cw, Math.max(ddW, 348)), colsBg = 2;
+        int menuX = cx, menuY = ddY + 24, menuW = Math.min(cw, Math.max(ddW, 356)), colsBg = 2;
         int rowsBg = (SharedTitleScreen.BG_PRESETS.length + 1) / colsBg, itemH = 20, menuH = rowsBg * itemH + 8;
         int colBgW = (menuW - 10) / colsBg;
         if (bgDropdownOpen && click) {
@@ -790,12 +792,34 @@ public class SharedModMenu {
         if (drawBtn(g, "hs_bg_dd", cx, ddY, ddW, 20, 4, "BG: " + trimToWidth(g, curBgLabel, ddW - 28) + (bgDropdownOpen ? " ^" : " v"), 0xFF161620, ClientState.UI_TEXT, false, mx, my, click)) {
             bgDropdownOpen = !bgDropdownOpen; return true;
         }
-        String curPano = cfg.getString("title_panorama_preset", "vanilla");
-        int panoX = cx + ddW + 6, panoW = Math.max(96, cw - ddW - 144);
-        if (drawBtn(g, "hs_pano_pre", panoX, ddY, panoW, 20, 4, "Pano: " + curPano.toUpperCase(), 0xFF1A1C28, ClientState.UI_TEXT, false, mx, my, click)) {
-            int nx = 0; for (int i = 0; i < PANO_PRESETS.length; i++) if (PANO_PRESETS[i].equalsIgnoreCase(curPano)) nx = (i + 1) % PANO_PRESETS.length;
-            cfg.setOption("title_panorama_preset", PANO_PRESETS[nx]); return true;
+
+        int ctxX = cx + ddW + 6, ctxW = Math.max(96, cw - ddW - 144);
+        if ("3d_overworld".equalsIgnoreCase(curBgId)) {
+            String curTm = cfg.getString("bg_ow_time", "day");
+            if (drawBtn(g, "hs_ow_t", ctxX, ddY, ctxW, 20, 4, "Time: " + curTm.toUpperCase(), 0xFF1A1C28, ClientState.UI_TEXT, false, mx, my, click)) {
+                int nx = 0; for (int i = 0; i < OW_TIME_PRESETS.length; i++) if (OW_TIME_PRESETS[i].equalsIgnoreCase(curTm)) nx = (i + 1) % OW_TIME_PRESETS.length;
+                cfg.setOption("bg_ow_time", OW_TIME_PRESETS[nx]); return true;
+            }
+        } else if ("3d_nether".equalsIgnoreCase(curBgId)) {
+            String curNb = cfg.getString("bg_nether_biome", "crimson");
+            if (drawBtn(g, "hs_nb_t", ctxX, ddY, ctxW, 20, 4, "Mood: " + curNb.toUpperCase(), 0xFF281519, 0xFFFCA5A5, false, mx, my, click)) {
+                int nx = 0; for (int i = 0; i < NETHER_BIOMES.length; i++) if (NETHER_BIOMES[i].equalsIgnoreCase(curNb)) nx = (i + 1) % NETHER_BIOMES.length;
+                cfg.setOption("bg_nether_biome", NETHER_BIOMES[nx]); return true;
+            }
+        } else if ("3d_end".equalsIgnoreCase(curBgId)) {
+            String curEt = cfg.getString("bg_end_theme", "classic");
+            if (drawBtn(g, "hs_end_t", ctxX, ddY, ctxW, 20, 4, "Void: " + curEt.toUpperCase(), 0xFF1E152B, 0xFFE9D5FF, false, mx, my, click)) {
+                int nx = 0; for (int i = 0; i < END_THEMES.length; i++) if (END_THEMES[i].equalsIgnoreCase(curEt)) nx = (i + 1) % END_THEMES.length;
+                cfg.setOption("bg_end_theme", END_THEMES[nx]); return true;
+            }
+        } else {
+            String curPano = cfg.getString("title_panorama_preset", "vanilla");
+            if (drawBtn(g, "hs_pano_pre", ctxX, ddY, ctxW, 20, 4, "Tint: " + curPano.toUpperCase(), 0xFF1A1C28, ClientState.UI_TEXT, false, mx, my, click)) {
+                int nx = 0; for (int i = 0; i < PANO_PRESETS.length; i++) if (PANO_PRESETS[i].equalsIgnoreCase(curPano)) nx = (i + 1) % PANO_PRESETS.length;
+                cfg.setOption("title_panorama_preset", PANO_PRESETS[nx]); return true;
+            }
         }
+
         boolean parOn = cfg.getBool("title_bg_parallax", true);
         if (drawBtn(g, "hs_par", cx + cw - 134, ddY, 66, 20, 4, "Par:" + (parOn ? "ON" : "OFF"), parOn ? ClientState.withAlpha(accent, 42) : 0xFF181822, parOn ? accent : ClientState.UI_TEXT_MUTED, false, mx, my, click)) {
             cfg.setOption("title_bg_parallax", Boolean.valueOf(!parOn)); return true;
@@ -804,14 +828,35 @@ public class SharedModMenu {
             cfg.resetTitleLayout(); cfg.save(); return true;
         }
 
-        // Row 2: Inline Speed, Blur, Dim Sliders
+        // Row 2: Speed, Blur, Dim
         int slY = cy + 63, slGap = 6, slW = (cw - slGap * 2) / 3;
         if (drawInlineMiniSlider(g, "title_bg_speed", "Speed", String.format("%.1fx", Double.valueOf(cfg.getDouble("title_bg_speed", 1.0))), cfg.getDouble("title_bg_speed", 1.0), 0.0, 3.0, 0.1, cx, slY, slW, mx, my, click, accent)) return true;
         if (drawInlineMiniSlider(g, "title_bg_blur", "Blur", Math.round(cfg.getDouble("title_bg_blur", 0.0) * 100) + "%", cfg.getDouble("title_bg_blur", 0.0), 0.0, 1.0, 0.05, cx + slW + slGap, slY, slW, mx, my, click, accent)) return true;
         if (drawInlineMiniSlider(g, "title_bg_dim", "Dim", Math.round(cfg.getDouble("title_bg_dim", 0.18) * 100) + "%", cfg.getDouble("title_bg_dim", 0.18), 0.0, 0.85, 0.05, cx + (slW + slGap) * 2, slY, cw - (slW + slGap) * 2, mx, my, click, accent)) return true;
 
+        // Row 3: 3D Camera FOV, Camera Tilt + Per-Dimension 3D Setting Sliders
+        int sl2Y = cy + 88;
+        int sl4W = (cw - slGap * 3) / 4;
+        if (drawInlineMiniSlider(g, "title_bg_fov", "FOV", Math.round(cfg.getDouble("title_bg_fov", 82.0)) + "\u00b0", cfg.getDouble("title_bg_fov", 82.0), 55.0, 110.0, 1.0, cx, sl2Y, sl4W, mx, my, click, accent)) return true;
+        if (drawInlineMiniSlider(g, "title_bg_pitch", "Tilt", Math.round(cfg.getDouble("title_bg_pitch", -4.0)) + "\u00b0", cfg.getDouble("title_bg_pitch", -4.0), -35.0, 35.0, 1.0, cx + sl4W + slGap, sl2Y, sl4W, mx, my, click, accent)) return true;
+
+        if ("3d_overworld".equalsIgnoreCase(curBgId)) {
+            if (drawInlineMiniSlider(g, "bg_ow_clouds", "Clouds", Math.round(cfg.getDouble("bg_ow_clouds", 0.75) * 100) + "%", cfg.getDouble("bg_ow_clouds", 0.75), 0.0, 1.0, 0.05, cx + (sl4W + slGap) * 2, sl2Y, sl4W, mx, my, click, accent)) return true;
+            if (drawInlineMiniSlider(g, "bg_ow_fog", "Fog", Math.round(cfg.getDouble("bg_ow_fog", 0.35) * 100) + "%", cfg.getDouble("bg_ow_fog", 0.35), 0.0, 1.0, 0.05, cx + (sl4W + slGap) * 3, sl2Y, cw - (sl4W + slGap) * 3, mx, my, click, accent)) return true;
+        } else if ("3d_nether".equalsIgnoreCase(curBgId)) {
+            if (drawInlineMiniSlider(g, "bg_nether_lava", "Lava", Math.round(cfg.getDouble("bg_nether_lava", 0.85) * 100) + "%", cfg.getDouble("bg_nether_lava", 0.85), 0.0, 1.0, 0.05, cx + (sl4W + slGap) * 2, sl2Y, sl4W, mx, my, click, accent)) return true;
+            if (drawInlineMiniSlider(g, "bg_nether_fog", "Fog", Math.round(cfg.getDouble("bg_nether_fog", 0.55) * 100) + "%", cfg.getDouble("bg_nether_fog", 0.55), 0.0, 1.0, 0.05, cx + (sl4W + slGap) * 3, sl2Y, cw - (sl4W + slGap) * 3, mx, my, click, accent)) return true;
+        } else if ("3d_end".equalsIgnoreCase(curBgId)) {
+            if (drawInlineMiniSlider(g, "bg_end_crystals", "Cryst", Math.round(cfg.getDouble("bg_end_crystals", 0.85) * 100) + "%", cfg.getDouble("bg_end_crystals", 0.85), 0.0, 1.0, 0.05, cx + (sl4W + slGap) * 2, sl2Y, sl4W, mx, my, click, accent)) return true;
+            if (drawInlineMiniSlider(g, "bg_end_nebula", "Neb", Math.round(cfg.getDouble("bg_end_nebula", 0.75) * 100) + "%", cfg.getDouble("bg_end_nebula", 0.75), 0.0, 1.0, 0.05, cx + (sl4W + slGap) * 3, sl2Y, cw - (sl4W + slGap) * 3, mx, my, click, accent)) return true;
+        } else if (!click) {
+            int remX = cx + (sl4W + slGap) * 2, remW = cw - (sl4W + slGap) * 2;
+            g.drawGlassCard(remX, sl2Y, remW, 22, 5, 0xFF12121A, ClientState.UI_BORDER);
+            g.text("Select 3D Overworld/Nether/End for world knobs", remX + 8, sl2Y + 7, ClientState.UI_TEXT_DIM, false);
+        }
+
         List<ClientConfig.TitleWidget> list = new ArrayList<ClientConfig.TitleWidget>(cfg.titleWidgets.values());
-        int listY = cy + 89, listH = ch - 89, rowH = 34, gap = 5, rw = cw - 10;
+        int listY = cy + 115, listH = ch - 115, rowH = 34, gap = 5, rw = cw - 10;
         int totalH = Math.max(0, list.size() * (rowH + gap) - gap);
         maxScrollPx = Math.max(0, totalH - listH); if (targetScrollPx > maxScrollPx) targetScrollPx = maxScrollPx;
         int curScroll = Math.round(scrollPx);
@@ -844,12 +889,11 @@ public class SharedModMenu {
                 boolean sel = id.equalsIgnoreCase(curBgId);
                 boolean hov = mx >= ix && mx <= ix + colBgW && my >= iy && my <= iy + itemH;
                 if (sel || hov) g.drawRoundedRect(ix, iy, colBgW, itemH - 2, 3, sel ? ClientState.withAlpha(accent, 48) : 0x22FFFFFF);
-                g.text(trimToWidth(g, lbl, colBgW - 10), ix + 6, iy + 5, sel ? accent : (i == 0 ? 0xFF6EE7B7 : ClientState.UI_TEXT), false);
+                g.text(trimToWidth(g, lbl, colBgW - 10), ix + 6, iy + 5, sel ? accent : (i <= 3 ? 0xFF6EE7B7 : ClientState.UI_TEXT), false);
             }
         }
         return false;
     }
-
     private boolean renderPauseScreenPage(UiBridge.UiDraw g, int cx, int cy, int cw, int ch, int mx, int my, boolean click, int accent, int accentFg, int menuRad) {
         ClientConfig cfg = ClientConfig.get();
         if (cfg.pauseWidgets.isEmpty()) cfg.resetPauseLayout();
@@ -1980,6 +2024,8 @@ public class SharedModMenu {
         if ("title_bg_dim".equals(key)) cfg.setOption("title_bg_dim", Double.valueOf(Math.round(snapped * 100.0) / 100.0));
         else if ("title_bg_speed".equals(key)) cfg.setOption("title_bg_speed", Double.valueOf(Math.round(snapped * 10.0) / 10.0));
         else if ("title_bg_blur".equals(key)) cfg.setOption("title_bg_blur", Double.valueOf(Math.round(snapped * 100.0) / 100.0));
+        else if ("title_bg_fov".equals(key) || "title_bg_pitch".equals(key)) cfg.setOption(key, Double.valueOf(Math.round(snapped)));
+        else if (key.startsWith("bg_ow_") || key.startsWith("bg_nether_") || key.startsWith("bg_end_")) cfg.setOption(key, Double.valueOf(Math.round(snapped * 100.0) / 100.0));
         else if ("ui_pause_bg_dim".equals(key)) cfg.setOption("ui_pause_bg_dim", Double.valueOf(Math.round(snapped * 100.0) / 100.0));
         else if ("vis_bob_camera".equals(key) || "vis_bob_hand".equals(key)) cfg.setOption(key, Double.valueOf(Math.round(snapped * 100.0) / 100.0));
         else if (key.startsWith("wp_rad:")) { ClientConfig.Waypoint wp = findWaypoint(key.substring(7)); if (wp != null) { wp.borderRadius = (int) Math.round(snapped); cfg.save(); } }

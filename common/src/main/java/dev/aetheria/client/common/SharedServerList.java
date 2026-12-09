@@ -10,11 +10,11 @@ public class SharedServerList {
     }
 
     private String searchQuery = "", nameInput = "", addrInput = "", directInput = "";
-    private int focusedInput = 0; // 0=none, 1=search, 2=name, 3=addr, 4=direct
+    private int focusedInput = 0;
     private boolean addFormOpen = false, directFormOpen = false, syncedOnce = false;
     private String editingServerId = null, editingOrigAddr = null;
     private int selectedIdx = -1;
-    private float scrollPx = 0.0F, targetScrollPx = 0.0F;
+    private float scrollPx = 0.0F, targetScrollPx = 0.0F, parX = 0.0F, parY = 0.0F;
     private int maxScrollPx = 0;
     private final long openedNs = System.nanoTime();
     private long lastFrameNs = System.nanoTime(), lastClickTimeMs = 0L, joinStartMs = 0L;
@@ -43,7 +43,7 @@ public class SharedServerList {
 
         if (joiningAddress != null) {
             long elapsedMs = System.currentTimeMillis() - joinStartMs;
-            if (elapsedMs >= 180L) {
+            if (elapsedMs >= 200L) {
                 String addr = joiningAddress;
                 joiningAddress = null;
                 if (actions != null) actions.joinServer(addr);
@@ -57,23 +57,45 @@ public class SharedServerList {
         if (anim) scrollPx += (targetScrollPx - scrollPx) * Math.min(1.0F, frameDt * 18.0F);
         else scrollPx = targetScrollPx;
 
-        float openT = anim ? Math.min(1.0F, (now - openedNs) / 200_000_000.0F) : 1.0F;
+        if (cfg.getBool("title_bg_parallax", true)) {
+            float targetPx = ((mx / (float) Math.max(1, sw)) - 0.5F) * 2.0F;
+            float targetPy = ((my / (float) Math.max(1, sh)) - 0.5F) * 2.0F;
+            parX += (targetPx - parX) * Math.min(1.0F, frameDt * 9.0F);
+            parY += (targetPy - parY) * Math.min(1.0F, frameDt * 9.0F);
+        } else {
+            parX = 0.0F; parY = 0.0F;
+        }
+
+        float openT = anim ? Math.min(1.0F, (now - openedNs) / 220_000_000.0F) : 1.0F;
         float ease = 1.0F - (float) Math.pow(1.0F - openT, 3);
-        float scale = joiningAddress != null ? (1.0F + 0.03F * Math.min(1.0F, (System.currentTimeMillis() - joinStartMs) / 180.0F)) : (0.94F + 0.06F * ease);
+        float scale = joiningAddress != null
+            ? (1.0F + 0.03F * Math.min(1.0F, (System.currentTimeMillis() - joinStartMs) / 200.0F))
+            : (0.94F + 0.06F * ease);
 
-        g.fill(0, 0, sw, sh, ClientState.withAlpha(0xFF06070B, Math.round(220 * ease)));
+        // Render the SAME moving 3D background seamlessly behind the Server List
+        String bgSt = cfg.getString("title_bg_style", "mc_panorama").toLowerCase();
+        double speed = cfg.getDouble("title_bg_speed", 1.0);
+        double blur = Math.max(0.28, cfg.getDouble("title_bg_blur", 0.0));
+        double dim = Math.max(0.32, cfg.getDouble("title_bg_dim", 0.18));
+        String panoPreset = cfg.getString("title_panorama_preset", "vanilla");
+        if (!g.drawTitleBackground(bgSt, sw, sh, parX, parY, accent, speed, blur, dim, panoPreset)) {
+            g.fill(0, 0, sw, sh, ClientState.withAlpha(0xFF06070B, Math.round(220 * ease)));
+        } else {
+            g.fill(0, 0, sw, sh, ClientState.withAlpha(0xFF05060B, Math.round(75 * ease)));
+        }
 
-        if (Math.abs(scale - 1.0F) > 0.002F) {
-            g.pushTransform((sw / 2.0F) * (1.0F - scale), (sh / 2.0F) * (1.0F - scale), scale);
-            handleFrame(g, sw, sh, mx, my, false, actions, accent, accentFg);
+        float slideY = (1.0F - ease) * 18.0F;
+        if (Math.abs(scale - 1.0F) > 0.002F || Math.abs(slideY) > 0.5F) {
+            g.pushTransform((sw / 2.0F) * (1.0F - scale), (sh / 2.0F) * (1.0F - scale) + slideY, scale);
+            handleFrame(g, sw, sh, mx, my, false, actions, accent, accentFg, ease);
             g.popTransform();
         } else {
-            handleFrame(g, sw, sh, mx, my, false, actions, accent, accentFg);
+            handleFrame(g, sw, sh, mx, my, false, actions, accent, accentFg, ease);
         }
 
         if (joiningAddress != null) {
-            float jp = Math.min(1.0F, (System.currentTimeMillis() - joinStartMs) / 180.0F);
-            g.fill(0, 0, sw, sh, ClientState.withAlpha(0xFF05060A, Math.round(jp * 190.0F)));
+            float jp = Math.min(1.0F, (System.currentTimeMillis() - joinStartMs) / 200.0F);
+            g.fill(0, 0, sw, sh, ClientState.withAlpha(0xFF05060A, Math.round(jp * 195.0F)));
             int cw = 250, ch = 54, cx = (sw - cw) / 2, cy = (sh - ch) / 2;
             g.drawGlassCard(cx, cy, cw, ch, 8, 0xEE10121C, accent);
             String msg = "Connecting to " + (joiningName == null ? joiningAddress : joiningName) + "...";
@@ -84,7 +106,7 @@ public class SharedServerList {
 
     public boolean mouseClicked(UiBridge.UiDraw g, int sw, int sh, double mx, double my, int btn, HostActions actions) {
         if (joiningAddress != null || btn != 0) return false;
-        return handleFrame(g, sw, sh, (int) mx, (int) my, true, actions, ClientState.getAccentColor(), ClientState.getAccentFg());
+        return handleFrame(g, sw, sh, (int) mx, (int) my, true, actions, ClientState.getAccentColor(), ClientState.getAccentFg(), 1.0F);
     }
 
     public boolean mouseScrolled(double scrollY) {
@@ -98,6 +120,7 @@ public class SharedServerList {
             if (focusedInput != 0) { focusedInput = 0; return true; }
             if (addFormOpen) { addFormOpen = false; editingServerId = null; editingOrigAddr = null; return true; }
             if (directFormOpen) { directFormOpen = false; return true; }
+            if (g != null) g.triggerBgTransition(-18.0F, 8.0F);
             return false;
         }
         if (isBackspace) {
@@ -162,22 +185,24 @@ public class SharedServerList {
         return cur;
     }
 
-    private boolean handleFrame(UiBridge.UiDraw g, int sw, int sh, int mx, int my, boolean click, HostActions actions, int accent, int accentFg) {
+    private boolean handleFrame(UiBridge.UiDraw g, int sw, int sh, int mx, int my, boolean click, HostActions actions, int accent, int accentFg, float openEase) {
         ClientConfig cfg = ClientConfig.get();
         int menuRad = Math.max(4, Math.min(18, (int) Math.round(cfg.getDouble("ui_menu_rounding", 8.0))));
         int pw = Math.min(640, sw - 24), ph = Math.min(400, sh - 24);
         int px = (sw - pw) / 2, py = (sh - ph) / 2;
 
         if (!click) {
-            g.drawGlassCard(px, py, pw, ph, menuRad, ClientState.withAlpha(ClientState.getThemePanelRgb(), 244), ClientState.getThemeBorder());
-            g.drawRoundedRect(px + 1, py + 1, pw - 2, 39, Math.max(2, menuRad - 1), ClientState.getThemeHeaderBg());
-            g.fill(px + 1, py + 40, px + pw - 1, py + 41, ClientState.getThemeBorder());
-            g.text("AETHERIA SERVERS", px + 14, py + 15, ClientState.UI_TEXT, false);
+            g.drawGlassCard(px, py, pw, ph, menuRad, ClientState.withAlpha(ClientState.getThemePanelRgb(), Math.round(218 * openEase)), ClientState.scaleAlpha(ClientState.getThemeBorder(), openEase));
+            g.drawRoundedRect(px + 1, py + 1, pw - 2, 39, Math.max(2, menuRad - 1), ClientState.withAlpha(ClientState.getThemeHeaderBg(), Math.round(228 * openEase)));
+            g.fill(px + 1, py + 40, px + pw - 1, py + 41, ClientState.scaleAlpha(ClientState.getThemeBorder(), openEase));
+            g.text("AETHERIA SERVERS", px + 14, py + 15, ClientState.scaleAlpha(ClientState.UI_TEXT, openEase), false);
         }
 
         int rx = px + pw - 10;
         if (drawBtn(g, "sl_back", rx - 52, py + 10, 52, 20, 5, "Back", 0xFF28181D, 0xFFFFFFFF, false, mx, my, click)) {
-            if (actions != null) actions.back(); return true;
+            g.triggerBgTransition(-18.0F, 8.0F);
+            if (actions != null) actions.back();
+            return true;
         }
         rx -= 58;
         if (drawBtn(g, "sl_van", rx - 60, py + 10, 60, 20, 5, "Vanilla", 0xFF1A1D2B, ClientState.UI_TEXT_MUTED, false, mx, my, click)) {
@@ -290,7 +315,7 @@ public class SharedServerList {
             if (!click) {
                 int cardBg = ClientState.lerpColor(ClientState.getThemeCardBg(), ClientState.getThemeCardHoverBg(), ht);
                 int brd = sel ? accent : ClientState.lerpColor(ClientState.getThemeBorder(), accent, ht * 0.65F);
-                g.drawGlassCard(px + 12, ry, rw, rowH, Math.max(4, menuRad - 2), ClientState.scaleAlpha(cardBg, cardEase), ClientState.scaleAlpha(brd, cardEase));
+                g.drawGlassCard(px + 12, ry, rw, rowH, Math.max(4, menuRad - 2), ClientState.scaleAlpha(cardBg, 0.88 * cardEase), ClientState.scaleAlpha(brd, cardEase));
                 if (sel || hov) g.drawRoundedRect(px + 14, ry + 7, 3, rowH - 14, 2, accent);
 
                 g.drawRoundedRect(px + 22, ry + 9, 32, 32, 6, ClientState.withAlpha(accent, 38));

@@ -29,6 +29,7 @@ public final class UiBridge {
         default boolean supportsModIcons() { return false; }
         default void drawModIcon(String modId, int x, int y, float scale, int accentCol) {}
         default boolean drawTitleBackground(String style, int sw, int sh, float parX, float parY, int accent, double speed, double blur, double dim, String panoPreset) { return false; }
+        default void triggerBgTransition(float yawImpulse, float fovImpulse) {}
         default void syncServerListFromGame() {}
         default void addGameServer(String name, String address) {}
         default void removeGameServer(String address) {}

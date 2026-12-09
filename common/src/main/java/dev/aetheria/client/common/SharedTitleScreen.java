@@ -17,18 +17,18 @@ public class SharedTitleScreen {
 
     public static final String[][] BG_PRESETS = {
         {"mc_panorama", "1. MC 3D Panorama"},
-        {"3d_sky_islands", "2. 3D Sunlit Sky Islands"},
-        {"3d_prism_field", "3. 3D Prism Field"},
-        {"3d_aurora_peaks", "4. 3D Aurora Peaks"},
-        {"3d_voxel_sunset", "5. Synthwave Horizon"},
-        {"waves", "6. Silk Neon Waves"},
-        {"starfield", "7. Deep Space Nebula"},
-        {"grid", "8. Neon Grid"},
-        {"embers", "9. Volcanic Embers"},
-        {"aurora", "10. Northern Aurora"},
-        {"mc_overworld", "11. MC: Overworld Sunset"},
-        {"mc_nether", "12. MC: Nether Crimson"},
-        {"mc_end", "13. MC: The End Void"},
+        {"3d_overworld", "2. 3D Overworld Voxel"},
+        {"3d_nether", "3. 3D Nether Cavern"},
+        {"3d_end", "4. 3D The End Void"},
+        {"3d_sky_islands", "5. 3D Sky Islands"},
+        {"3d_prism_field", "6. 3D Prism Field"},
+        {"3d_aurora_peaks", "7. 3D Aurora Peaks"},
+        {"3d_voxel_sunset", "8. Synthwave Horizon"},
+        {"waves", "9. Silk Neon Waves"},
+        {"starfield", "10. Deep Space Nebula"},
+        {"grid", "11. Neon Grid"},
+        {"embers", "12. Volcanic Embers"},
+        {"aurora", "13. Northern Aurora"},
         {"mc_deepdark", "14. MC: Deep Dark Sculk"},
         {"mc_daynight", "15. MC: Celestial Sky"}
     };
@@ -43,6 +43,10 @@ public class SharedTitleScreen {
     private float parX = 0.0F, parY = 0.0F;
     private int lastSw = 854, lastSh = 480;
     private long lastCacheMs = 0L;
+    private final long openedNs = System.nanoTime();
+    private long lastFrameNs = System.nanoTime();
+    private float frameDt = 0.016F;
+    private final Map<String, Float> hoverAnim = new HashMap<String, Float>();
     private String cachedTime = "00:00:00", cachedDate = "", cachedRam = "RAM --";
     private final float[] ptData = new float[360];
 
@@ -70,14 +74,28 @@ public class SharedTitleScreen {
         cachedRam = used + "/" + max + "MB (" + Math.round((used * 100.0) / max) + "%)";
     }
 
+    private float animHover(String key, boolean hov) {
+        Float p = hoverAnim.get(key);
+        float cur = p != null ? p.floatValue() : 0.0F;
+        cur = ClientConfig.get().getBool("ui_animations", true)
+            ? (cur + ((hov ? 1.0F : 0.0F) - cur) * Math.min(1.0F, frameDt * 18.0F))
+            : (hov ? 1.0F : 0.0F);
+        hoverAnim.put(key, Float.valueOf(cur));
+        return cur;
+    }
+
     public void render(UiBridge.UiDraw g, int sw, int sh, int mx, int my) {
         this.lastSw = Math.max(1, sw); this.lastSh = Math.max(1, sh);
+        long nowNs = System.nanoTime();
+        frameDt = Math.min(0.05F, Math.max(0.001F, (nowNs - lastFrameNs) / 1_000_000_000.0F));
+        lastFrameNs = nowNs;
+
         ClientConfig cfg = ClientConfig.get();
         if (cfg.getBool("title_bg_parallax", true)) {
             float targetPx = ((mx / (float) this.lastSw) - 0.5F) * 2.0F;
             float targetPy = ((my / (float) this.lastSh) - 0.5F) * 2.0F;
-            parX += (targetPx - parX) * 0.12F;
-            parY += (targetPy - parY) * 0.12F;
+            parX += (targetPx - parX) * Math.min(1.0F, frameDt * 9.0F);
+            parY += (targetPy - parY) * Math.min(1.0F, frameDt * 9.0F);
         } else {
             parX = 0.0F; parY = 0.0F;
         }
@@ -103,9 +121,20 @@ public class SharedTitleScreen {
             g.fill(0, sh / 2, sw, sh / 2 + 1, 0x26FFFFFF);
         }
 
+        boolean anim = cfg.getBool("ui_animations", true) && !editorMode;
+        float openT = anim ? Math.min(1.0F, (nowNs - openedNs) / 220_000_000.0F) : 1.0F;
+        float openEase = 1.0F - (float) Math.pow(1.0F - openT, 3);
+        float uiScale = 0.96F + 0.04F * openEase;
+        if (Math.abs(uiScale - 1.0F) > 0.002F) {
+            g.pushTransform((sw / 2.0F) * (1.0F - uiScale), (sh / 2.0F) * (1.0F - uiScale) + (1.0F - openEase) * 8.0F, uiScale);
+        }
+
+        int idx = 0;
         for (ClientConfig.TitleWidget tw : cfg.titleWidgets.values()) {
             if (!tw.enabled) continue;
-            renderWidget(g, tw, sw, sh, mx, my, accent, accentFg);
+            float wEase = anim ? Math.max(0.0F, Math.min(1.0F, ((nowNs - openedNs) / 1_000_000.0F - idx * 14.0F) / 180.0F)) : 1.0F;
+            wEase = 1.0F - (float) Math.pow(1.0F - wEase, 3);
+            renderWidget(g, tw, sw, sh, mx, my, accent, accentFg, wEase);
             if (editorMode) {
                 int[] b = getWidgetBounds(tw, sw, sh);
                 boolean sel = tw.id.equals(selectedId);
@@ -119,6 +148,11 @@ public class SharedTitleScreen {
                     g.drawRoundedOutline(b[0] - 1, b[1] - 1, b[2] + 2, b[3] + 2, tw.borderRadius + 1, 1, "solid", ClientState.UI_BORDER_HOV, ClientState.UI_BORDER_HOV);
                 }
             }
+            idx++;
+        }
+
+        if (Math.abs(uiScale - 1.0F) > 0.002F) {
+            g.popTransform();
         }
 
         if (!editorMode && accountOpen) renderAccountPopup(g, sw, sh, mx, my, false, accent, accentFg);
@@ -183,8 +217,14 @@ public class SharedTitleScreen {
     }
 
     private boolean handleWidgetClick(UiBridge.UiDraw g, ClientConfig.TitleWidget tw, int[] bounds, int mx, int my, HostActions actions) {
-        if ("quick_play".equals(tw.id) || "singleplayer".equals(tw.id)) { g.playClickSound(); if (actions != null) actions.openSingleplayer(); return true; }
-        if ("multiplayer".equals(tw.id)) { g.playClickSound(); if (actions != null) actions.openMultiplayer(); return true; }
+        if ("quick_play".equals(tw.id) || "singleplayer".equals(tw.id)) {
+            g.playClickSound(); g.triggerBgTransition(14.0F, -6.0F);
+            if (actions != null) actions.openSingleplayer(); return true;
+        }
+        if ("multiplayer".equals(tw.id)) {
+            g.playClickSound(); g.triggerBgTransition(22.0F, -10.0F);
+            if (actions != null) actions.openMultiplayer(); return true;
+        }
         if ("last_server".equals(tw.id)) {
             g.playClickSound();
             double localX = (mx - bounds[0]) / Math.max(0.4, tw.scale);
@@ -195,18 +235,20 @@ public class SharedTitleScreen {
                 if (localX <= 50.0) { cfg.cycleSelectedServer(1); return true; }
                 if (localX <= 92.0) { serverOpen = !serverOpen; accountOpen = false; srvInputFocus = 0; return true; }
                 ClientConfig.ServerEntry sel = cfg.getSelectedServer();
+                g.triggerBgTransition(22.0F, -10.0F);
                 if (sel != null && actions != null) actions.joinServer(sel.address);
                 else if (actions != null) actions.openMultiplayer();
                 return true;
             }
             ClientConfig.ServerEntry sel = cfg.getSelectedServer();
+            g.triggerBgTransition(22.0F, -10.0F);
             if (sel != null && actions != null) actions.joinServer(sel.address);
             else if (actions != null) actions.openMultiplayer();
             return true;
         }
-        if ("realms".equals(tw.id)) { g.playClickSound(); if (actions != null) actions.openRealms(); return true; }
-        if ("options".equals(tw.id)) { g.playClickSound(); if (actions != null) actions.openOptions(); return true; }
-        if ("client_menu".equals(tw.id)) { g.playClickSound(); if (actions != null) actions.openClientMenu(); return true; }
+        if ("realms".equals(tw.id)) { g.playClickSound(); g.triggerBgTransition(14.0F, -6.0F); if (actions != null) actions.openRealms(); return true; }
+        if ("options".equals(tw.id)) { g.playClickSound(); g.triggerBgTransition(-14.0F, -6.0F); if (actions != null) actions.openOptions(); return true; }
+        if ("client_menu".equals(tw.id)) { g.playClickSound(); g.triggerBgTransition(12.0F, -8.0F); if (actions != null) actions.openClientMenu(); return true; }
         if ("quit".equals(tw.id)) { g.playClickSound(); if (actions != null) actions.quitGame(); return true; }
         if ("account".equals(tw.id) || "skin_card".equals(tw.id)) { g.playClickSound(); accountOpen = !accountOpen; serverOpen = false; accInputFocused = false; return true; }
         return false;
@@ -312,20 +354,30 @@ public class SharedTitleScreen {
             || "quit".equals(id) || "account".equals(id) || "last_server".equals(id) || "skin_card".equals(id);
     }
 
-    private void renderWidget(UiBridge.UiDraw g, ClientConfig.TitleWidget tw, int sw, int sh, int mx, int my, int accent, int accentFg) {
+    private void renderWidget(UiBridge.UiDraw g, ClientConfig.TitleWidget tw, int sw, int sh, int mx, int my, int accent, int accentFg, float wEase) {
         int[] b = getWidgetBounds(tw, sw, sh);
         int x = b[0], y = b[1], w = b[2], h = b[3], bw = b[4], bh = b[5];
-        boolean hov = !editorMode && isClickable(tw.id) && mx >= x && mx <= x + w && my >= y && my <= y + h;
+        boolean clickable = !editorMode && isClickable(tw.id);
+        boolean hov = clickable && mx >= x && mx <= x + w && my >= y && my <= y + h;
+        float ht = clickable ? animHover("tw_" + tw.id, hov) : 0.0F;
+        float hoverScale = (float) tw.scale * (1.0F + ht * 0.025F);
+        float shiftX = (w - bw * hoverScale) * 0.5F;
+        float shiftY = (h - bh * hoverScale) * 0.5F + (1.0F - wEase) * 6.0F;
         ClientConfig cfg = ClientConfig.get();
-        g.pushTransform(x, y, (float) tw.scale);
+
+        g.pushTransform(x + shiftX, y + shiftY, hoverScale);
         try {
             int rawBg = ClientState.parseHexColor(tw.bgColor, 0xFF121219);
-            if (hov) rawBg = ClientState.brightenArgb(rawBg, 16);
-            int bg = ClientState.scaleAlpha(rawBg, tw.opacity);
+            if (ht > 0.01F) rawBg = ClientState.lerpColor(rawBg, ClientState.brightenArgb(rawBg, "quick_play".equals(tw.id) ? -18 : 20), ht);
+            int bg = ClientState.scaleAlpha(rawBg, tw.opacity * wEase);
             int baseTxt = tw.chroma ? ClientState.getChromaColor(1.2, 0.85, 45.0, tw.x, tw.y) : ClientState.parseHexColor(tw.textColor, 0xFFF4F4F5);
-            int txt = ClientState.scaleAlpha(baseTxt, tw.textOpacity);
+            int txt = ClientState.scaleAlpha(baseTxt, tw.textOpacity * wEase);
             int brdBase = tw.chroma ? baseTxt : ClientState.parseHexColor(tw.borderColor, ClientState.UI_BORDER);
-            int bwThick = tw.showBorder ? Math.max(1, Math.min(3, tw.borderWidth)) : 0;
+            if (ht > 0.01F && !"quick_play".equals(tw.id)) {
+                brdBase = ClientState.lerpColor(brdBase, "quit".equals(tw.id) ? 0xFFEF4444 : accent, ht);
+            }
+            brdBase = ClientState.scaleAlpha(brdBase, wEase);
+            int bwThick = (tw.showBorder || ht > 0.25F) ? Math.max(1, Math.min(3, tw.borderWidth)) : 0;
 
             g.drawGlassCard(0, 0, bw, bh, tw.borderRadius, bwThick, "solid", bg, brdBase, brdBase);
 
@@ -333,23 +385,23 @@ public class SharedTitleScreen {
                 String t = (tw.customText != null && !tw.customText.isEmpty()) ? tw.customText : "AETHERIA CLIENT";
                 g.text(t, (bw - g.textWidth(t)) / 2, 11, txt, tw.shadow);
                 String sub = cfg.activeProfile.toUpperCase() + " \u2022 MC " + g.mcVersion();
-                g.text(sub, (bw - g.textWidth(sub)) / 2, 26, tw.chroma ? txt : accent, tw.shadow);
+                g.text(sub, (bw - g.textWidth(sub)) / 2, 26, ClientState.scaleAlpha(tw.chroma ? txt : accent, wEase), tw.shadow);
             } else if ("quick_play".equals(tw.id)) {
                 String lbl = (tw.customText != null && !tw.customText.isEmpty()) ? tw.customText : "PLAY MINECRAFT";
                 g.text(lbl, (bw - g.textWidth(lbl)) / 2, (bh - 8) / 2, txt, tw.shadow);
             } else if ("account".equals(tw.id) || "skin_card".equals(tw.id)) {
                 boolean isMsa = "msa".equalsIgnoreCase(g.currentAccountType());
-                g.drawCircleFilled(13, bh / 2, 6, ClientState.withAlpha(isMsa ? 0xFF10B981 : accent, 60));
-                g.drawCircleFilled(13, bh / 2, 3, isMsa ? 0xFF10B981 : 0xFFF59E0B);
+                g.drawCircleFilled(13, bh / 2, 6, ClientState.withAlpha(isMsa ? 0xFF10B981 : accent, Math.round(60 * wEase)));
+                g.drawCircleFilled(13, bh / 2, 3, ClientState.scaleAlpha(isMsa ? 0xFF10B981 : 0xFFF59E0B, wEase));
                 g.text(g.currentUsername(), 24, 6, txt, tw.shadow);
                 String sub = isMsa ? "Microsoft (MSA)" : "Offline Alt";
-                g.text(sub, 24, 16, ClientState.scaleAlpha(ClientState.UI_TEXT_DIM, tw.textOpacity), false);
+                g.text(sub, 24, 16, ClientState.scaleAlpha(ClientState.UI_TEXT_DIM, tw.textOpacity * wEase), false);
             } else if ("clock".equals(tw.id)) {
                 g.text(cachedTime, 10, 6, txt, tw.shadow);
-                g.text(cachedDate, 10, 16, ClientState.scaleAlpha(ClientState.UI_TEXT_DIM, tw.textOpacity), false);
+                g.text(cachedDate, 10, 16, ClientState.scaleAlpha(ClientState.UI_TEXT_DIM, tw.textOpacity * wEase), false);
             } else if ("fps_badge".equals(tw.id)) {
                 g.text("FPS: " + g.liveFps(), 10, 6, txt, tw.shadow);
-                g.text(cachedRam, 10, 16, ClientState.scaleAlpha(ClientState.UI_TEXT_DIM, tw.textOpacity), false);
+                g.text(cachedRam, 10, 16, ClientState.scaleAlpha(ClientState.UI_TEXT_DIM, tw.textOpacity * wEase), false);
             } else if ("profile_pill".equals(tw.id)) {
                 String lbl = "PROFILE: " + cfg.activeProfile.toUpperCase();
                 g.text(lbl, (bw - g.textWidth(lbl)) / 2, (bh - 8) / 2, txt, tw.shadow);
@@ -363,13 +415,13 @@ public class SharedTitleScreen {
                 boolean srvUp = spi != null && spi.onlineFlag;
                 int dotCol = srv == null ? 0xFF71717A : (srvUp ? (spi.pingMs < 90 ? 0xFF10B981 : 0xFFFACC15) : (spi != null && spi.pinging ? 0xFFF59E0B : 0xFFEF4444));
                 String pingTag = srvUp ? (" [" + spi.online + " | " + spi.pingMs + "ms]") : "";
-                g.drawCircleFilled(10, 10, 3, dotCol);
+                g.drawCircleFilled(10, 10, 3, ClientState.scaleAlpha(dotCol, wEase));
                 g.text(trimText(g, sName + pingTag, bw - 22), 18, 6, txt, tw.shadow);
-                g.drawRoundedRect(6, 21, 18, 12, 3, 0xFF1C1C26); g.text("<", 13, 23, ClientState.UI_TEXT_MUTED, false);
-                g.drawRoundedRect(27, 21, 18, 12, 3, 0xFF1C1C26); g.text(">", 34, 23, ClientState.UI_TEXT_MUTED, false);
-                g.drawRoundedRect(49, 21, 40, 12, 3, 0xFF1C1C26); g.text("Servers", 53, 23, ClientState.UI_TEXT_MUTED, false);
-                g.drawRoundedRect(93, 21, bw - 99, 12, 3, accent);
-                String jLbl = "JOIN"; g.text(jLbl, 93 + ((bw - 99) - g.textWidth(jLbl)) / 2, 23, accentFg, false);
+                g.drawRoundedRect(6, 21, 18, 12, 3, ClientState.scaleAlpha(0xFF1C1C26, wEase)); g.text("<", 13, 23, ClientState.scaleAlpha(ClientState.UI_TEXT_MUTED, wEase), false);
+                g.drawRoundedRect(27, 21, 18, 12, 3, ClientState.scaleAlpha(0xFF1C1C26, wEase)); g.text(">", 34, 23, ClientState.scaleAlpha(ClientState.UI_TEXT_MUTED, wEase), false);
+                g.drawRoundedRect(49, 21, 40, 12, 3, ClientState.scaleAlpha(0xFF1C1C26, wEase)); g.text("Servers", 53, 23, ClientState.scaleAlpha(ClientState.UI_TEXT_MUTED, wEase), false);
+                g.drawRoundedRect(93, 21, bw - 99, 12, 3, ClientState.scaleAlpha(accent, wEase));
+                String jLbl = "JOIN"; g.text(jLbl, 93 + ((bw - 99) - g.textWidth(jLbl)) / 2, 23, ClientState.scaleAlpha(accentFg, wEase), false);
             } else if ("session_timer".equals(tw.id)) {
                 long s = (System.currentTimeMillis() - ClientState.START_TIME_MS) / 1000L;
                 String lbl = String.format("Uptime %02d:%02d:%02d", Long.valueOf(s / 3600L), Long.valueOf((s % 3600L) / 60L), Long.valueOf(s % 60L));
@@ -383,7 +435,7 @@ public class SharedTitleScreen {
                 g.text(lbl, (bw - g.textWidth(lbl)) / 2, (bh - 8) / 2, txt, tw.shadow);
             } else if ("system_info".equals(tw.id)) {
                 g.text("CPU: " + Runtime.getRuntime().availableProcessors() + " Cores", 10, 6, txt, tw.shadow);
-                g.text(cachedRam, 10, 16, ClientState.scaleAlpha(ClientState.UI_TEXT_DIM, tw.textOpacity), false);
+                g.text(cachedRam, 10, 16, ClientState.scaleAlpha(ClientState.UI_TEXT_DIM, tw.textOpacity * wEase), false);
             } else if ("custom_note".equals(tw.id)) {
                 String lbl = (tw.customText != null && !tw.customText.isEmpty()) ? tw.customText : "Welcome to Aetheria Client";
                 g.text(lbl, (bw - g.textWidth(lbl)) / 2, (bh - 8) / 2, txt, tw.shadow);
@@ -391,7 +443,7 @@ public class SharedTitleScreen {
                 String lbl = "singleplayer".equals(tw.id) ? "Singleplayer" : "multiplayer".equals(tw.id) ? "Multiplayer"
                     : "realms".equals(tw.id) ? "Minecraft Realms" : "options".equals(tw.id) ? "Options"
                     : "client_menu".equals(tw.id) ? "Client Menu" : "Quit (ESC)";
-                int finalTxt = ("quit".equals(tw.id) && hov) ? 0xFFFCA5A5 : txt;
+                int finalTxt = "quit".equals(tw.id) ? ClientState.lerpColor(txt, ClientState.scaleAlpha(0xFFFCA5A5, wEase), ht) : txt;
                 g.text(lbl, (bw - g.textWidth(lbl)) / 2, (bh - 8) / 2, finalTxt, tw.shadow);
             }
         } finally { g.popTransform(); }
@@ -424,7 +476,7 @@ public class SharedTitleScreen {
             g.text("Saved Servers (" + cfg.savedServers.size() + ")", px + 10, py + 9, ClientState.UI_TEXT, false);
         }
         if (miniBtn(g, px + pw - 96, py + 6, 70, 16, "Browser", 0xFF1C2030, ClientState.UI_TEXT, mx, my, click)) {
-            serverOpen = false; if (actions != null) actions.openMultiplayer(); return true;
+            serverOpen = false; g.triggerBgTransition(22.0F, -10.0F); if (actions != null) actions.openMultiplayer(); return true;
         }
         if (miniBtn(g, px + pw - 22, py + 6, 16, 16, "x", 0xFF28181B, 0xFFFFFFFF, mx, my, click)) { serverOpen = false; srvInputFocus = 0; return true; }
 
@@ -458,7 +510,7 @@ public class SharedTitleScreen {
                 g.text(trimText(g, s.name + "  \u2022  " + s.address, pw - 118), px + 16, ry + 6, sel ? accent : ClientState.UI_TEXT, false);
             }
             if (miniBtn(g, px + pw - 96, ry + 2, 42, 16, "Join", accent, accentFg, mx, my, click)) {
-                cfg.selectedServerIndex = i; cfg.save(); serverOpen = false;
+                cfg.selectedServerIndex = i; cfg.save(); serverOpen = false; g.triggerBgTransition(22.0F, -10.0F);
                 if (actions != null) actions.joinServer(s.address);
                 return true;
             }

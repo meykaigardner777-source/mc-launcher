@@ -326,6 +326,10 @@ public class ClientConfig {
         setDefaultOpt("title_bg_style", "mc_panorama"); setDefaultOpt("title_panorama_preset", "vanilla");
         setDefaultOpt("title_bg_speed", Double.valueOf(1.0)); setDefaultOpt("title_bg_blur", Double.valueOf(0.0));
         setDefaultOpt("title_bg_dim", Double.valueOf(0.18)); setDefaultOpt("title_bg_parallax", Boolean.TRUE);
+        setDefaultOpt("title_bg_fov", Double.valueOf(82.0)); setDefaultOpt("title_bg_pitch", Double.valueOf(-4.0));
+        setDefaultOpt("bg_ow_time", "day"); setDefaultOpt("bg_ow_clouds", Double.valueOf(0.75)); setDefaultOpt("bg_ow_fog", Double.valueOf(0.35));
+        setDefaultOpt("bg_nether_biome", "crimson"); setDefaultOpt("bg_nether_lava", Double.valueOf(0.85)); setDefaultOpt("bg_nether_fog", Double.valueOf(0.55));
+        setDefaultOpt("bg_end_theme", "classic"); setDefaultOpt("bg_end_crystals", Double.valueOf(0.85)); setDefaultOpt("bg_end_nebula", Double.valueOf(0.75));
         setDefaultOpt("last_direct_ip", "");
         setDefaultOpt("ui_switch_style", "pill"); setDefaultOpt("ui_card_width", Integer.valueOf(138));
         setDefaultOpt("ui_menu_rounding", Integer.valueOf(6)); setDefaultOpt("ui_menu_opacity", Double.valueOf(0.94));
