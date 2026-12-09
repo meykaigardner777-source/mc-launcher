@@ -361,6 +361,9 @@ public final class McBridge {
             @Override public boolean drawTitleBackground(String style, int sw, int sh, float parX, float parY, int accent, double speed, double blur, double dim, String panoPreset) {
                 return TitleBgEngine.draw(g, mc, style, sw, sh, parX, parY, accent, speed, blur, dim, panoPreset);
             }
+            @Override public void triggerBgTransition(float yawImpulse, float fovImpulse) {
+                TitleBgEngine.triggerTransition(yawImpulse, fovImpulse);
+            }
             @Override public void syncServerListFromGame() { ServerListBridge.syncFromGame(mc); }
             @Override public void addGameServer(String name, String address) { ServerListBridge.addServer(mc, name, address); }
             @Override public void removeGameServer(String address) { ServerListBridge.removeServer(mc, address); }

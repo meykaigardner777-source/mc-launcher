@@ -20,6 +20,8 @@
     "PauseScreenMixin",
     "JoinMultiplayerScreenMixin",
     "AbstractContainerScreenMixin",
+    "InventoryScreenMixin",
+    "ScreenMixin",
     "PlayerTabOverlayMixin",
     "ClientClockManagerMixin",
     "LevelMixin",

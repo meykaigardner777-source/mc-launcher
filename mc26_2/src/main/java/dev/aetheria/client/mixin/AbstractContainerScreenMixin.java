@@ -1,6 +1,6 @@
 package dev.aetheria.client.mixin;
 
-import dev.aetheria.client.common.ClientConfig;
+import dev.aetheria.client.InventoryScaleHelper;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
@@ -11,125 +11,73 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
-
-import java.lang.reflect.Constructor;
-import java.lang.reflect.RecordComponent;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(AbstractContainerScreen.class)
 public abstract class AbstractContainerScreenMixin {
     @Unique private boolean aetheria$invPushed = false;
 
-    @Unique
-    private static double aetheria$invScale() {
-        return Math.max(0.60, Math.min(1.40, ClientConfig.get().getDouble("ui_inventory_scale", 1.0)));
-    }
-
-    @Unique
-    private static double aetheria$unscale(double v, int size, double scale) {
-        return (v - size / 2.0) / scale + size / 2.0;
-    }
-
-    @Unique
-    private static MouseButtonEvent aetheria$unscaleEvent(MouseButtonEvent ev, Screen scr, double scale) {
-        if (ev == null || scr == null || Math.abs(scale - 1.0) <= 0.005) return ev;
-        double ux = aetheria$unscale(ev.x(), scr.width, scale);
-        double uy = aetheria$unscale(ev.y(), scr.height, scale);
-        try {
-            Class<?> cls = ev.getClass();
-            if (cls.isRecord()) {
-                RecordComponent[] comps = cls.getRecordComponents();
-                Class<?>[] pTypes = new Class<?>[comps.length];
-                Object[] args = new Object[comps.length];
-                for (int i = 0; i < comps.length; i++) {
-                    pTypes[i] = comps[i].getType();
-                    if (i == 0 && pTypes[i] == double.class) args[i] = Double.valueOf(ux);
-                    else if (i == 1 && pTypes[i] == double.class) args[i] = Double.valueOf(uy);
-                    else args[i] = comps[i].getAccessor().invoke(ev);
-                }
-                Constructor<?> ctor = cls.getDeclaredConstructor(pTypes);
-                ctor.setAccessible(true);
-                return (MouseButtonEvent) ctor.newInstance(args);
-            }
-            for (Constructor<?> c : cls.getConstructors()) {
-                Class<?>[] pt = c.getParameterTypes();
-                if (pt.length == 3 && pt[0] == double.class && pt[1] == double.class) {
-                    return (MouseButtonEvent) c.newInstance(Double.valueOf(ux), Double.valueOf(uy), ev.buttonInfo());
-                }
-            }
-        } catch (Throwable ignored) {}
-        return ev;
-    }
-
-    @Inject(method = "extractRenderState", at = @At("HEAD"), require = 0)
-    private void aetheria$invRenderPre(GuiGraphicsExtractor g, int mx, int my, float pt, CallbackInfo ci) {
-        double s = aetheria$invScale();
-        if (Math.abs(s - 1.0) <= 0.005) return;
-        Screen scr = (Screen) (Object) this;
-        float fs = (float) s;
-        g.pose().pushMatrix();
-        g.pose().translate((scr.width / 2.0F) * (1.0F - fs), (scr.height / 2.0F) * (1.0F - fs));
-        g.pose().scale(fs, fs);
-        aetheria$invPushed = true;
-    }
-
-    @ModifyVariable(method = "extractRenderState", at = @At("HEAD"), ordinal = 0, argsOnly = true, require = 0)
+    @ModifyVariable(method = "extractRenderState", at = @At("HEAD"), ordinal = 0, argsOnly = true, order = 900, require = 0)
     private int aetheria$invRenderMx(int mx) {
-        double s = aetheria$invScale();
-        if (Math.abs(s - 1.0) <= 0.005) return mx;
-        return (int) Math.round(aetheria$unscale(mx, ((Screen) (Object) this).width, s));
+        return InventoryScaleHelper.unscaleInt(mx, ((Screen) (Object) this).width);
     }
 
-    @ModifyVariable(method = "extractRenderState", at = @At("HEAD"), ordinal = 1, argsOnly = true, require = 0)
+    @ModifyVariable(method = "extractRenderState", at = @At("HEAD"), ordinal = 1, argsOnly = true, order = 900, require = 0)
     private int aetheria$invRenderMy(int my) {
-        double s = aetheria$invScale();
-        if (Math.abs(s - 1.0) <= 0.005) return my;
-        return (int) Math.round(aetheria$unscale(my, ((Screen) (Object) this).height, s));
+        return InventoryScaleHelper.unscaleInt(my, ((Screen) (Object) this).height);
+    }
+
+    @Inject(method = "extractRenderState", at = @At("HEAD"), order = 1100, require = 0)
+    private void aetheria$invRenderPre(GuiGraphicsExtractor g, int mx, int my, float pt, CallbackInfo ci) {
+        aetheria$invPushed = InventoryScaleHelper.enterRender((Screen) (Object) this, g);
     }
 
     @Inject(method = "extractRenderState", at = @At("RETURN"), require = 0)
     private void aetheria$invRenderPost(GuiGraphicsExtractor g, int mx, int my, float pt, CallbackInfo ci) {
-        if (aetheria$invPushed) {
-            g.pose().popMatrix();
-            aetheria$invPushed = false;
-        }
+        InventoryScaleHelper.exitRender(g, aetheria$invPushed);
+        aetheria$invPushed = false;
     }
 
-    @ModifyVariable(method = "mouseClicked", at = @At("HEAD"), ordinal = 0, argsOnly = true, require = 0)
+    @ModifyVariable(method = "mouseClicked", at = @At("HEAD"), ordinal = 0, argsOnly = true, order = 900, require = 0)
     private MouseButtonEvent aetheria$invClick(MouseButtonEvent ev) {
-        return aetheria$unscaleEvent(ev, (Screen) (Object) this, aetheria$invScale());
+        return InventoryScaleHelper.unscaleClick(ev, (Screen) (Object) this);
     }
+    @Inject(method = "mouseClicked", at = @At("HEAD"), order = 1100, require = 0)
+    private void aetheria$invClickEnter(MouseButtonEvent ev, boolean dbl, CallbackInfoReturnable<Boolean> cir) { InventoryScaleHelper.enterClick(); }
+    @Inject(method = "mouseClicked", at = @At("RETURN"), require = 0)
+    private void aetheria$invClickExit(MouseButtonEvent ev, boolean dbl, CallbackInfoReturnable<Boolean> cir) { InventoryScaleHelper.exitClick(); }
 
-    @ModifyVariable(method = "mouseReleased", at = @At("HEAD"), ordinal = 0, argsOnly = true, require = 0)
+    @ModifyVariable(method = "mouseReleased", at = @At("HEAD"), ordinal = 0, argsOnly = true, order = 900, require = 0)
     private MouseButtonEvent aetheria$invRelease(MouseButtonEvent ev) {
-        return aetheria$unscaleEvent(ev, (Screen) (Object) this, aetheria$invScale());
+        return InventoryScaleHelper.unscaleRelease(ev, (Screen) (Object) this);
     }
+    @Inject(method = "mouseReleased", at = @At("HEAD"), order = 1100, require = 0)
+    private void aetheria$invReleaseEnter(MouseButtonEvent ev, CallbackInfoReturnable<Boolean> cir) { InventoryScaleHelper.enterRelease(); }
+    @Inject(method = "mouseReleased", at = @At("RETURN"), require = 0)
+    private void aetheria$invReleaseExit(MouseButtonEvent ev, CallbackInfoReturnable<Boolean> cir) { InventoryScaleHelper.exitRelease(); }
 
-    @ModifyVariable(method = "mouseDragged", at = @At("HEAD"), ordinal = 0, argsOnly = true, require = 0)
+    @ModifyVariable(method = "mouseDragged", at = @At("HEAD"), ordinal = 0, argsOnly = true, order = 900, require = 0)
     private MouseButtonEvent aetheria$invDragEvent(MouseButtonEvent ev) {
-        return aetheria$unscaleEvent(ev, (Screen) (Object) this, aetheria$invScale());
+        return InventoryScaleHelper.unscaleDragEvent(ev, (Screen) (Object) this);
     }
+    @ModifyVariable(method = "mouseDragged", at = @At("HEAD"), ordinal = 0, argsOnly = true, order = 900, require = 0)
+    private double aetheria$invDragDx(double dx) { return InventoryScaleHelper.unscaleDragDelta(dx); }
+    @ModifyVariable(method = "mouseDragged", at = @At("HEAD"), ordinal = 1, argsOnly = true, order = 900, require = 0)
+    private double aetheria$invDragDy(double dy) { return InventoryScaleHelper.unscaleDragDelta(dy); }
+    @Inject(method = "mouseDragged", at = @At("HEAD"), order = 1100, require = 0)
+    private void aetheria$invDragEnter(MouseButtonEvent ev, double dx, double dy, CallbackInfoReturnable<Boolean> cir) { InventoryScaleHelper.enterDrag(); }
+    @Inject(method = "mouseDragged", at = @At("RETURN"), require = 0)
+    private void aetheria$invDragExit(MouseButtonEvent ev, double dx, double dy, CallbackInfoReturnable<Boolean> cir) { InventoryScaleHelper.exitDrag(); }
 
-    @ModifyVariable(method = "mouseDragged", at = @At("HEAD"), ordinal = 0, argsOnly = true, require = 0)
-    private double aetheria$invDragDx(double dx) {
-        double s = aetheria$invScale();
-        return Math.abs(s - 1.0) <= 0.005 ? dx : (dx / s);
+    @ModifyVariable(method = "mouseScrolled", at = @At("HEAD"), ordinal = 0, argsOnly = true, order = 900, require = 0)
+    private double aetheria$invScrollMx(double mx) { return InventoryScaleHelper.unscaleScrollCoord(mx, ((Screen) (Object) this).width); }
+    @ModifyVariable(method = "mouseScrolled", at = @At("HEAD"), ordinal = 1, argsOnly = true, order = 900, require = 0)
+    private double aetheria$invScrollMy(double my) { return InventoryScaleHelper.unscaleScrollCoord(my, ((Screen) (Object) this).height); }
+    @Inject(method = "mouseScrolled", at = @At("HEAD"), cancellable = true, order = 1100, require = 0)
+    private void aetheria$invScrollEnter(double mx, double my, double sx, double sy, CallbackInfoReturnable<Boolean> cir) {
+        if (InventoryScaleHelper.handleCtrlScrollScale(sy)) { cir.setReturnValue(Boolean.TRUE); return; }
+        InventoryScaleHelper.enterScroll();
     }
-
-    @ModifyVariable(method = "mouseDragged", at = @At("HEAD"), ordinal = 1, argsOnly = true, require = 0)
-    private double aetheria$invDragDy(double dy) {
-        double s = aetheria$invScale();
-        return Math.abs(s - 1.0) <= 0.005 ? dy : (dy / s);
-    }
-
-    @ModifyVariable(method = "mouseScrolled", at = @At("HEAD"), ordinal = 0, argsOnly = true, require = 0)
-    private double aetheria$invScrollMx(double mx) {
-        double s = aetheria$invScale();
-        return Math.abs(s - 1.0) <= 0.005 ? mx : aetheria$unscale(mx, ((Screen) (Object) this).width, s);
-    }
-
-    @ModifyVariable(method = "mouseScrolled", at = @At("HEAD"), ordinal = 1, argsOnly = true, require = 0)
-    private double aetheria$invScrollMy(double my) {
-        double s = aetheria$invScale();
-        return Math.abs(s - 1.0) <= 0.005 ? my : aetheria$unscale(my, ((Screen) (Object) this).height, s);
-    }
+    @Inject(method = "mouseScrolled", at = @At("RETURN"), require = 0)
+    private void aetheria$invScrollExit(double mx, double my, double sx, double sy, CallbackInfoReturnable<Boolean> cir) { InventoryScaleHelper.exitScroll(); }
 }
