@@ -61,26 +61,26 @@ public class AetheriaPauseScreen extends Screen {
             @Override public void openHudEditor() { mc.gui.setScreen(new HudEditorScreen()); }
             @Override public void openWorldMap() { mc.gui.setScreen(new WorldMapScreen()); }
             @Override public void openWaypoints() { mc.gui.setScreen(new ModMenuScreen(null, "waypoints")); }
-            @Override public void openOptions() { mc.gui.setScreen(new OptionsScreen(AetheriaPauseScreen.this, mc.options, false)); }
+            @Override public void openOptions() { mc.gui.setScreen(new OptionsScreen(AetheriaPauseScreen.this, mc.options)); }
             @Override public void openVideoSettings() {
                 Screen s = openReflectiveScreen(mc, "net.minecraft.client.gui.screens.options.VideoSettingsScreen");
-                mc.gui.setScreen(s != null ? s : new OptionsScreen(AetheriaPauseScreen.this, mc.options, false));
+                mc.gui.setScreen(s != null ? s : new OptionsScreen(AetheriaPauseScreen.this, mc.options));
             }
             @Override public void openSoundSettings() {
                 Screen s = openReflectiveScreen(mc, "net.minecraft.client.gui.screens.options.SoundOptionsScreen");
-                mc.gui.setScreen(s != null ? s : new OptionsScreen(AetheriaPauseScreen.this, mc.options, false));
+                mc.gui.setScreen(s != null ? s : new OptionsScreen(AetheriaPauseScreen.this, mc.options));
             }
             @Override public void openControls() {
                 Screen s = openReflectiveScreen(mc, "net.minecraft.client.gui.screens.options.controls.ControlsScreen", "net.minecraft.client.gui.screens.options.controls.KeyBindsScreen");
-                mc.gui.setScreen(s != null ? s : new OptionsScreen(AetheriaPauseScreen.this, mc.options, false));
+                mc.gui.setScreen(s != null ? s : new OptionsScreen(AetheriaPauseScreen.this, mc.options));
             }
             @Override public void openLanguage() {
                 Screen s = openReflectiveScreen(mc, "net.minecraft.client.gui.screens.options.LanguageSelectScreen");
-                mc.gui.setScreen(s != null ? s : new OptionsScreen(AetheriaPauseScreen.this, mc.options, false));
+                mc.gui.setScreen(s != null ? s : new OptionsScreen(AetheriaPauseScreen.this, mc.options));
             }
             @Override public void openSkinCustomization() {
                 Screen s = openReflectiveScreen(mc, "net.minecraft.client.gui.screens.options.SkinCustomizationScreen");
-                mc.gui.setScreen(s != null ? s : new OptionsScreen(AetheriaPauseScreen.this, mc.options, false));
+                mc.gui.setScreen(s != null ? s : new OptionsScreen(AetheriaPauseScreen.this, mc.options));
             }
             @Override public void openResourcePacks() {
                 try {

@@ -1,6 +1,5 @@
 package dev.aetheria.client;
 
-import com.mojang.blaze3d.platform.NativeImage;
 import dev.aetheria.client.common.*;
 import dev.aetheria.client.gui.HudEditorScreen;
 import dev.aetheria.client.mixin.MinecraftAccessor;
@@ -12,13 +11,10 @@ import net.minecraft.client.User;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.client.multiplayer.PlayerInfo;
-import com.mojang.blaze3d.pipeline.GuiPipeline;
-import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.gizmos.GizmoStyle;
 import net.minecraft.gizmos.Gizmos;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.Identifier;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.*;
@@ -36,68 +32,14 @@ import java.nio.charset.StandardCharsets;
 import java.util.*;
 
 public final class McBridge {
-    private static final Identifier CIRCLE_TEX = Identifier.fromNamespaceAndPath("aetheria", "circle_aa_512");
-    private static final Map<Integer, Identifier> RING_CACHE = new HashMap<Integer, Identifier>();
     private static Map<String, ItemStack> modIconMap = null;
-    private static boolean texturesInit = false, debugChecked = false;
+    private static boolean debugChecked = false;
     private static Method debugMethod = null, hitboxEnabledMethod = null;
     private static Object hitboxEntryObj = null;
     private static boolean hitboxChecked = false;
     private static Object debugTarget = null;
 
     private McBridge() {}
-
-    private static void regAaTex(Minecraft mc, Identifier id, String name, NativeImage img) {
-        DynamicTexture dt = new DynamicTexture(() -> name, img);
-        AetheriaCleanFont.enableLinearFilter(dt);
-        mc.getTextureManager().register(id, dt);
-    }
-
-    private static void ensureTextures(Minecraft mc) {
-        if (texturesInit || mc == null) return;
-        texturesInit = true;
-        try {
-            int s = 512; double center = 256.0, rad = 255.0;
-            NativeImage circleImg = new NativeImage(NativeImage.Format.RGBA, s, s, false);
-            for (int py = 0; py < s; py++) {
-                for (int px = 0; px < s; px++) {
-                    double d = Math.hypot(px + 0.5 - center, py + 0.5 - center);
-                    double aFill = Math.max(0.0, Math.min(1.0, (rad - d) * 0.5));
-                    circleImg.setPixel(px, py, (((int) Math.round(aFill * 255.0)) << 24) | 0x00FFFFFF);
-                }
-            }
-            regAaTex(mc, CIRCLE_TEX, "aetheria_circle_aa_512", circleImg);
-        } catch (Throwable ignored) {}
-    }
-
-    private static Identifier getRingTex(Minecraft mc, int r, int t) {
-        int cr = Math.max(2, Math.min(128, r));
-        int ct = Math.max(1, Math.min(3, t));
-        int key = (cr << 4) | ct;
-        Identifier existing = RING_CACHE.get(Integer.valueOf(key));
-        if (existing != null) return existing;
-
-        int sc = 2;
-        int texSz = cr * 2 * sc;
-        double center = cr * sc;
-        double rOut = cr * sc;
-        double rIn = Math.max(0.0, (cr - ct) * sc);
-
-        NativeImage img = new NativeImage(NativeImage.Format.RGBA, texSz, texSz, false);
-        for (int py = 0; py < texSz; py++) {
-            for (int px = 0; px < texSz; px++) {
-                double d = Math.hypot(px + 0.5 - center, py + 0.5 - center);
-                double aOut = Math.max(0.0, Math.min(1.0, rOut - d + 0.5));
-                double aIn = (ct >= cr) ? 1.0 : Math.max(0.0, Math.min(1.0, d - rIn + 0.5));
-                double a = Math.min(aOut, aIn);
-                img.setPixel(px, py, (((int) Math.round(a * 255.0)) << 24) | 0x00FFFFFF);
-            }
-        }
-        Identifier id = Identifier.fromNamespaceAndPath("aetheria", "ring_rt_" + cr + "_" + ct);
-        regAaTex(mc, id, "aetheria_ring_" + cr + "_" + ct, img);
-        RING_CACHE.put(Integer.valueOf(key), id);
-        return id;
-    }
 
     private static ItemStack getModIconStack(String modId) {
         if (modIconMap == null) {
@@ -471,7 +413,11 @@ public final class McBridge {
                 } catch (Throwable ignored) {}
                 return false;
             }
-            @Override public void playClickSound() { if (ClientConfig.get().getBool("ui_click_sound", true)) mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F)); }
+            @Override public void playClickSound() {
+                if (ClientConfig.get().getBool("ui_click_sound", true)) {
+                    mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK));
+                }
+            }
             @Override public void drawArmorSlot(int slotIndex, int x, int y) {
                 if (g == null || mc.player == null) return;
                 EquipmentSlot[] slots = {EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET, EquipmentSlot.MAINHAND, EquipmentSlot.OFFHAND};
@@ -479,66 +425,20 @@ public final class McBridge {
                 ItemStack st = mc.player.getItemBySlot(slots[slotIndex]);
                 if (!st.isEmpty()) { g.item(st, x, y); g.itemDecorations(mc.font, st, x, y); }
             }
-            @Override public void drawRoundedRect(int x, int y, int w, int h, int r, int argb) {
-                if (g == null || w <= 0 || h <= 0 || ((argb >>> 24) & 0xFF) == 0) return;
-                r = Math.max(0, Math.min(r, Math.min(w, h) / 2));
-                if (r <= 1) { g.fill(x, y, x + w, y + h, argb); return; }
-                ensureTextures(mc);
-                g.fill(x + r, y, x + w - r, y + h, argb);
-                if (h > r * 2) { g.fill(x, y + r, x + r, y + h - r, argb); g.fill(x + w - r, y + r, x + w, y + h - r, argb); }
-                g.blit(GuiPipeline.TEXTURED, CIRCLE_TEX, x, y, 0.0F, 0.0F, r, r, 256, 256, 512, 512, argb);
-                g.blit(GuiPipeline.TEXTURED, CIRCLE_TEX, x + w - r, y, 256.0F, 0.0F, r, r, 256, 256, 512, 512, argb);
-                g.blit(GuiPipeline.TEXTURED, CIRCLE_TEX, x + w - r, y + h - r, 256.0F, 256.0F, r, r, 256, 256, 512, 512, argb);
-                g.blit(GuiPipeline.TEXTURED, CIRCLE_TEX, x, y + h - r, 0.0F, 256.0F, r, r, 256, 256, 512, 512, argb);
-            }
-            @Override public void drawRoundedOutline(int x, int y, int w, int h, int r, int thickness, String style, int argb, int argb2) {
-                if (g == null || w <= 1 || h <= 1 || thickness <= 0 || ((argb >>> 24) & 0xFF) == 0) return;
-                int t = Math.max(1, Math.min(3, thickness)); r = Math.max(0, Math.min(r, Math.min(w, h) / 2));
-                if ("dashed".equalsIgnoreCase(style)) {
-                    for (int sx = x + r; sx < x + w - r; sx += 6) {
-                        int ex = Math.min(x + w - r, sx + 3);
-                        g.fill(sx, y, ex, y + t, argb);
-                        g.fill(sx, y + h - t, ex, y + h, argb2);
-                    }
-                    for (int sy = y + r; sy < y + h - r; sy += 6) {
-                        int ey = Math.min(y + h - r, sy + 3);
-                        g.fill(x, sy, x + t, ey, argb);
-                        g.fill(x + w - t, sy, x + w, ey, argb2);
-                    }
-                } else {
-                    g.fill(x + r, y, x + w - r, y + t, argb);
-                    g.fill(x + r, y + h - t, x + w - r, y + h, argb2);
-                    g.fill(x, y + r, x + t, y + h - r, argb);
-                    g.fill(x + w - t, y + r, x + w, y + h - r, argb2);
-                }
-                if (r > 1) {
-                    int cr = Math.min(r, 128);
-                    Identifier ring = getRingTex(mc, cr, t);
-                    int sc = 2, quad = cr * sc, texSz = quad * 2;
-                    int midCol = ClientState.lerpColor(argb, argb2, 0.5F);
-                    g.blit(GuiPipeline.TEXTURED, ring, x, y, 0.0F, 0.0F, r, r, quad, quad, texSz, texSz, argb);
-                    g.blit(GuiPipeline.TEXTURED, ring, x + w - r, y, quad, 0.0F, r, r, quad, quad, texSz, texSz, "gradient".equalsIgnoreCase(style) ? midCol : argb2);
-                    g.blit(GuiPipeline.TEXTURED, ring, x + w - r, y + h - r, quad, quad, r, r, quad, quad, texSz, texSz, argb2);
-                    g.blit(GuiPipeline.TEXTURED, ring, x, y + h - r, 0.0F, quad, r, r, quad, quad, texSz, texSz, "gradient".equalsIgnoreCase(style) ? midCol : argb);
-                }
-            }
-            @Override public void drawCircleFilled(int cx, int cy, int r, int argb) { if (g != null && r > 0 && ((argb >>> 24) & 0xFF) != 0) { ensureTextures(mc); g.blit(GuiPipeline.TEXTURED, CIRCLE_TEX, cx - r, cy - r, 0.0F, 0.0F, r * 2, r * 2, 512, 512, 512, 512, argb); } }
-            @Override public void drawCircle(int cx, int cy, int r, int t, int col) {
-                if (g != null && r > 0 && ((col >>> 24) & 0xFF) != 0) {
-                    int cr = Math.max(2, Math.min(128, r));
-                    int ct = Math.max(1, Math.min(3, t));
-                    Identifier ring = getRingTex(mc, cr, ct);
-                    int texSz = cr * 4;
-                    g.blit(GuiPipeline.TEXTURED, ring, cx - r, cy - r, 0.0F, 0.0F, r * 2, r * 2, texSz, texSz, texSz, texSz, col);
-                }
-            }
             @Override public void drawPaperdoll(int x1, int y1, int x2, int y2, int size, float mouseX, float mouseY) {
                 if (g == null || mc.player == null) return;
                 try {
                     int sw = mc.getWindow().getGuiScaledWidth();
                     float lx = mouseX != 0.0F ? mouseX : (((x1 + x2) * 0.5F < sw * 0.5F) ? (x2 + 20.0F) : (x1 - 20.0F));
                     float ly = mouseY != 0.0F ? mouseY : ((y1 + y2) * 0.45F);
-                    InventoryScreen.extractEntityInInventoryFollowsMouse(g, x1, y1, x2, y2, Math.max(14, size), 0.0625F, lx, ly, mc.player);
+                    for (Method m : InventoryScreen.class.getMethods()) {
+                        if (m.getName().toLowerCase().contains("entity") && m.getName().toLowerCase().contains("mouse")) {
+                            if (m.getParameterCount() == 10) {
+                                m.invoke(null, g, x1, y1, x2, y2, Math.max(14, size), 0.0625F, lx, ly, mc.player);
+                                return;
+                            }
+                        }
+                    }
                 } catch (Throwable ignored) {}
             }
         };

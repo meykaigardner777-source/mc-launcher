@@ -39,7 +39,7 @@ public abstract class ChatComponentMixin {
 
         boolean mentioned = ClientState.processIncomingChat(raw, selfName);
         if (mentioned && cfg.getBool("chat_mention_sound", true) && mc != null && mc.getSoundManager() != null) {
-            try { mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.EXPERIENCE_ORB_PICKUP, 1.15F)); } catch (Throwable ignored) {}
+            try { mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.EXPERIENCE_ORB_PICKUP)); } catch (Throwable ignored) {}
         }
 
         long now = System.currentTimeMillis();
