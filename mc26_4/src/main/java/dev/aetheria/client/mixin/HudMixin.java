@@ -2,7 +2,6 @@ package dev.aetheria.client.mixin;
 
 import dev.aetheria.client.McBridge;
 import dev.aetheria.client.common.*;
-import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.Hud;
@@ -38,15 +37,15 @@ public class HudMixin {
     }
 
     @Inject(method = "extractRenderState", at = @At("TAIL"))
-    private void aetheria$renderHud(GuiGraphicsExtractor g, DeltaTracker dt, CallbackInfo ci) { McBridge.renderInGame(g); }
+    private void aetheria$renderHud(GuiGraphicsExtractor g, CallbackInfo ci) { McBridge.renderInGame(g); }
 
     @Inject(method = "extractCrosshair", at = @At("HEAD"), cancellable = true)
-    private void aetheria$cancelCrosshair(GuiGraphicsExtractor g, DeltaTracker dt, CallbackInfo ci) {
+    private void aetheria$cancelCrosshair(GuiGraphicsExtractor g, CallbackInfo ci) {
         if (ClientState.shouldCancelVanillaCrosshair()) ci.cancel();
     }
 
     @Inject(method = "extractEffects", at = @At("HEAD"), cancellable = true, require = 0)
-    private void aetheria$cancelEffects(GuiGraphicsExtractor g, DeltaTracker dt, CallbackInfo ci) {
+    private void aetheria$cancelEffects(GuiGraphicsExtractor g, CallbackInfo ci) {
         ClientConfig cfg = ClientConfig.get(); ClientConfig.HudModule pot = cfg.hudModules.get("potions");
         if (pot != null && pot.enabled && cfg.getBool("potions_hide_vanilla", true)) ci.cancel();
     }
@@ -57,14 +56,14 @@ public class HudMixin {
         if (sb != null && sb.enabled && cfg.getBool("sb_hide_vanilla", true)) ci.cancel();
     }
 
-    @Inject(method = "extractScoreboardSidebar(Lnet/minecraft/client/gui/GuiGraphicsExtractor;Lnet/minecraft/client/DeltaTracker;)V", at = @At("HEAD"), cancellable = true, require = 0)
-    private void aetheria$cancelScoreboardExtract(GuiGraphicsExtractor g, DeltaTracker dt, CallbackInfo ci) {
+    @Inject(method = "extractScoreboardSidebar", at = @At("HEAD"), cancellable = true, require = 0)
+    private void aetheria$cancelScoreboardExtract(GuiGraphicsExtractor g, CallbackInfo ci) {
         ClientConfig cfg = ClientConfig.get(); ClientConfig.HudModule sb = cfg.hudModules.get("scoreboard");
         if (sb != null && sb.enabled && cfg.getBool("sb_hide_vanilla", true)) ci.cancel();
     }
 
     @Inject(method = "extractHotbarAndDecorations", at = @At("HEAD"), require = 0)
-    private void aetheria$hotbarPre(GuiGraphicsExtractor g, DeltaTracker dt, CallbackInfo ci) {
+    private void aetheria$hotbarPre(GuiGraphicsExtractor g, CallbackInfo ci) {
         Minecraft mc = Minecraft.getInstance(); ClientConfig.HudModule hb = ClientConfig.get().hudModules.get("hotbar");
         if (hb == null || !hb.enabled) return;
         if (Math.abs(hb.x - 0.5) <= 0.002 && Math.abs(hb.y - 1.0) <= 0.002 && Math.abs(hb.scale - 1.0) <= 0.01) return;
@@ -76,7 +75,7 @@ public class HudMixin {
     }
 
     @Inject(method = "extractHotbarAndDecorations", at = @At("RETURN"), require = 0)
-    private void aetheria$hotbarPost(GuiGraphicsExtractor g, DeltaTracker dt, CallbackInfo ci) {
+    private void aetheria$hotbarPost(GuiGraphicsExtractor g, CallbackInfo ci) {
         if (aetheria$hotbarPushed) { g.pose().popMatrix(); aetheria$hotbarPushed = false; }
     }
 }

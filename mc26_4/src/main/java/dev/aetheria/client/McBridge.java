@@ -402,7 +402,7 @@ public final class McBridge {
                         } catch (Throwable ignored) {}
                     }
                 } catch (Throwable ignored) {}
-                return "26.2";
+                return "26.4";
             }
             @Override public void drawMinimapTerrain(int x, int y, int size, boolean circle, double zoom) { MapEngine.drawMinimap(g, mc, x, y, size, circle, zoom); }
             @Override public boolean supportsStructureIcons() { return true; }

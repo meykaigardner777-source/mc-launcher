@@ -23,9 +23,9 @@ public class ChatScreenMixin {
     @Unique private final SharedChatCoordPicker aetheria$picker = new SharedChatCoordPicker();
 
     @Inject(method = "extractRenderState", at = @At("TAIL"), require = 0)
-    private void aetheria$renderCoordPicker(GuiGraphicsExtractor g, int mx, int my, float pt, CallbackInfo ci) {
+    private void aetheria$renderCoordPicker(GuiGraphicsExtractor g, CallbackInfo ci) {
         Screen scr = (Screen) (Object) this;
-        aetheria$picker.render(McBridge.draw(g, Minecraft.getInstance()), scr.width, scr.height, mx, my);
+        aetheria$picker.render(McBridge.draw(g, Minecraft.getInstance()), scr.width, scr.height, g.mouseX(), g.mouseY());
     }
 
     @Inject(method = "mouseClicked", at = @At("HEAD"), cancellable = true, require = 0)

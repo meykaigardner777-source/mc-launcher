@@ -534,7 +534,7 @@ public final class TitleBgEngine {
         }
 
         double fogT = Math.min(1.0, (1.0 - Math.exp(-hitT * (0.012 + fogAmt * 0.025))) * (0.65 + fogAmt * 0.35));
-        return packRgb(lerpD(br, sr, fogT), lerpD(bg, sg, fogT), lerpD(bb, bb == sb ? sb : sb, fogT));
+        return packRgb(lerpD(br, sr, fogT), lerpD(bg, sg, fogT), lerpD(bb, sb, fogT));
     }
 
     private static int owTerrainHeight(int bx, int bz) {

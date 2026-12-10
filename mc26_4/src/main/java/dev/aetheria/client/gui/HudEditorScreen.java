@@ -18,7 +18,7 @@ public class HudEditorScreen extends Screen {
 
     @Override public void extractRenderState(GuiGraphicsExtractor g) { int mx = g.mouseX(), my = g.mouseY();
         Minecraft mc = Minecraft.getInstance();
-        editor.setShiftHeld(InputConstants.isKeyDown(mc.getWindow(), InputConstants.KEY_LSHIFT) || InputConstants.isKeyDown(mc.getWindow(), InputConstants.KEY_RSHIFT));
+        editor.setShiftHeld(InputConstants.isKeyDown(InputConstants.KEY_LSHIFT) || InputConstants.isKeyDown(InputConstants.KEY_RSHIFT));
         editor.render(McBridge.draw(g, mc), McBridge.data(mc), this.width, this.height, mx, my);
     }
     @Override public boolean mouseClicked(MouseButtonEvent event, boolean dbl) {

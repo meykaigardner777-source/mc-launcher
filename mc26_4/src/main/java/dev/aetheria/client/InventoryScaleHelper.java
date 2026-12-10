@@ -106,8 +106,8 @@ public final class InventoryScaleHelper {
         if (scrollDepth != 0 || sy == 0.0) return false;
         Minecraft mc = Minecraft.getInstance();
         if (mc == null || mc.getWindow() == null) return false;
-        boolean ctrl = InputConstants.isKeyDown(mc.getWindow(), InputConstants.KEY_LCONTROL)
-                    || InputConstants.isKeyDown(mc.getWindow(), InputConstants.KEY_RCONTROL);
+        boolean ctrl = InputConstants.isKeyDown(InputConstants.KEY_LCONTROL)
+                    || InputConstants.isKeyDown(InputConstants.KEY_RCONTROL);
         if (!ctrl) return false;
         double cur = scale();
         double next = Math.max(0.60, Math.min(1.40, Math.round((cur + (sy > 0 ? 0.05 : -0.05)) * 20.0) / 20.0));

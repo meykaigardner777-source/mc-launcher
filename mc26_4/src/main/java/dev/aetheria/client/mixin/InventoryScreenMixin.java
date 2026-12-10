@@ -17,19 +17,13 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 public abstract class InventoryScreenMixin {
     @Unique private boolean aetheria$invPushed = false;
 
-    @ModifyVariable(method = "extractRenderState", at = @At("HEAD"), ordinal = 0, argsOnly = true, order = 900, require = 0)
-    private int aetheria$invRenderMx(int mx) { return InventoryScaleHelper.unscaleInt(mx, ((Screen) (Object) this).width); }
-
-    @ModifyVariable(method = "extractRenderState", at = @At("HEAD"), ordinal = 1, argsOnly = true, order = 900, require = 0)
-    private int aetheria$invRenderMy(int my) { return InventoryScaleHelper.unscaleInt(my, ((Screen) (Object) this).height); }
-
     @Inject(method = "extractRenderState", at = @At("HEAD"), order = 1100, require = 0)
-    private void aetheria$invRenderPre(GuiGraphicsExtractor g, int mx, int my, float pt, CallbackInfo ci) {
+    private void aetheria$invRenderPre(GuiGraphicsExtractor g, CallbackInfo ci) {
         aetheria$invPushed = InventoryScaleHelper.enterRender((Screen) (Object) this, g);
     }
 
     @Inject(method = "extractRenderState", at = @At("RETURN"), require = 0)
-    private void aetheria$invRenderPost(GuiGraphicsExtractor g, int mx, int my, float pt, CallbackInfo ci) {
+    private void aetheria$invRenderPost(GuiGraphicsExtractor g, CallbackInfo ci) {
         InventoryScaleHelper.exitRender(g, aetheria$invPushed);
         aetheria$invPushed = false;
     }

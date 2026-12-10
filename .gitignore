@@ -1,0 +1,13 @@
+.gradle/
+build/
+*/build/
+**/build/
+out/
+node_modules/
+dist/
+.idea/
+*.iml
+.DS_Store
+Thumbs.db
+run/
+*.log
