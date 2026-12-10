@@ -6,6 +6,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.ChatComponent;
 import net.minecraft.client.multiplayer.chat.GuiMessage;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvents;
 import org.spongepowered.asm.mixin.Final;
@@ -39,7 +40,9 @@ public abstract class ChatComponentMixin {
 
         boolean mentioned = ClientState.processIncomingChat(raw, selfName);
         if (mentioned && cfg.getBool("chat_mention_sound", true) && mc != null && mc.getSoundManager() != null) {
-            try { mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.EXPERIENCE_ORB_PICKUP)); } catch (Throwable ignored) {}
+            try {
+                mc.getSoundManager().play(SimpleSoundInstance.forUI(BuiltInRegistries.SOUND_EVENT.wrapAsHolder(SoundEvents.EXPERIENCE_ORB_PICKUP)));
+            } catch (Throwable ignored) {}
         }
 
         long now = System.currentTimeMillis();
