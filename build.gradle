@@ -1,0 +1,35 @@
+plugins {
+    id 'net.fabricmc.fabric-loom' version "${loom_version}" apply false
+}
+
+def outModsDir = file("${rootDir}/extensions/aetheria-client/mods")
+
+subprojects {
+    version = rootProject.mod_version
+    group = rootProject.maven_group
+    repositories { mavenCentral() }
+}
+
+tasks.register('buildAllModern') {
+    dependsOn subprojects.collect { "${it.path}:build" }
+    doLast {
+        outModsDir.mkdirs()
+        [
+            ['mc26_4', '26.4'],
+            ['mc26_2', '26.2']
+        ].each { projName, mcVer ->
+            def libsDir = file("${rootDir}/${projName}/build/libs")
+            def picked = libsDir.listFiles()?.find {
+                it.name.endsWith('.jar') && !it.name.endsWith('-sources.jar') && !it.name.endsWith('-dev.jar')
+            }
+            if (picked != null && picked.exists()) {
+                copy {
+                    from picked
+                    into outModsDir
+                    rename { "aetheria-client-mod-${mcVer}.jar" }
+                }
+                println "Exported ${outModsDir}/aetheria-client-mod-${mcVer}.jar"
+            }
+        }
+    }
+}
