@@ -1,4 +1,4 @@
-name: Build Aetheria Client Mods (Modern + Legacy)
+name: Build Aetheria Client Mods (26.4 + 26.2)
 
 on:
   push:
@@ -16,16 +16,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - proj: mc26_3
-            ver: "26.3"
+          - proj: mc26_4
+            ver: "26.4"
           - proj: mc26_2
             ver: "26.2"
-          - proj: mc26_1
-            ver: "26.1"
-          - proj: mc1_21_11
-            ver: "1.21.11"
-          - proj: mc1_21_1
-            ver: "1.21.1"
     steps:
       - uses: actions/checkout@v4
 
@@ -58,46 +52,9 @@ jobs:
           path: out-mod/*.jar
           if-no-files-found: error
 
-  build-legacy:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Setup Java 21
-        uses: actions/setup-java@v4
-        with:
-          distribution: 'temurin'
-          java-version: '21'
-
-      - name: Setup Gradle 8.12
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.12'
-
-      - name: Build Legacy 1.8.9
-        run: |
-          LEGACY_DIR="mc1_8_9"
-          if [ ! -d "$LEGACY_DIR" ] && [ -d "mod/mc1_8_9" ]; then LEGACY_DIR="mod/mc1_8_9"; fi
-          cd "$LEGACY_DIR"
-          gradle build --no-daemon
-          mkdir -p ../out-legacy
-          for f in build/libs/*.jar; do
-            case "$f" in
-              *-sources.jar|*-dev.jar) continue ;;
-              *) cp "$f" "../out-legacy/aetheria-client-mod-1.8.9.jar"; break ;;
-            esac
-          done
-
-      - name: Upload Legacy 1.8.9 Artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: mod-mc1_8_9
-          path: "**/out-legacy/*.jar"
-          if-no-files-found: ignore
-
   package-and-release:
-    needs: [ build-modern, build-legacy ]
-    if: always() && (needs.build-modern.result == 'success' || needs.build-legacy.result == 'success')
+    needs: [ build-modern ]
+    if: success()
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
@@ -110,7 +67,7 @@ jobs:
           find dist-artifacts -type f -name "*.jar" -exec cp {} release-jars/ \;
           ls -lh release-jars
 
-      - name: Upload Combined All-Versions Artifact
+      - name: Upload Combined Artifact
         uses: actions/upload-artifact@v4
         with:
           name: aetheria-all-mods
