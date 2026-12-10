@@ -21,20 +21,10 @@ public final class UiBridge {
         default String lastServerIp() { return "Singleplayer"; }
         default void openUrl(String url) {}
         default String clipboardText() { return ""; }
-        default void setClipboardText(String txt) {}
         default void drawMinimapTerrain(int x, int y, int size, boolean circle, double zoom) {}
         default void drawWorldMapTiles(int x, int y, int w, int h, double centerX, double centerZ, double blocksPerPx) {}
         default boolean supportsStructureIcons() { return false; }
         default void drawStructureIcon(String type, int x, int y, float scale, boolean dimmed) {}
-        default boolean supportsModIcons() { return false; }
-        default void drawModIcon(String modId, int x, int y, float scale, int accentCol) {}
-        default boolean drawTitleBackground(String style, int sw, int sh, float parX, float parY, int accent, double speed, double blur, double dim, String panoPreset) { return false; }
-        default void triggerBgTransition(float yawImpulse, float fovImpulse) {}
-        default void syncServerListFromGame() {}
-        default void addGameServer(String name, String address) {}
-        default void removeGameServer(String address) {}
-        default void editGameServer(String oldAddress, String newName, String newAddress) {}
-        default void swapGameServers(String addrA, String addrB) {}
         default void drawEntity(int x, int y, int size, float mouseX, float mouseY) {}
         default void drawPaperdoll(int x1, int y1, int x2, int y2, int size, float mouseX, float mouseY) {
             pushTransform(x1, y1, 1.0F); drawEntity((x2 - x1) / 2, Math.max(12, y2 - y1 - 8), size, mouseX, mouseY); popTransform();
@@ -65,18 +55,6 @@ public final class UiBridge {
             int t = Math.max(1, Math.min(3, thickness)); r = Math.max(0, Math.min(r, Math.min(w, h) / 2));
             fill(x + r, y, x + w - r, y + t, argb); fill(x + r, y + h - t, x + w - r, y + h, argb2);
             fill(x, y + r, x + t, y + h - r, argb); fill(x + w - t, y + r, x + w, y + h - r, argb2);
-            if (r > 1) {
-                int rIn = Math.max(0, r - t);
-                for (int dy = 0; dy < r; dy++) {
-                    int outSpan = (int) Math.round(Math.sqrt(Math.max(0.0, r * r - Math.pow(r - dy - 0.5, 2))));
-                    int inSpan = (r - dy - 0.5 < rIn) ? (int) Math.round(Math.sqrt(Math.max(0.0, rIn * rIn - Math.pow(r - dy - 0.5, 2)))) : 0;
-                    if (outSpan <= inSpan) outSpan = inSpan + 1;
-                    fill(x + r - outSpan, y + dy, x + r - inSpan, y + dy + 1, argb);
-                    fill(x + w - r + inSpan, y + dy, x + w - r + outSpan, y + dy + 1, argb2);
-                    fill(x + r - outSpan, y + h - 1 - dy, x + r - inSpan, y + h - dy, argb);
-                    fill(x + w - r + inSpan, y + h - 1 - dy, x + w - r + outSpan, y + h - dy, argb2);
-                }
-            }
         }
 
         default void drawGlassCard(int x, int y, int w, int h, int radius, int bgArgb, int borderArgb) {
@@ -163,13 +141,10 @@ public final class UiBridge {
         default int renderedEntities() { return 0; } default int totalEntities() { return 0; }
         default String lookingAtBlock() { return "Air"; } default String lookingAtEntity() { return "None"; }
         default String targetName() { return ""; } default float targetHealth() { return 0.0F; } default float targetMaxHealth() { return 20.0F; } default double targetDistance() { return 0.0; }
-        default float targetAbsorption() { return 0.0F; }
-        default String biomeAt(int wx, int wz) { return ""; }
         default int countItem(String keyword) { return 0; } default int freeSlots() { return 36; } default int usedSlots() { return 0; }
         default String offhandDurability() { return "Off: --"; } default int armorReductionPct() { return 0; } default int armorEpf() { return 0; }
         default float attackCooldownPct() { return 1.0F; } default boolean isBlockingOrCooling() { return false; }
         default double fovDegrees() { return 70.0; } default double gammaPercent() { return 100.0; }
-        default boolean isFirstPerson() { return true; }
         default boolean isF1Hidden() { return false; } default boolean isChatOpen() { return false; }
         default boolean isInventoryOpen() { return false; } default boolean isF3Open() { return false; }
         default String resourcePacks() { return "Default"; } default int[] nearbyEntityRadar() { return new int[0]; } default String mountStats() { return "Not Riding"; }
