@@ -16,7 +16,6 @@ tasks.register('buildAllModern') {
     doLast {
         outModsDir.mkdirs()
         [
-            ['mc26_4',    '26.4',    false],
             ['mc26_3',    '26.3',    false],
             ['mc26_2',    '26.2',    false],
             ['mc26_1',    '26.1',    false],
