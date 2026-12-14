@@ -54,8 +54,11 @@ public class SharedServerList {
         ClientConfig cfg = ClientConfig.get();
         int accent = ClientState.getAccentColor(), accentFg = ClientState.getAccentFg();
         boolean anim = cfg.getBool("ui_animations", true);
-        float prevS = scrollPx; if (anim) scrollPx += (targetScrollPx - scrollPx) * Math.min(1.0F, frameDt * 18.0F);
-        else scrollPx = targetScrollPx; smoothScrollVel += (Math.abs(targetScrollPx - scrollPx) + Math.abs(scrollPx - prevS) * 2.5F - smoothScrollVel) * Math.min(1.0F, frameDt * 14.0F);
+        float prevS = scrollPx;
+        if (anim) scrollPx += (targetScrollPx - scrollPx) * Math.min(1.0F, frameDt * 18.0F);
+        else scrollPx = targetScrollPx;
+        float instV = Math.abs(targetScrollPx - scrollPx) + Math.abs(scrollPx - prevS) * 2.5F;
+        smoothScrollVel += (instV - smoothScrollVel) * Math.min(1.0F, frameDt * 14.0F);
 
         if (cfg.getBool("title_bg_parallax", true)) {
             float targetPx = ((mx / (float) Math.max(1, sw)) - 0.5F) * 2.0F;
@@ -72,7 +75,6 @@ public class SharedServerList {
             ? (1.0F + 0.03F * Math.min(1.0F, (System.currentTimeMillis() - joinStartMs) / 200.0F))
             : (0.94F + 0.06F * ease);
 
-        // Render the SAME moving 3D background seamlessly behind the Server List
         String bgSt = cfg.getString("title_bg_style", "mc_panorama").toLowerCase();
         double speed = cfg.getDouble("title_bg_speed", 1.0);
         double blur = Math.max(0.28, cfg.getDouble("title_bg_blur", 0.0));
@@ -170,7 +172,7 @@ public class SharedServerList {
         addFormOpen = false; focusedInput = 0;
     }
 
-    private void resetScroll() { scrollPx = 0.0F; targetScrollPx = 0.0F; }
+    private void resetScroll() { scrollPx = 0.0F; targetScrollPx = 0.0F; smoothScrollVel = 0.0F; }
     private void triggerJoin(String name, String address) {
         this.joiningName = name;
         this.joiningAddress = address;
@@ -219,7 +221,7 @@ public class SharedServerList {
             directFormOpen = !directFormOpen; addFormOpen = false; editingServerId = null; focusedInput = directFormOpen ? 4 : 0; return true;
         }
         rx -= 60;
-        if (drawBtn(g, "sl_add", rx - 66, py + 10, 66, 20, 5, "+ Server", (addFormOpen && editingServerId == null) ? accent : accent, accentFg, true, mx, my, click)) {
+        if (drawBtn(g, "sl_add", rx - 66, py + 10, 66, 20, 5, "+ Server", accent, accentFg, true, mx, my, click)) {
             if (addFormOpen && editingServerId == null) { addFormOpen = false; focusedInput = 0; }
             else { addFormOpen = true; directFormOpen = false; editingServerId = null; editingOrigAddr = null; nameInput = ""; addrInput = ""; focusedInput = 2; }
             return true;
@@ -288,6 +290,12 @@ public class SharedServerList {
         maxScrollPx = Math.max(0, totalH - listH);
         if (targetScrollPx > maxScrollPx) targetScrollPx = maxScrollPx;
         int curScroll = Math.round(scrollPx);
+
+        boolean doSBlur = !click && cfg.getBool("ui_scroll_blur", true);
+        float sBlurNorm = doSBlur ? Math.min(1.0F, smoothScrollVel / 95.0F) * (float) cfg.getDouble("ui_scroll_blur_strength", 0.65) : 0.0F;
+        float sZoom = 1.0F - sBlurNorm * 0.028F;
+        boolean pushedSZoom = !click && Math.abs(sZoom - 1.0F) > 0.001F;
+        if (pushedSZoom) g.pushTransform(px + pw * 0.5F * (1.0F - sZoom), listTop + listH * 0.5F * (1.0F - sZoom), sZoom);
 
         if (!click && shown.isEmpty()) {
             g.text("No saved servers. Click '+ Server' or 'Direct' above!", px + 18, listTop + 20, ClientState.UI_TEXT_MUTED, false);
@@ -386,6 +394,11 @@ public class SharedServerList {
                 focusedInput = 0;
                 return true;
             }
+        }
+
+        if (pushedSZoom) g.popTransform();
+        if (!click && sBlurNorm > 0.04F) {
+            g.fill(px + 6, listTop, px + pw - 6, listTop + listH, ClientState.withAlpha(ClientState.getThemePanelRgb(), Math.min(85, Math.round(sBlurNorm * 85.0F))));
         }
 
         if (!click && maxScrollPx > 0) {

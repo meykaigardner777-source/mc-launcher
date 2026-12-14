@@ -6,8 +6,9 @@ public class SharedChatCoordPicker {
     private boolean expanded = false, nameFocused = false, initializedEntry = false;
     private int entryIdx = 0, assignSlot = 0; // 0=X, 1=Z, 2=Y
     private int valX = 0, valY = 64, valZ = 0;
-    private String wpName = "Chat WP", savedMsg = "";
-    private long lastTopTimeMs = 0L, savedMsgUntilMs = 0L, lastAnimNs = System.nanoTime(); private float expandT = 0.0F;
+    private String wpName = "Chat WP";
+    private long lastTopTimeMs = 0L, savedMsgUntilMs = 0L, lastAnimNs = System.nanoTime();
+    private float expandT = 0.0F;
 
     public boolean isInputFocused() { return expanded && nameFocused; }
 
@@ -40,13 +41,17 @@ public class SharedChatCoordPicker {
         ClientState.ChatCoordEntry cur = list.get(entryIdx);
         if (!initializedEntry) syncFromEntry(cur);
 
-        int accent = ClientState.getAccentColor(), accentFg = ClientState.getAccentFg();
         long nowNs = System.nanoTime();
         float dt = Math.min(0.05F, Math.max(0.001F, (nowNs - lastAnimNs) / 1_000_000_000.0F));
         lastAnimNs = nowNs;
-        if (ClientConfig.get().getBool("ui_animations", true)) expandT += ((expanded ? 1.0F : 0.0F) - expandT) * Math.min(1.0F, dt * 18.0F);
-        else expandT = expanded ? 1.0F : 0.0F;
-        if (!expanded && expandT < 0.04F) {
+        if (ClientConfig.get().getBool("ui_animations", true)) {
+            expandT += ((expanded ? 1.0F : 0.0F) - expandT) * Math.min(1.0F, dt * 18.0F);
+        } else {
+            expandT = expanded ? 1.0F : 0.0F;
+        }
+
+        int accent = ClientState.getAccentColor(), accentFg = ClientState.getAccentFg();
+        if (!expanded && expandT < 0.05F) {
             int bw = 104, bh = 18, bx = sw - bw - 8, by = sh - 38;
             boolean hov = mx >= bx && mx <= bx + bw && my >= by && my <= by + bh;
             g.drawRoundedRect(bx, by, bw, bh, 3, hov ? 0xE81C1C26 : 0xD809090B);
@@ -55,52 +60,53 @@ public class SharedChatCoordPicker {
             return;
         }
 
-        int pw = Math.min(370, sw - 16), ph = 108, px = sw - pw - 8, py = sh - ph - 38; float sc = 0.94F + 0.06F * expandT; g.pushTransform(px + pw * (1.0F - sc), py + ph * (1.0F - sc), sc); try {
-        g.drawGlassCard(px, py, pw, ph, 3, 0xEE0D0D14, accent);
+        int pw = Math.min(370, sw - 16), ph = 108, px = sw - pw - 8, py = sh - ph - 38;
+        float sc = 0.94F + 0.06F * expandT;
+        g.pushTransform(px + pw * (1.0F - sc), py + ph * (1.0F - sc), sc);
+        try {
+            g.drawGlassCard(px, py, pw, ph, 3, 0xEE0D0D14, accent);
+            g.text("Chat Coords (" + (entryIdx + 1) + "/" + list.size() + ")", px + 8, py + 7, accent, false);
+            drawMiniBtn(g, px + pw - 62, py + 4, 18, 15, "<", 0xFF1A1A24, ClientState.UI_TEXT, mx, my);
+            drawMiniBtn(g, px + pw - 42, py + 4, 18, 15, ">", 0xFF1A1A24, ClientState.UI_TEXT, mx, my);
+            drawMiniBtn(g, px + pw - 20, py + 4, 15, 15, "x", 0xFF3B1A1E, 0xFFFFFFFF, mx, my);
 
-        // Header: source message + prev/next + close
-        g.text("Chat Coords (" + (entryIdx + 1) + "/" + list.size() + ")", px + 8, py + 7, accent, false);
-        drawMiniBtn(g, px + pw - 62, py + 4, 18, 15, "<", 0xFF1A1A24, ClientState.UI_TEXT, mx, my);
-        drawMiniBtn(g, px + pw - 42, py + 4, 18, 15, ">", 0xFF1A1A24, ClientState.UI_TEXT, mx, my);
-        drawMiniBtn(g, px + pw - 20, py + 4, 15, 15, "x", 0xFF3B1A1E, 0xFFFFFFFF, mx, my);
+            g.text(cur.preview, px + 8, py + 22, ClientState.UI_TEXT_MUTED, false);
 
-        g.text(cur.preview, px + 8, py + 22, ClientState.UI_TEXT_MUTED, false);
+            g.text("Nums:", px + 8, py + 38, ClientState.UI_TEXT_DIM, false);
+            int nx = px + 38;
+            for (int i = 0; i < cur.numbers.length; i++) {
+                String ns = String.valueOf(cur.numbers[i]);
+                int nw = Math.max(22, g.textWidth(ns) + 10);
+                if (nx + nw > px + pw - 8) break;
+                boolean isUsed = (cur.numbers[i] == valX || cur.numbers[i] == valZ || cur.numbers[i] == valY);
+                drawMiniBtn(g, nx, py + 35, nw, 15, ns, isUsed ? ClientState.withAlpha(accent, 42) : 0xFF191924, ClientState.UI_TEXT, mx, my);
+                nx += nw + 4;
+            }
 
-        // Detected numbers row
-        g.text("Nums:", px + 8, py + 38, ClientState.UI_TEXT_DIM, false);
-        int nx = px + 38;
-        for (int i = 0; i < cur.numbers.length; i++) {
-            String ns = String.valueOf(cur.numbers[i]);
-            int nw = Math.max(22, g.textWidth(ns) + 10);
-            if (nx + nw > px + pw - 8) break;
-            boolean isUsed = (cur.numbers[i] == valX || cur.numbers[i] == valZ || cur.numbers[i] == valY);
-            drawMiniBtn(g, nx, py + 35, nw, 15, ns, isUsed ? ClientState.withAlpha(accent, 42) : 0xFF191924, ClientState.UI_TEXT, mx, my);
-            nx += nw + 4;
+            int sy = py + 55;
+            String[] slotLabels = {"X:" + valX, "Z:" + valZ, "Y:" + valY};
+            int[] slotCols = {0xFFEF4444, 0xFF3B82F6, 0xFF10B981};
+            int sx = px + 8;
+            for (int s = 0; s < 3; s++) {
+                int sw0 = Math.max(48, g.textWidth(slotLabels[s]) + 12);
+                boolean sel = (assignSlot == s);
+                g.drawRoundedRect(sx, sy, sw0, 17, 3, sel ? ClientState.withAlpha(slotCols[s], 60) : 0xFF161620);
+                if (sel) g.drawRoundedOutline(sx, sy, sw0, 17, 3, 1, "solid", slotCols[s], slotCols[s]);
+                g.text(slotLabels[s], sx + 6, sy + 5, sel ? 0xFFFFFFFF : ClientState.UI_TEXT_MUTED, false);
+                sx += sw0 + 4;
+            }
+            drawMiniBtn(g, sx + 2, sy, 60, 17, "Swap X/Z", 0xFF1E1E28, ClientState.UI_TEXT, mx, my);
+
+            int by = py + 78, inW = pw - 96;
+            g.drawGlassCard(px + 8, by, inW, 20, 3, ClientState.UI_INPUT, nameFocused ? accent : ClientState.UI_BORDER);
+            String disp = wpName.isEmpty() ? (nameFocused ? "_" : "Waypoint name...") : (wpName + (nameFocused ? "_" : ""));
+            g.text(disp, px + 14, by + 6, wpName.isEmpty() ? ClientState.UI_TEXT_DIM : ClientState.UI_TEXT, false);
+
+            boolean savedFlash = System.currentTimeMillis() < savedMsgUntilMs;
+            drawMiniBtn(g, px + 12 + inW, by, 76, 20, savedFlash ? "Saved!" : "Save WP", savedFlash ? 0xFF10B981 : accent, savedFlash ? 0xFF042F2E : accentFg, mx, my);
+        } finally {
+            g.popTransform();
         }
-
-        // X / Y / Z slot selector + Swap X/Z
-        int sy = py + 55;
-        String[] slotLabels = {"X:" + valX, "Z:" + valZ, "Y:" + valY};
-        int[] slotCols = {0xFFEF4444, 0xFF3B82F6, 0xFF10B981};
-        int sx = px + 8;
-        for (int s = 0; s < 3; s++) {
-            int sw0 = Math.max(48, g.textWidth(slotLabels[s]) + 12);
-            boolean sel = (assignSlot == s);
-            g.drawRoundedRect(sx, sy, sw0, 17, 3, sel ? ClientState.withAlpha(slotCols[s], 60) : 0xFF161620);
-            if (sel) g.drawRoundedOutline(sx, sy, sw0, 17, 3, 1, "solid", slotCols[s], slotCols[s]);
-            g.text(slotLabels[s], sx + 6, sy + 5, sel ? 0xFFFFFFFF : ClientState.UI_TEXT_MUTED, false);
-            sx += sw0 + 4;
-        }
-        drawMiniBtn(g, sx + 2, sy, 60, 17, "Swap X/Z", 0xFF1E1E28, ClientState.UI_TEXT, mx, my);
-
-        // Bottom row: Name input + Save WP button
-        int by = py + 78, inW = pw - 96;
-        g.drawGlassCard(px + 8, by, inW, 20, 3, ClientState.UI_INPUT, nameFocused ? accent : ClientState.UI_BORDER);
-        String disp = wpName.isEmpty() ? (nameFocused ? "_" : "Waypoint name...") : (wpName + (nameFocused ? "_" : ""));
-        g.text(disp, px + 14, by + 6, wpName.isEmpty() ? ClientState.UI_TEXT_DIM : ClientState.UI_TEXT, false);
-
-        boolean savedFlash = System.currentTimeMillis() < savedMsgUntilMs;
-        drawMiniBtn(g, px + 12 + inW, by, 76, 20, savedFlash ? "Saved!" : "Save WP", savedFlash ? 0xFF10B981 : accent, savedFlash ? 0xFF042F2E : accentFg, mx, my); } finally { g.popTransform(); }
     }
 
     public boolean mouseClicked(UiBridge.UiDraw g, UiBridge.HudData d, int sw, int sh, double mx, double my, int btn) {
@@ -108,12 +114,7 @@ public class SharedChatCoordPicker {
         List<ClientState.ChatCoordEntry> list = ClientState.getChatCoordEntries();
         if (list.isEmpty()) return false;
 
-        long nowNs = System.nanoTime();
-        float dt = Math.min(0.05F, Math.max(0.001F, (nowNs - lastAnimNs) / 1_000_000_000.0F));
-        lastAnimNs = nowNs;
-        if (ClientConfig.get().getBool("ui_animations", true)) expandT += ((expanded ? 1.0F : 0.0F) - expandT) * Math.min(1.0F, dt * 18.0F);
-        else expandT = expanded ? 1.0F : 0.0F;
-        if (!expanded && expandT < 0.04F) {
+        if (!expanded) {
             int bw = 104, bh = 18, bx = sw - bw - 8, by = sh - 38;
             if (mx >= bx && mx <= bx + bw && my >= by && my <= by + bh) {
                 g.playClickSound();
@@ -124,7 +125,7 @@ public class SharedChatCoordPicker {
             return false;
         }
 
-        int pw = Math.min(370, sw - 16), ph = 108, px = sw - pw - 8, py = sh - ph - 38; float sc = 0.94F + 0.06F * expandT; g.pushTransform(px + pw * (1.0F - sc), py + ph * (1.0F - sc), sc); try {
+        int pw = Math.min(370, sw - 16), ph = 108, px = sw - pw - 8, py = sh - ph - 38;
         if (mx < px || mx > px + pw || my < py || my > py + ph) {
             nameFocused = false;
             return false;
