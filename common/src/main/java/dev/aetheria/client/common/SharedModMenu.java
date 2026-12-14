@@ -123,7 +123,11 @@ public class SharedModMenu {
         ClientConfig cfg = ClientConfig.get(); boolean anim = cfg.getBool("ui_animations", true);
         float mult = (float) (Math.max(0.5, cfg.getDouble("ui_anim_speed", 1.0)) * ("snappy".equalsIgnoreCase(cfg.getString("ui_anim_curve", "smooth")) ? 1.5 : 1.0));
         float prevScroll = scrollPx;
+        float prevScroll = scrollPx;
         if (anim) scrollPx += (targetScrollPx - scrollPx) * Math.min(1.0F, frameDt * 18.0F * mult); else scrollPx = targetScrollPx;
+        float instVel = Math.abs(targetScrollPx - scrollPx) + Math.abs(scrollPx - prevScroll) * 2.5F;
+        smoothScrollVel += (instVel - smoothScrollVel) * Math.min(1.0F, frameDt * 14.0F);
+        if (anim && pageFadeT < 1.0F) pageFadeT = Math.min(1.0F, pageFadeT + frameDt * 7.0F * mult); else if (!anim) pageFadeT = 1.0F;
         float instVel = Math.abs(targetScrollPx - scrollPx) + Math.abs(scrollPx - prevScroll) * 2.5F;
         smoothScrollVel += (instVel - smoothScrollVel) * Math.min(1.0F, frameDt * 14.0F);
         if (anim && pageFadeT < 1.0F) pageFadeT = Math.min(1.0F, pageFadeT + frameDt * 6.5F * mult); else if (!anim) pageFadeT = 1.0F;
@@ -133,7 +137,12 @@ public class SharedModMenu {
         float scale = (0.95F + 0.05F * ease) * (float) menuScale;
         int umx = (int) Math.round((mx - sw / 2.0) / Math.max(0.5, scale) + sw / 2.0);
         int umy = (int) Math.round((my - sh / 2.0) / Math.max(0.5, scale) + sh / 2.0);
-        g.fill(0, 0, sw, sh, ClientState.scaleAlpha(0x6C000000, ease));
+        int baseTintRgb = ClientState.getThemePanelRgb();
+        double tStr = Math.max(0.0, Math.min(1.0, cfg.getDouble("ui_menu_tint_strength", 0.0)));
+        if (tStr > 0.01) baseTintRgb = ClientState.lerpColor(baseTintRgb, ClientState.parseHexColor(cfg.getString("ui_menu_bg_tint", "#101626"), baseTintRgb), (float) tStr);
+        double bDim = Math.max(0.0, Math.min(0.85, cfg.getDouble("ui_menu_backdrop_dim", 0.42)));
+        int bdCol = tStr > 0.01 ? ClientState.lerpColor(0xFF000000, baseTintRgb, (float) (tStr * 0.45)) : 0xFF000000;
+        g.fill(0, 0, sw, sh, ClientState.withAlpha(bdCol, Math.round((float) (bDim * 255.0) * ease)));
         if (Math.abs(scale - 1.0F) > 0.002F) { g.pushTransform((sw / 2.0F) * (1.0F - scale), (sh / 2.0F) * (1.0F - scale), scale); handleFrame(g, sw, sh, umx, umy, false, hostActions); g.popTransform(); }
         else handleFrame(g, sw, sh, umx, umy, false, hostActions);
         if (hoveredTooltip != null && !hoveredTooltip.isEmpty() && cfg.getBool("ui_tooltips", true)) {
@@ -294,7 +303,10 @@ public class SharedModMenu {
         int accent = ClientState.getAccentColor(), accentFg = ClientState.getAccentFg();
         double gRad = cfg.getDouble("global_hud_rounding", -1.0), gOpac = cfg.getDouble("global_hud_opacity", -1.0);
         int menuRad = gRad >= 0 ? (int) Math.round(gRad) : Math.max(0, Math.min(24, (int) Math.round(cfg.getDouble("ui_menu_rounding", 10.0))));
-        int panelBg = ClientState.withAlpha(ClientState.getThemePanelRgb(), (int) Math.round(Math.max(0.45, Math.min(1.0, gOpac >= 0 ? Math.max(0.45, gOpac) : cfg.getDouble("ui_menu_opacity", 0.90))) * 255.0));
+        int basePanelRgb = ClientState.getThemePanelRgb();
+        double tintStr = Math.max(0.0, Math.min(1.0, cfg.getDouble("ui_menu_tint_strength", 0.0)));
+        if (tintStr > 0.01) basePanelRgb = ClientState.lerpColor(basePanelRgb, ClientState.parseHexColor(cfg.getString("ui_menu_bg_tint", "#101626"), basePanelRgb), (float) tintStr);
+        int panelBg = ClientState.withAlpha(basePanelRgb, (int) Math.round(Math.max(0.45, Math.min(1.0, gOpac >= 0 ? Math.max(0.45, gOpac) : cfg.getDouble("ui_menu_opacity", 0.90))) * 255.0));
         String layout = cfg.getString("ui_menu_layout", "oneclient");
         boolean isOneClient = "oneclient".equalsIgnoreCase(layout);
         int panelW = Math.min(isOneClient ? 690 : 650, sw - 16), panelH = Math.min(isOneClient ? 416 : 396, sh - 16);
@@ -717,7 +729,7 @@ public class SharedModMenu {
         }
         List<ClientConfig.AccountEntry> shown = new ArrayList<ClientConfig.AccountEntry>();
         for (int pass = 0; pass < 2; pass++) for (ClientConfig.AccountEntry a : cfg.accounts) { if ((pass == 0) != a.pinned) continue; if (!"All".equalsIgnoreCase(accTagFilter) && !accTagFilter.equalsIgnoreCase(a.tag)) continue; shown.add(a); }
-        int listY = cy + 115, listH = ch - 115, rowH = 34, gap = 5, rw = cw - 10, totalH = Math.max(0, shown.size() * (rowH + gap) - gap);
+        int listY = cy + (hsBgPanelOpen ? 138 : 64), listH = ch - (hsBgPanelOpen ? 138 : 64), rowH = 34, gap = 5, rw = cw - 10, totalH = Math.max(0, shown.size() * (rowH + gap) - gap);
         maxScrollPx = Math.max(0, totalH - listH); if (targetScrollPx > maxScrollPx) targetScrollPx = maxScrollPx; int curScroll = Math.round(scrollPx);
         if (!click && shown.isEmpty()) g.text("No accounts yet. Click 'Sync MSA', 'MS Login', or add an Offline Alt above!", cx + 8, listY + 14, ClientState.UI_TEXT_MUTED, false);
         for (int i = 0; i < shown.size(); i++) {
@@ -769,7 +781,15 @@ public class SharedModMenu {
             if (hostActions != null) hostActions.openTitleEditor(); return true;
         }
 
-        int ddY = cy + 39, ddW = Math.min(205, cw / 2 - 14);
+        int ddY = cy + 39;
+        if (drawBtn(g, "hs_bg_panel_tog", cx, ddY, 152, 20, 4, hsBgPanelOpen ? "v Hide Background Settings" : "> Background & Camera Settings", hsBgPanelOpen ? ClientState.withAlpha(accent, 42) : 0xFF181822, hsBgPanelOpen ? accent : ClientState.UI_TEXT, false, mx, my, click)) {
+            hsBgPanelOpen = !hsBgPanelOpen; bgDropdownOpen = false; return true;
+        }
+        if (drawBtn(g, "hs_rst_all_top", cx + cw - 68, ddY, 68, 20, 4, "Reset 20", 0xFF2B181E, ClientState.UI_TEXT, false, mx, my, click)) {
+            cfg.resetTitleLayout(); cfg.save(); return true;
+        }
+        int listStartOff = hsBgPanelOpen ? 115 : 64;
+        if (hsBgPanelOpen) { ddY = cy + 63;
         String curBgId = cfg.getString("title_bg_style", "mc_panorama");
         String curBgLabel = "1. MC 3D Panorama";
         for (int i = 0; i < SharedTitleScreen.BG_PRESETS.length; i++) {
@@ -830,18 +850,18 @@ public class SharedModMenu {
         if (drawBtn(g, "hs_par", cx + cw - 134, ddY, 66, 20, 4, "Par:" + (parOn ? "ON" : "OFF"), parOn ? ClientState.withAlpha(accent, 42) : 0xFF181822, parOn ? accent : ClientState.UI_TEXT_MUTED, false, mx, my, click)) {
             cfg.setOption("title_bg_parallax", Boolean.valueOf(!parOn)); return true;
         }
-        if (drawBtn(g, "hs_rst_all", cx + cw - 64, ddY, 64, 20, 4, "Reset 20", 0xFF2B181E, ClientState.UI_TEXT, false, mx, my, click)) {
+        if (false && drawBtn(g, "hs_rst_all", cx + cw - 64, ddY, 64, 20, 4, "Reset 20", 0xFF2B181E, ClientState.UI_TEXT, false, mx, my, click)) {
             cfg.resetTitleLayout(); cfg.save(); return true;
         }
 
         // Row 2: Speed, Blur, Dim
-        int slY = cy + 63, slGap = 6, slW = (cw - slGap * 2) / 3;
+        int slY = cy + 87, slGap = 6, slW = (cw - slGap * 2) / 3;
         if (drawInlineMiniSlider(g, "title_bg_speed", "Speed", String.format("%.1fx", Double.valueOf(cfg.getDouble("title_bg_speed", 1.0))), cfg.getDouble("title_bg_speed", 1.0), 0.0, 3.0, 0.1, cx, slY, slW, mx, my, click, accent)) return true;
         if (drawInlineMiniSlider(g, "title_bg_blur", "Blur", Math.round(cfg.getDouble("title_bg_blur", 0.0) * 100) + "%", cfg.getDouble("title_bg_blur", 0.0), 0.0, 1.0, 0.05, cx + slW + slGap, slY, slW, mx, my, click, accent)) return true;
         if (drawInlineMiniSlider(g, "title_bg_dim", "Dim", Math.round(cfg.getDouble("title_bg_dim", 0.18) * 100) + "%", cfg.getDouble("title_bg_dim", 0.18), 0.0, 0.85, 0.05, cx + (slW + slGap) * 2, slY, cw - (slW + slGap) * 2, mx, my, click, accent)) return true;
 
         // Row 3: 3D Camera FOV, Camera Tilt + Per-Dimension 3D Setting Sliders
-        int sl2Y = cy + 88;
+        int sl2Y = cy + 112;
         int sl4W = (cw - slGap * 3) / 4;
         if (drawInlineMiniSlider(g, "title_bg_fov", "FOV", Math.round(cfg.getDouble("title_bg_fov", 82.0)) + "\u00b0", cfg.getDouble("title_bg_fov", 82.0), 55.0, 110.0, 1.0, cx, sl2Y, sl4W, mx, my, click, accent)) return true;
         if (drawInlineMiniSlider(g, "title_bg_pitch", "Tilt", Math.round(cfg.getDouble("title_bg_pitch", -4.0)) + "\u00b0", cfg.getDouble("title_bg_pitch", -4.0), -35.0, 35.0, 1.0, cx + sl4W + slGap, sl2Y, sl4W, mx, my, click, accent)) return true;
@@ -861,8 +881,8 @@ public class SharedModMenu {
             g.text("Select 3D Overworld/Nether/End for world knobs", remX + 8, sl2Y + 7, ClientState.UI_TEXT_DIM, false);
         }
 
-        List<ClientConfig.TitleWidget> list = new ArrayList<ClientConfig.TitleWidget>(cfg.titleWidgets.values());
-        int listY = cy + 115, listH = ch - 115, rowH = 34, gap = 5, rw = cw - 10;
+        } List<ClientConfig.TitleWidget> list = new ArrayList<ClientConfig.TitleWidget>(cfg.titleWidgets.values());
+        int listY = cy + (hsBgPanelOpen ? 138 : 64), listH = ch - (hsBgPanelOpen ? 138 : 64), rowH = 34, gap = 5, rw = cw - 10;
         int totalH = Math.max(0, list.size() * (rowH + gap) - gap);
         maxScrollPx = Math.max(0, totalH - listH); if (targetScrollPx > maxScrollPx) targetScrollPx = maxScrollPx;
         int curScroll = Math.round(scrollPx);
@@ -917,15 +937,21 @@ public class SharedModMenu {
             if (hostActions != null) hostActions.openPauseEditor(); return true;
         }
 
-        int slY = cy + 39, slGap = 6, slW = (cw - 74 - slGap) / 2;
-        if (drawInlineMiniSlider(g, "ui_pause_scale", "Scale", String.format("%.2fx", Double.valueOf(cfg.getDouble("ui_pause_scale", 1.0))), cfg.getDouble("ui_pause_scale", 1.0), 0.65, 1.45, 0.05, cx, slY, slW, mx, my, click, accent)) return true;
-        if (drawInlineMiniSlider(g, "ui_pause_bg_dim", "Dim", Math.round(cfg.getDouble("ui_pause_bg_dim", 0.55) * 100) + "%", cfg.getDouble("ui_pause_bg_dim", 0.55), 0.0, 0.90, 0.05, cx + slW + slGap, slY, slW, mx, my, click, accent)) return true;
-        if (drawBtn(g, "ps_rst_all", cx + cw - 68, slY, 68, 22, 4, "Reset All", 0xFF2B181E, ClientState.UI_TEXT, false, mx, my, click)) {
+        int psBarY = cy + 39;
+        if (drawBtn(g, "ps_cfg_tog", cx, psBarY, 148, 20, 4, psCfgPanelOpen ? "v Hide Scale & Dim" : "> Pause Scale & Dim", psCfgPanelOpen ? ClientState.withAlpha(accent, 42) : 0xFF181822, psCfgPanelOpen ? accent : ClientState.UI_TEXT, false, mx, my, click)) {
+            psCfgPanelOpen = !psCfgPanelOpen; return true;
+        }
+        if (drawBtn(g, "ps_rst_all", cx + cw - 68, psBarY, 68, 20, 4, "Reset All", 0xFF2B181E, ClientState.UI_TEXT, false, mx, my, click)) {
             cfg.resetPauseLayout(); cfg.save(); return true;
+        }
+        if (psCfgPanelOpen) {
+            int slY = cy + 63, slGap = 6, slW = (cw - slGap) / 2;
+            if (drawInlineMiniSlider(g, "ui_pause_scale", "Scale", String.format("%.2fx", Double.valueOf(cfg.getDouble("ui_pause_scale", 1.0))), cfg.getDouble("ui_pause_scale", 1.0), 0.65, 1.45, 0.05, cx, slY, slW, mx, my, click, accent)) return true;
+            if (drawInlineMiniSlider(g, "ui_pause_bg_dim", "Dim", Math.round(cfg.getDouble("ui_pause_bg_dim", 0.55) * 100) + "%", cfg.getDouble("ui_pause_bg_dim", 0.55), 0.0, 0.90, 0.05, cx + slW + slGap, slY, cw - slW - slGap, mx, my, click, accent)) return true;
         }
 
         List<ClientConfig.TitleWidget> list = new ArrayList<ClientConfig.TitleWidget>(cfg.pauseWidgets.values());
-        int listY = cy + 67, listH = ch - 67, rowH = 34, gap = 5, rw = cw - 10;
+        int listY = cy + (psCfgPanelOpen ? 90 : 64), listH = ch - (psCfgPanelOpen ? 90 : 64), rowH = 34, gap = 5, rw = cw - 10;
         int totalH = Math.max(0, list.size() * (rowH + gap) - gap);
         maxScrollPx = Math.max(0, totalH - listH); if (targetScrollPx > maxScrollPx) targetScrollPx = maxScrollPx;
         int curScroll = Math.round(scrollPx);
@@ -1122,6 +1148,12 @@ public class SharedModMenu {
         float scrollZoom = 1.0F - blurNorm * 0.032F;
         boolean pushedZoom = !click && Math.abs(scrollZoom - 1.0F) > 0.001F;
         if (pushedZoom) g.pushTransform(cx + cw * 0.5F * (1.0F - scrollZoom), cy + ch * 0.5F * (1.0F - scrollZoom), scrollZoom);
+                boolean doScrollFx = !click && ClientConfig.get().getBool("ui_scroll_blur", true);
+        float blurNorm = doScrollFx ? Math.min(1.0F, smoothScrollVel / 95.0F) * (float) ClientConfig.get().getDouble("ui_scroll_blur_strength", 0.65) : 0.0F;
+        float scrollZoom = 1.0F - blurNorm * 0.032F;
+        float pageSlide = !click && ClientConfig.get().getBool("ui_animations", true) ? (1.0F - pageFadeT) * 10.0F : 0.0F;
+        boolean pushedZoom = !click && (Math.abs(scrollZoom - 1.0F) > 0.001F || pageSlide > 0.2F);
+        if (pushedZoom) g.pushTransform(cx + cw * 0.5F * (1.0F - scrollZoom), cy + ch * 0.5F * (1.0F - scrollZoom) + pageSlide, scrollZoom);
         int cols = Math.max(2, Math.min(4, (cw - 6) / Math.max(105, (int) Math.round(ClientConfig.get().getDouble("ui_card_width", 138)))));
         int gap = 6, cardW = (cw - 6 - gap * (cols - 1)) / cols, cardH = 122;
         int modsRows = (int) Math.ceil(list.size() / (double) cols);
@@ -1196,6 +1228,13 @@ public class SharedModMenu {
             g.fill(cx, cy, cx + cw, cy + 12, ClientState.withAlpha(ClientState.getThemePanelRgb(), bAlpha));
             g.fill(cx, cy + ch - 12, cx + cw, cy + ch, ClientState.withAlpha(ClientState.getThemePanelRgb(), bAlpha));
         }
+        if (pushedZoom) g.popTransform();
+        if (!click && blurNorm > 0.04F) {
+            int bAlpha = Math.min(95, Math.round(blurNorm * 95.0F));
+            g.fill(cx, cy, cx + cw, cy + ch, ClientState.withAlpha(ClientState.getThemePanelRgb(), bAlpha));
+            g.fill(cx, cy, cx + cw, cy + 12, ClientState.withAlpha(ClientState.getThemePanelRgb(), bAlpha));
+            g.fill(cx, cy + ch - 12, cx + cw, cy + ch, ClientState.withAlpha(ClientState.getThemePanelRgb(), bAlpha));
+        }
         if (!click && maxScrollPx > 0) drawScrollbar(g, cx + cw - 4, cy, ch, totalH, curScroll, accent);
         return false;
     }
@@ -1218,9 +1257,14 @@ public class SharedModMenu {
             String[][] tabs = {{"settings","Settings"},{"geom","Layout"},{"style","Appearance"},{"vis","Display"}}; int tx = cx;
             for (int i = 0; i < tabs.length; i++) {
                 int tw = g.textWidth(tabs[i][1]) + 16; boolean sel = inspectorTab.equals(tabs[i][0]);
-                if (drawBtn(g, "itab_" + tabs[i][0], tx, listTop, tw, 18, Math.max(2, menuRad / 2), tabs[i][1], sel ? ClientState.withAlpha(accent, 45) : 0xFF16161E, sel ? ClientState.UI_TEXT : ClientState.UI_TEXT_MUTED, false, mx, my, click)) { inspectorTab = tabs[i][0]; resetScroll(); return true; }
+                if (!click && sel) {
+                    if (modTabIndX < 0.0F || !ClientConfig.get().getBool("ui_sidebar_anim", true)) { modTabIndX = tx; modTabIndW = tw; }
+                    else { modTabIndX += (tx - modTabIndX) * Math.min(1.0F, frameDt * 22.0F); modTabIndW += (tw - modTabIndW) * Math.min(1.0F, frameDt * 22.0F); }
+                }
+                if (drawBtn(g, "itab_" + tabs[i][0], tx, listTop, tw, 18, Math.max(2, menuRad / 2), tabs[i][1], sel ? ClientState.withAlpha(accent, 38) : 0xFF16161E, sel ? ClientState.UI_TEXT : ClientState.UI_TEXT_MUTED, false, mx, my, click)) { inspectorTab = tabs[i][0]; resetScroll(); return true; }
                 tx += tw + 4;
             }
+            if (!click && modTabIndW > 2.0F) g.drawRoundedRect(Math.round(modTabIndX) + 3, listTop + 16, Math.round(modTabIndW) - 6, 2, 1, accent);
             listTop += 24;
         }
         List<SettingRow> rows = new ArrayList<SettingRow>();
@@ -1391,11 +1435,16 @@ public class SharedModMenu {
         int tx = cx;
         for (int i = 0; i < tabs.length; i++) {
             int tw = g.textWidth(tabs[i][1]) + 16; boolean sel = settingsSubTab.equals(tabs[i][0]);
-            if (drawBtn(g, "stab_" + tabs[i][0], tx, cy, tw, 19, Math.max(2, menuRad / 2), tabs[i][1], sel ? ClientState.withAlpha(accent, 48) : 0xFF16161E, sel ? ClientState.UI_TEXT : ClientState.UI_TEXT_MUTED, false, mx, my, click)) {
+            if (!click && sel) {
+                if (setTabIndX < 0.0F || !ClientConfig.get().getBool("ui_sidebar_anim", true)) { setTabIndX = tx; setTabIndW = tw; }
+                else { setTabIndX += (tx - setTabIndX) * Math.min(1.0F, frameDt * 22.0F); setTabIndW += (tw - setTabIndW) * Math.min(1.0F, frameDt * 22.0F); }
+            }
+            if (drawBtn(g, "stab_" + tabs[i][0], tx, cy, tw, 19, Math.max(2, menuRad / 2), tabs[i][1], sel ? ClientState.withAlpha(accent, 40) : 0xFF16161E, sel ? ClientState.UI_TEXT : ClientState.UI_TEXT_MUTED, false, mx, my, click)) {
                 settingsSubTab = tabs[i][0]; resetScroll(); return true;
             }
             tx += tw + 5;
         }
+        if (!click && setTabIndW > 2.0F) g.drawRoundedRect(Math.round(setTabIndX) + 3, cy + 17, Math.round(setTabIndW) - 6, 2, 1, accent);
         int listTop = cy + 25;
         List<SettingRow> rows = new ArrayList<SettingRow>();
 
@@ -1454,6 +1503,10 @@ public class SharedModMenu {
             if (!foldedAccordions.contains("set_style")) {
                 rows.add(accentRow("Accent Color"));
                 rows.add(colorRow("Custom Accent HEX", "opt:ui_accent_custom"));
+                rows.add(colorRow("Mod Menu BG Tint", "opt:ui_menu_bg_tint"));
+                rows.add(sliderRow("BG Tint Strength", "Blend custom tint color into Mod Menu (0%-100%)", "ui_menu_tint_strength", 0.0, 1.0, 0.05, false));
+                rows.add(sliderRow("Menu Opacity", "Mod Menu transparency (when Global is INDIV)", "ui_menu_opacity", 0.45, 1.0, 0.05, false));
+                rows.add(sliderRow("Backdrop Dim", "Darkness behind Mod Menu (0%-85%)", "ui_menu_backdrop_dim", 0.0, 0.85, 0.05, false));
                 rows.add(sliderRow("Global Corner Rounding", "INDIV = per-HUD | 0-24 = force all", "global_hud_rounding", -1, 24, 1, true));
                 rows.add(sliderRow("Global Background Opacity", "INDIV = per-HUD | 0%-100% = force all", "global_hud_opacity", -0.05, 1.0, 0.05, false));
                 rows.add(sliderRow("Menu Corner Rounding", "ClickGUI roundness (when Global is INDIV)", "ui_menu_rounding", 0, 24, 1, true));
@@ -1802,7 +1855,7 @@ public class SharedModMenu {
                         || sliderKey.contains("mod_x:") || sliderKey.contains("mod_y:") || sliderKey.contains("tw_x:") || sliderKey.contains("tw_y:")
                         || sliderKey.contains("pw_x:") || sliderKey.contains("pw_y:")
                         || "pvp_hurtcam_factor".equals(sliderKey) || "title_bg_dim".equals(sliderKey) || "title_bg_blur".equals(sliderKey)
-                        || "ui_pause_bg_dim".equals(sliderKey) || "vis_bob_camera".equals(sliderKey) || "vis_bob_hand".equals(sliderKey);
+                        || "ui_pause_bg_dim".equals(sliderKey) || "vis_bob_camera".equals(sliderKey) || "vis_bob_hand".equals(sliderKey) || "ui_menu_tint_strength".equals(sliderKey) || "ui_menu_backdrop_dim".equals(sliderKey) || "ui_scroll_blur_strength".equals(sliderKey);
                     String valStr = (("global_hud_rounding".equals(sliderKey) || "global_hud_opacity".equals(sliderKey)) && val < 0.0) ? "INDIV"
                         : (isInt ? String.valueOf(Math.round(val)) : (isPct ? (Math.round(val * 100) + "%") : String.format("%.2f", Double.valueOf(val))));
                     g.text(valStr, x + w - g.textWidth(valStr) - 12, y + 8, accent, false); g.text(desc, x + 12, y + 18, ClientState.UI_TEXT_DIM, false);
@@ -2017,7 +2070,7 @@ public class SharedModMenu {
         if ("ui_inventory_scale".equals(key)) return cfg.getDouble("ui_inventory_scale", 1.0);
         if ("ui_menu_rounding".equals(key)) return cfg.getDouble("ui_menu_rounding", 10.0);
         if ("ui_card_width".equals(key)) return cfg.getDouble("ui_card_width", 138);
-        if ("ui_anim_speed".equals(key)) return cfg.getDouble("ui_anim_speed", 1.0); if ("ui_scroll_blur_strength".equals(key)) return cfg.getDouble("ui_scroll_blur_strength", 0.65);
+        if ("ui_anim_speed".equals(key)) return cfg.getDouble("ui_anim_speed", 1.0); if ("ui_scroll_blur_strength".equals(key)) return cfg.getDouble("ui_scroll_blur_strength", 0.65); if ("ui_menu_tint_strength".equals(key)) return cfg.getDouble("ui_menu_tint_strength", 0.0); if ("ui_menu_backdrop_dim".equals(key)) return cfg.getDouble("ui_menu_backdrop_dim", 0.42); if ("ui_menu_opacity".equals(key)) return cfg.getDouble("ui_menu_opacity", 0.90); if ("ui_scroll_blur_strength".equals(key)) return cfg.getDouble("ui_scroll_blur_strength", 0.65);
         if ("util_fullbright_level".equals(key)) return cfg.getDouble("util_fullbright_level", 12.0);
         if ("xhair_pixel_scale".equals(key)) return cfg.getDouble("pvp_xhair_pixel_scale", 1);
         if ("xhair_size".equals(key)) return cfg.getDouble("pvp_xhair_size", 6);
@@ -2088,7 +2141,7 @@ public class SharedModMenu {
         else if ("ui_inventory_scale".equals(key)) cfg.setOption("ui_inventory_scale", Double.valueOf(Math.round(snapped * 100.0) / 100.0));
         else if ("ui_menu_rounding".equals(key)) cfg.setOption("ui_menu_rounding", Integer.valueOf((int) Math.round(snapped)));
         else if ("ui_card_width".equals(key)) cfg.setOption("ui_card_width", Integer.valueOf((int) Math.round(snapped)));
-        else if ("ui_anim_speed".equals(key)) cfg.setOption("ui_anim_speed", Double.valueOf(Math.round(snapped * 10.0) / 10.0)); else if ("ui_scroll_blur_strength".equals(key)) cfg.setOption("ui_scroll_blur_strength", Double.valueOf(Math.round(snapped * 100.0) / 100.0));
+        else if ("ui_anim_speed".equals(key)) cfg.setOption("ui_anim_speed", Double.valueOf(Math.round(snapped * 10.0) / 10.0)); else if ("ui_scroll_blur_strength".equals(key) || "ui_menu_tint_strength".equals(key) || "ui_menu_backdrop_dim".equals(key) || "ui_menu_opacity".equals(key)) cfg.setOption(key, Double.valueOf(Math.round(snapped * 100.0) / 100.0)); else if ("ui_scroll_blur_strength".equals(key)) cfg.setOption("ui_scroll_blur_strength", Double.valueOf(Math.round(snapped * 100.0) / 100.0));
         else if ("util_fullbright_level".equals(key)) cfg.setOption("util_fullbright_level", Double.valueOf(Math.round(snapped * 10.0) / 10.0));
         else if ("xhair_pixel_scale".equals(key)) cfg.setOption("pvp_xhair_pixel_scale", Integer.valueOf((int) Math.round(snapped)));
         else if ("xhair_size".equals(key)) cfg.setOption("pvp_xhair_size", Integer.valueOf((int) Math.round(snapped)));

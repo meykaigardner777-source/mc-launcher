@@ -41,8 +41,24 @@ public final class InventoryScaleHelper {
         return Math.abs(scale() - 1.0) > 0.005;
     }
 
+    public static boolean isInScaledRender() {
+        return renderDepth > 0 && isScaled();
+    }
+
     public static double unscale(double v, int dim, double s) {
         return (v - dim / 2.0) / s + dim / 2.0;
+    }
+
+    public static int scaleInt(int v, int dim) {
+        double s = scale();
+        if (Math.abs(s - 1.0) <= 0.005) return v;
+        return (int) Math.round((v - dim / 2.0) * s + dim / 2.0);
+    }
+
+    public static float scaleFloat(float v, int dim) {
+        double s = scale();
+        if (Math.abs(s - 1.0) <= 0.005) return v;
+        return (float) ((v - dim / 2.0) * s + dim / 2.0);
     }
 
     public static int unscaleInt(int v, int dim) {

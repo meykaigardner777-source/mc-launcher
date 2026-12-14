@@ -7,7 +7,7 @@ public class SharedChatCoordPicker {
     private int entryIdx = 0, assignSlot = 0; // 0=X, 1=Z, 2=Y
     private int valX = 0, valY = 64, valZ = 0;
     private String wpName = "Chat WP", savedMsg = "";
-    private long lastTopTimeMs = 0L, savedMsgUntilMs = 0L;
+    private long lastTopTimeMs = 0L, savedMsgUntilMs = 0L, lastAnimNs = System.nanoTime(); private float expandT = 0.0F;
 
     public boolean isInputFocused() { return expanded && nameFocused; }
 
@@ -41,7 +41,12 @@ public class SharedChatCoordPicker {
         if (!initializedEntry) syncFromEntry(cur);
 
         int accent = ClientState.getAccentColor(), accentFg = ClientState.getAccentFg();
-        if (!expanded) {
+        long nowNs = System.nanoTime();
+        float dt = Math.min(0.05F, Math.max(0.001F, (nowNs - lastAnimNs) / 1_000_000_000.0F));
+        lastAnimNs = nowNs;
+        if (ClientConfig.get().getBool("ui_animations", true)) expandT += ((expanded ? 1.0F : 0.0F) - expandT) * Math.min(1.0F, dt * 18.0F);
+        else expandT = expanded ? 1.0F : 0.0F;
+        if (!expanded && expandT < 0.04F) {
             int bw = 104, bh = 18, bx = sw - bw - 8, by = sh - 38;
             boolean hov = mx >= bx && mx <= bx + bw && my >= by && my <= by + bh;
             g.drawRoundedRect(bx, by, bw, bh, 3, hov ? 0xE81C1C26 : 0xD809090B);
@@ -50,7 +55,7 @@ public class SharedChatCoordPicker {
             return;
         }
 
-        int pw = Math.min(370, sw - 16), ph = 108, px = sw - pw - 8, py = sh - ph - 38;
+        int pw = Math.min(370, sw - 16), ph = 108, px = sw - pw - 8, py = sh - ph - 38; float sc = 0.94F + 0.06F * expandT; g.pushTransform(px + pw * (1.0F - sc), py + ph * (1.0F - sc), sc); try {
         g.drawGlassCard(px, py, pw, ph, 3, 0xEE0D0D14, accent);
 
         // Header: source message + prev/next + close
@@ -95,7 +100,7 @@ public class SharedChatCoordPicker {
         g.text(disp, px + 14, by + 6, wpName.isEmpty() ? ClientState.UI_TEXT_DIM : ClientState.UI_TEXT, false);
 
         boolean savedFlash = System.currentTimeMillis() < savedMsgUntilMs;
-        drawMiniBtn(g, px + 12 + inW, by, 76, 20, savedFlash ? "Saved!" : "Save WP", savedFlash ? 0xFF10B981 : accent, savedFlash ? 0xFF042F2E : accentFg, mx, my);
+        drawMiniBtn(g, px + 12 + inW, by, 76, 20, savedFlash ? "Saved!" : "Save WP", savedFlash ? 0xFF10B981 : accent, savedFlash ? 0xFF042F2E : accentFg, mx, my); } finally { g.popTransform(); }
     }
 
     public boolean mouseClicked(UiBridge.UiDraw g, UiBridge.HudData d, int sw, int sh, double mx, double my, int btn) {
@@ -103,7 +108,12 @@ public class SharedChatCoordPicker {
         List<ClientState.ChatCoordEntry> list = ClientState.getChatCoordEntries();
         if (list.isEmpty()) return false;
 
-        if (!expanded) {
+        long nowNs = System.nanoTime();
+        float dt = Math.min(0.05F, Math.max(0.001F, (nowNs - lastAnimNs) / 1_000_000_000.0F));
+        lastAnimNs = nowNs;
+        if (ClientConfig.get().getBool("ui_animations", true)) expandT += ((expanded ? 1.0F : 0.0F) - expandT) * Math.min(1.0F, dt * 18.0F);
+        else expandT = expanded ? 1.0F : 0.0F;
+        if (!expanded && expandT < 0.04F) {
             int bw = 104, bh = 18, bx = sw - bw - 8, by = sh - 38;
             if (mx >= bx && mx <= bx + bw && my >= by && my <= by + bh) {
                 g.playClickSound();
@@ -114,7 +124,7 @@ public class SharedChatCoordPicker {
             return false;
         }
 
-        int pw = Math.min(370, sw - 16), ph = 108, px = sw - pw - 8, py = sh - ph - 38;
+        int pw = Math.min(370, sw - 16), ph = 108, px = sw - pw - 8, py = sh - ph - 38; float sc = 0.94F + 0.06F * expandT; g.pushTransform(px + pw * (1.0F - sc), py + ph * (1.0F - sc), sc); try {
         if (mx < px || mx > px + pw || my < py || my > py + ph) {
             nameFocused = false;
             return false;

@@ -26,6 +26,8 @@ public final class UiBridge {
         default void drawWorldMapTiles(int x, int y, int w, int h, double centerX, double centerZ, double blocksPerPx) {}
         default boolean supportsStructureIcons() { return false; }
         default void drawStructureIcon(String type, int x, int y, float scale, boolean dimmed) {}
+        default boolean supportsPotionIcons() { return false; }
+        default void drawPotionIcon(int effectIndex, int x, int y, int size) {}
         default boolean supportsModIcons() { return true; }
 
         default void drawModIcon(String modId, int x, int y, float scale, int col) {

@@ -11,20 +11,32 @@ public class SharedWorldMap {
     private static final String[] QUICK_WP_PRESETS = {"Base", "Home", "Portal", "Loot", "Farm"};
     private boolean initialized = false, dragging = false, showWaypoints = true, wpPopupOpen = false, seedPopupOpen = false;
     private String quickWpName = "", seedInputBuf = "";
-    private double centerX = 0.0, centerZ = 0.0, blocksPerPx = 1.0;
+    private double centerX = 0.0, centerZ = 0.0, blocksPerPx = 1.0, smoothCx = 0.0, smoothCz = 0.0, smoothBpp = 1.0; private long lastFrameNs = System.nanoTime(); private float mapOpenT = 0.0F;
     private double dragStartMx = 0.0, dragStartMy = 0.0, dragStartCx = 0.0, dragStartCz = 0.0;
 
     public void render(UiBridge.UiDraw g, UiBridge.HudData d, int sw, int sh, int mx, int my) {
         if (!initialized && d.hasWorld()) {
-            centerX = d.posX();
-            centerZ = d.posZ();
+            centerX = d.posX(); centerZ = d.posZ(); smoothCx = centerX; smoothCz = centerZ; smoothBpp = blocksPerPx;
             initialized = true;
         }
         ClientConfig cfg = ClientConfig.get();
+        long nowNs = System.nanoTime();
+        float dt = Math.min(0.05F, Math.max(0.001F, (nowNs - lastFrameNs) / 1_000_000_000.0F));
+        lastFrameNs = nowNs;
+        boolean anim = cfg.getBool("ui_animations", true);
+        if (anim && !dragging) {
+            float k = Math.min(1.0F, dt * 16.0F);
+            smoothCx += (centerX - smoothCx) * k;
+            smoothCz += (centerZ - smoothCz) * k;
+            smoothBpp += (blocksPerPx - smoothBpp) * k;
+        } else {
+            smoothCx = centerX; smoothCz = centerZ; smoothBpp = blocksPerPx;
+        }
+        mapOpenT = anim ? Math.min(1.0F, mapOpenT + dt * 7.5F) : 1.0F;
         int accent = ClientState.getAccentColor(), accentFg = ClientState.getAccentFg();
 
         g.fill(0, 0, sw, sh, 0xFF07080D);
-        g.drawWorldMapTiles(0, 0, sw, sh, centerX, centerZ, blocksPerPx);
+        g.drawWorldMapTiles(0, 0, sw, sh, smoothCx, smoothCz, smoothBpp);
 
         if (cfg.getBool("worldmap_chunk_grid", false) && blocksPerPx <= 1.5) {
             double leftW = centerX - (sw * 0.5) * blocksPerPx, topW = centerZ - (sh * 0.5) * blocksPerPx;
@@ -47,8 +59,8 @@ public class SharedWorldMap {
             List<ClientState.StructurePin> structs = ClientState.getVisibleStructures(d.dimensionId(), wKey);
             for (int i = 0; i < structs.size(); i++) {
                 ClientState.StructurePin sp = structs.get(i);
-                int sx = (int) Math.round(sw * 0.5 + (sp.x - centerX) / blocksPerPx);
-                int sy = (int) Math.round(sh * 0.5 + (sp.z - centerZ) / blocksPerPx);
+                int sx = (int) Math.round(sw * 0.5 + (sp.x - smoothCx) / smoothBpp);
+                int sy = (int) Math.round(sh * 0.5 + (sp.z - smoothCz) / smoothBpp);
                 if (sx < -24 || sx > sw + 24 || sy < -24 || sy > sh + 24) continue;
                 String sKey = ClientState.structureKey(sp, wKey);
                 boolean looted = cfg.isStructureLooted(sKey);
@@ -87,8 +99,8 @@ public class SharedWorldMap {
                 ClientConfig.Waypoint wp = cfg.waypoints.get(i);
                 double[] pos = ClientState.resolveWaypointCoords(wp, d.dimensionId(), sync);
                 if (pos == null) continue;
-                int sx = (int) Math.round(sw * 0.5 + (pos[0] - centerX) / blocksPerPx);
-                int sy = (int) Math.round(sh * 0.5 + (pos[2] - centerZ) / blocksPerPx);
+                int sx = (int) Math.round(sw * 0.5 + (pos[0] - smoothCx) / smoothBpp);
+                int sy = (int) Math.round(sh * 0.5 + (pos[2] - smoothCz) / smoothBpp);
                 if (sx < -24 || sx > sw + 24 || sy < -24 || sy > sh + 24) continue;
                 int wc = ClientState.parseHexColor(wp.color, 0xFF22D3EE);
                 g.drawCircleFilled(sx, sy, 5, 0xDD09090B);
@@ -104,8 +116,8 @@ public class SharedWorldMap {
         }
 
         if (d.hasWorld()) {
-            int px = (int) Math.round(sw * 0.5 + (d.posX() - centerX) / blocksPerPx);
-            int py = (int) Math.round(sh * 0.5 + (d.posZ() - centerZ) / blocksPerPx);
+            int px = (int) Math.round(sw * 0.5 + (d.posX() - smoothCx) / smoothBpp);
+            int py = (int) Math.round(sh * 0.5 + (d.posZ() - smoothCz) / smoothBpp);
             double rad = Math.toRadians(d.yaw() + 90.0);
             g.drawLine(px, py, px + (int) Math.round(Math.cos(rad) * 12.0), py + (int) Math.round(Math.sin(rad) * 12.0), 2, accent);
             g.drawCircleFilled(px, py, 5, 0xFF09090B);
@@ -164,13 +176,26 @@ public class SharedWorldMap {
         }
 
         ClientConfig cfg = ClientConfig.get();
+        long nowNs = System.nanoTime();
+        float dt = Math.min(0.05F, Math.max(0.001F, (nowNs - lastFrameNs) / 1_000_000_000.0F));
+        lastFrameNs = nowNs;
+        boolean anim = cfg.getBool("ui_animations", true);
+        if (anim && !dragging) {
+            float k = Math.min(1.0F, dt * 16.0F);
+            smoothCx += (centerX - smoothCx) * k;
+            smoothCz += (centerZ - smoothCz) * k;
+            smoothBpp += (blocksPerPx - smoothBpp) * k;
+        } else {
+            smoothCx = centerX; smoothCz = centerZ; smoothBpp = blocksPerPx;
+        }
+        mapOpenT = anim ? Math.min(1.0F, mapOpenT + dt * 7.5F) : 1.0F;
         if (cfg.getBool("minimap_structures", true)) {
             String wKey = d.worldKey();
             List<ClientState.StructurePin> structs = ClientState.getVisibleStructures(d.dimensionId(), wKey);
             for (int i = structs.size() - 1; i >= 0; i--) {
                 ClientState.StructurePin sp = structs.get(i);
-                int sx = (int) Math.round(sw * 0.5 + (sp.x - centerX) / blocksPerPx);
-                int sy = (int) Math.round(sh * 0.5 + (sp.z - centerZ) / blocksPerPx);
+                int sx = (int) Math.round(sw * 0.5 + (sp.x - smoothCx) / smoothBpp);
+                int sy = (int) Math.round(sh * 0.5 + (sp.z - smoothCz) / smoothBpp);
                 if (Math.abs(mx - sx) <= 10 && Math.abs(my - sy) <= 10) {
                     g.playClickSound();
                     if (btn == 0) {
@@ -323,6 +348,19 @@ public class SharedWorldMap {
         if (click && (mx < bx || mx > bx + barW || my < by || my > by + bh)) return false;
 
         ClientConfig cfg = ClientConfig.get();
+        long nowNs = System.nanoTime();
+        float dt = Math.min(0.05F, Math.max(0.001F, (nowNs - lastFrameNs) / 1_000_000_000.0F));
+        lastFrameNs = nowNs;
+        boolean anim = cfg.getBool("ui_animations", true);
+        if (anim && !dragging) {
+            float k = Math.min(1.0F, dt * 16.0F);
+            smoothCx += (centerX - smoothCx) * k;
+            smoothCz += (centerZ - smoothCz) * k;
+            smoothBpp += (blocksPerPx - smoothBpp) * k;
+        } else {
+            smoothCx = centerX; smoothCz = centerZ; smoothBpp = blocksPerPx;
+        }
+        mapOpenT = anim ? Math.min(1.0F, mapOpenT + dt * 7.5F) : 1.0F;
         int curWx = (int) Math.round(centerX + (mx - sw * 0.5) * blocksPerPx);
         int curWz = (int) Math.round(centerZ + (my - sh * 0.5) * blocksPerPx);
         if (!click) {

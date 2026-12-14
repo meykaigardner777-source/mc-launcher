@@ -174,13 +174,33 @@ public final class SharedHudRenderer {
         } else if ("keystrokes".equals(m.id)) {
             ClientConfig cfg = ClientConfig.get();
             w = 64 + px * 2; h = 38 + (cfg.getBool("keystrokes_cps", true) ? 16 : 0) + (cfg.getBool("keystrokes_space", true) ? 14 : 0) + (cfg.getBool("keystrokes_mods", false) ? 14 : 0) + py * 2;
-        } else if ("armor".equals(m.id) && g.supportsItemIcons() && !ClientConfig.get().getBool("armor_text_mode", false)) {
-            String[] slots = d.armorSlotReadouts(); boolean horiz = ClientConfig.get().getBool("armor_horizontal", false), showTxt = ClientConfig.get().getBool("armor_show_text", true);
+        } else if ("armor".equals(m.id) && g.supportsItemIcons() && !"text".equalsIgnoreCase(ClientConfig.get().getString("armor_style", "hotbar_slots")) && !ClientConfig.get().getBool("armor_text_mode", false)) {
+            ClientConfig cfg = ClientConfig.get();
+            String aStyle = cfg.getString("armor_style", "hotbar_slots");
+            boolean hotbarSlots = "hotbar_slots".equalsIgnoreCase(aStyle);
+            boolean horiz = hotbarSlots || "durability_bar".equalsIgnoreCase(aStyle) || "horizontal".equalsIgnoreCase(aStyle) || cfg.getBool("armor_horizontal", false);
+            boolean showTxt = cfg.getBool("armor_show_text", true);
+            boolean hideFull = cfg.getBool("armor_hide_full", false);
+            String[] slots = resolveArmorAndHeldReadouts(d, cfg.getBool("armor_show_held", false));
             int count = 0, maxTxtW = 0;
-            for (int i = 0; i < slots.length; i++) if (slots[i] != null) { count++; if (showTxt && !slots[i].isEmpty()) maxTxtW = Math.max(maxTxtW, g.textWidth(slots[i])); }
+            for (int i = 0; i < slots.length; i++) {
+                if (slots[i] == null || (hideFull && "100%".equals(slots[i]))) continue;
+                count++;
+                if (showTxt && !slots[i].isEmpty()) maxTxtW = Math.max(maxTxtW, g.textWidth(slots[i]));
+            }
             if (count == 0) { if (!editorPreview) return new int[]{0, 0}; w = g.textWidth("Armor HUD") + px * 2; h = 10 + py * 2; }
-            else if (horiz) { int cellW = showTxt && maxTxtW > 0 ? Math.max(18, maxTxtW + 4) : 18; w = count * cellW - 2 + px * 2; h = (showTxt && maxTxtW > 0 ? 25 : 16) + py * 2; }
-            else { w = 16 + (showTxt && maxTxtW > 0 ? (4 + maxTxtW) : 0) + px * 2; h = count * 17 - 1 + py * 2; }
+            else if (hotbarSlots) {
+                int cellW = showTxt && maxTxtW > 0 ? Math.max(20, maxTxtW + 4) : 20;
+                w = count * cellW + 2 + px * 2;
+                h = 20 + (showTxt && maxTxtW > 0 ? 9 : 0) + py * 2;
+            } else if (horiz) {
+                int cellW = showTxt && maxTxtW > 0 ? Math.max(18, maxTxtW + 4) : 18;
+                w = count * cellW - 2 + px * 2;
+                h = (showTxt && maxTxtW > 0 ? 25 : 16) + ("durability_bar".equalsIgnoreCase(aStyle) ? 3 : 0) + py * 2;
+            } else {
+                w = 16 + (showTxt && maxTxtW > 0 ? (4 + maxTxtW) : 0) + px * 2;
+                h = count * 17 - 1 + py * 2;
+            }
         } else if ("potions".equals(m.id)) {
             String[] pots = d.activePotions();
             if (!editorPreview && ClientConfig.get().getBool("potions_auto_hide", true) && (pots == null || pots.length == 0 || "No Potions".equals(pots[0]))) return new int[]{0, 0};
@@ -254,7 +274,7 @@ public final class SharedHudRenderer {
 
             if ("scoreboard".equals(m.id)) renderScoreboard(g, d, px, py, boxW, textCol, shadow);
             else if ("keystrokes".equals(m.id)) renderKeystrokes(g, d, px, py, boxW, textCol, shadow, rad);
-            else if ("armor".equals(m.id) && g.supportsItemIcons() && !ClientConfig.get().getBool("armor_text_mode", false)) renderArmorIcons(g, d, px, py, textCol, shadow, editorPreview);
+            else if ("armor".equals(m.id) && g.supportsItemIcons() && !"text".equalsIgnoreCase(ClientConfig.get().getString("armor_style", "hotbar_slots")) && !ClientConfig.get().getBool("armor_text_mode", false)) renderArmorIcons(g, d, px, py, textCol, shadow, editorPreview);
             else if ("potions".equals(m.id)) renderPotionHud(g, d, px, py, boxW, textCol, shadow);
             else if ("ping".equals(m.id)) renderPingHud(g, d, m, px, py, textCol, shadow);
             else if ("saturation".equals(m.id) && editorPreview && "appleskin".equalsIgnoreCase(ClientConfig.get().getString("saturation_style", "appleskin"))) g.text("Hunger Overlay", px, py, 0xFFFFD166, shadow);
@@ -299,25 +319,72 @@ public final class SharedHudRenderer {
         drawTextSpaced(g, getFormattedLines(d, m)[0], px + 10, py, textCol, shadow, m.letterSpacing);
     }
 
+        private static String[] resolveArmorAndHeldReadouts(UiBridge.HudData d, boolean includeHeld) {
+        String[] base = d.armorSlotReadouts();
+        if (!includeHeld) return base;
+        String[] out = new String[6];
+        for (int i = 0; i < Math.min(4, base.length); i++) out[i] = base[i];
+        String main = d.heldToolDurability();
+        if (main != null && !main.endsWith("--") && main.contains(": ")) {
+            String v = main.substring(main.lastIndexOf(": ") + 2);
+            out[4] = formatHeldShort(v);
+        }
+        String off = d.offhandDurability();
+        if (off != null && !off.endsWith("--") && off.contains(": ")) {
+            String v = off.substring(off.lastIndexOf(": ") + 2);
+            out[5] = formatHeldShort(v);
+        }
+        return out;
+    }
+
+    private static String formatHeldShort(String raw) {
+        if (!ClientConfig.get().getBool("armor_percent", true)) return raw;
+        float p = parseArmorPct(raw);
+        return p >= 0.0F ? (Math.round(p * 100.0F) + "%") : raw;
+    }
+
     private static void renderArmorIcons(UiBridge.UiDraw g, UiBridge.HudData d, int px, int py, int textCol, boolean shadow, boolean editorPreview) {
         ClientConfig cfg = ClientConfig.get();
-        String[] slots = d.armorSlotReadouts();
-        String aStyle = cfg.getString("armor_style", "icons");
-        boolean horiz = "horizontal".equalsIgnoreCase(aStyle) || cfg.getBool("armor_horizontal", false);
+        String[] slots = resolveArmorAndHeldReadouts(d, cfg.getBool("armor_show_held", false));
+        String aStyle = cfg.getString("armor_style", "hotbar_slots");
+        boolean hotbarSlots = "hotbar_slots".equalsIgnoreCase(aStyle);
         boolean durBar = "durability_bar".equalsIgnoreCase(aStyle);
+        boolean horiz = hotbarSlots || durBar || "horizontal".equalsIgnoreCase(aStyle) || cfg.getBool("armor_horizontal", false);
         boolean showTxt = cfg.getBool("armor_show_text", true);
         boolean lowAlert = cfg.getBool("armor_low_alert", true);
         boolean hideFull = cfg.getBool("armor_hide_full", false);
+
         int maxTxtW = 0, count = 0;
         for (int i = 0; i < slots.length; i++) {
-            if (slots[i] == null) continue;
-            if (hideFull && "100%".equals(slots[i])) continue;
+            if (slots[i] == null || (hideFull && "100%".equals(slots[i]))) continue;
             count++;
             if (showTxt && !slots[i].isEmpty()) maxTxtW = Math.max(maxTxtW, g.textWidth(slots[i]));
         }
         if (count == 0) { if (editorPreview) g.text("Armor HUD", px, py, textCol, shadow); return; }
+
         int idx = 0;
-        if (horiz || durBar) {
+        if (hotbarSlots) {
+            int cellW = showTxt && maxTxtW > 0 ? Math.max(20, maxTxtW + 4) : 20;
+            g.drawGlassCard(px - 1, py - 1, count * cellW + 4, 22, 3, 0xCC09090D, 0xFF3F3F46);
+            for (int i = 0; i < slots.length; i++) {
+                if (slots[i] == null || (hideFull && "100%".equals(slots[i]))) continue;
+                int slotX = px + 1 + idx * cellW + (cellW - 20) / 2;
+                float pct = parseArmorPct(slots[i]);
+                boolean low = lowAlert && pct >= 0.0F && pct < 0.15F;
+                boolean flash = low && ((System.currentTimeMillis() / 280) % 2 == 0);
+                g.drawGlassCard(slotX, py, 20, 20, 2, 0xB014141C, flash ? 0xFFEF4444 : 0xFF27272A);
+                g.drawArmorSlot(i, slotX + 2, py + 2);
+                if (pct >= 0.0F) {
+                    int barCol = pct > 0.5F ? 0xFF10B981 : (pct > 0.2F ? 0xFFF59E0B : 0xFFEF4444);
+                    g.drawProgressBar(slotX + 2, py + 17, 16, 2, 1, pct, 0x88000000, barCol);
+                }
+                if (showTxt && !slots[i].isEmpty()) {
+                    int col = flash ? 0xFFEF4444 : textCol;
+                    g.text(slots[i], slotX + (20 - g.textWidth(slots[i])) / 2, py + 22, col, shadow);
+                }
+                idx++;
+            }
+        } else if (horiz) {
             int cellW = showTxt && maxTxtW > 0 ? Math.max(18, maxTxtW + 4) : 18;
             for (int i = 0; i < slots.length; i++) {
                 if (slots[i] == null || (hideFull && "100%".equals(slots[i]))) continue;
@@ -325,7 +392,7 @@ public final class SharedHudRenderer {
                 g.drawArmorSlot(i, ix, py);
                 float pct = parseArmorPct(slots[i]);
                 boolean low = lowAlert && pct >= 0.0F && pct < 0.15F;
-                int col = low ? (((System.currentTimeMillis() / 300) % 2 == 0) ? 0xFFEF4444 : textCol) : textCol;
+                int col = (low && ((System.currentTimeMillis() / 280) % 2 == 0)) ? 0xFFEF4444 : textCol;
                 if (durBar && pct >= 0.0F) {
                     int barCol = pct > 0.5F ? 0xFF10B981 : (pct > 0.2F ? 0xFFF59E0B : 0xFFEF4444);
                     g.drawProgressBar(ix, py + 16, 16, 2, 1, pct, 0x55000000, barCol);
@@ -340,7 +407,7 @@ public final class SharedHudRenderer {
                 g.drawArmorSlot(i, px, iy);
                 float pct = parseArmorPct(slots[i]);
                 boolean low = lowAlert && pct >= 0.0F && pct < 0.15F;
-                int col = low ? (((System.currentTimeMillis() / 300) % 2 == 0) ? 0xFFEF4444 : textCol) : textCol;
+                int col = (low && ((System.currentTimeMillis() / 280) % 2 == 0)) ? 0xFFEF4444 : textCol;
                 if (showTxt && !slots[i].isEmpty()) g.text(slots[i], px + 20, iy + 5, col, shadow);
                 idx++;
             }
@@ -362,7 +429,7 @@ public final class SharedHudRenderer {
         return Math.max(0.0F, Math.min(1.0F, d.attackCooldownPct()));
     }
 
-    private static void renderPotionHud(UiBridge.UiDraw g, UiBridge.HudData d, int px, int py, int boxW, int textCol, boolean shadow) {
+        private static void renderPotionHud(UiBridge.UiDraw g, UiBridge.HudData d, int px, int py, int boxW, int textCol, boolean shadow) {
         String[] pots = d.activePotions();
         if (pots == null || pots.length == 0 || "No Potions".equals(pots[0])) { g.text("Potions: Empty", px, py + 1, ClientState.UI_TEXT_MUTED, shadow); return; }
         ClientConfig cfg = ClientConfig.get();
@@ -374,13 +441,19 @@ public final class SharedHudRenderer {
             String pot = pots[i]; int lineY = py + i * 14;
             boolean flash = blink && (pot.contains(" 0:0") || pot.contains(" 0:00")) && ((System.currentTimeMillis() / 250) % 2 == 0);
             if (vanTimer) {
-                g.drawGlassCard(px - 2, lineY - 1, boxW - px * 2 + 4, 12, 3, 0xA8101016, flash ? 0xFFEF4444 : 0xFF27272A);
-                if (showIcon) g.drawRoundedRect(px, lineY + 1, 8, 8, 2, flash ? 0xFFEF4444 : 0xFF52525B);
-                g.text(pot, showIcon ? px + 11 : px + 2, lineY + 1, flash ? 0xFFEF4444 : textCol, shadow);
+                g.drawGlassCard(px - 2, lineY - 1, boxW - px * 2 + 4, 13, 3, 0xB80E0E14, flash ? 0xFFEF4444 : 0xFF2E2E38);
+                if (showIcon) {
+                    if (g.supportsPotionIcons()) g.drawPotionIcon(i, px, lineY, 11);
+                    else g.drawRoundedRect(px, lineY + 1, 9, 9, 2, flash ? 0xFFEF4444 : 0xFF52525B);
+                }
+                g.text(pot, showIcon ? px + 14 : px + 2, lineY + 2, flash ? 0xFFEF4444 : textCol, shadow);
             } else {
                 if (cards) g.drawRoundedRect(px - 2, lineY - 1, boxW - px * 2 + 4, 12, 4, 0x28FFFFFF);
-                if (showIcon && !"vanilla".equalsIgnoreCase(pStyle)) { g.drawRoundedRect(px, lineY + 1, 7, 7, 2, flash ? 0xFFEF4444 : 0xFFA1A1AA); }
-                g.text(pot, (showIcon && !"vanilla".equalsIgnoreCase(pStyle)) ? px + 11 : px, lineY + 1, flash ? 0xFFEF4444 : textCol, shadow);
+                if (showIcon && !"vanilla".equalsIgnoreCase(pStyle)) {
+                    if (g.supportsPotionIcons()) g.drawPotionIcon(i, px, lineY, 10);
+                    else g.drawRoundedRect(px, lineY + 1, 8, 8, 2, flash ? 0xFFEF4444 : 0xFFA1A1AA);
+                }
+                g.text(pot, (showIcon && !"vanilla".equalsIgnoreCase(pStyle)) ? px + 13 : px, lineY + 1, flash ? 0xFFEF4444 : textCol, shadow);
             }
         }
     }

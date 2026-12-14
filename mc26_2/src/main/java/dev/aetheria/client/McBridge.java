@@ -38,7 +38,7 @@ import java.util.*;
 public final class McBridge {
     private static final Identifier CIRCLE_TEX = Identifier.fromNamespaceAndPath("aetheria", "circle_aa_512");
     private static final Map<Integer, Identifier> RING_CACHE = new HashMap<Integer, Identifier>();
-    private static Map<String, ItemStack> modIconMap = null;
+    private static boolean potionSpriteChecked = false; private static Method getMobEffectSpriteMethod = null, blitSpriteMethod = null;
     private static boolean texturesInit = false, debugChecked = false;
     private static Method debugMethod = null, hitboxEnabledMethod = null;
     private static Object hitboxEntryObj = null;
@@ -99,102 +99,7 @@ public final class McBridge {
         return id;
     }
 
-    private static ItemStack getModIconStack(String modId) {
-        if (modIconMap == null) {
-            modIconMap = new HashMap<String, ItemStack>();
-            modIconMap.put("crosshair", new ItemStack(Items.TARGET));
-            modIconMap.put("zoom", new ItemStack(Items.SPYGLASS));
-            modIconMap.put("freelook", new ItemStack(Items.ENDER_EYE));
-            modIconMap.put("fullbright", new ItemStack(Items.GLOWSTONE));
-            modIconMap.put("fov_mod", new ItemStack(Items.AMETHYST_SHARD));
-            modIconMap.put("hurtcam", new ItemStack(Items.GOLDEN_CARROT));
-            modIconMap.put("view_bobbing", new ItemStack(Items.FEATHER));
-            modIconMap.put("low_fire", new ItemStack(Items.FLINT_AND_STEEL));
-            modIconMap.put("low_shield", new ItemStack(Items.SHIELD));
-            modIconMap.put("viewmodel", new ItemStack(Items.TOTEM_OF_UNDYING));
-            modIconMap.put("hit_color", new ItemStack(Items.REDSTONE));
-            modIconMap.put("hitboxes", new ItemStack(Items.SLIME_BALL));
-            modIconMap.put("block_break", new ItemStack(Items.DIAMOND_PICKAXE));
-            modIconMap.put("block_outline", new ItemStack(Items.SCAFFOLDING));
-            modIconMap.put("world_env", new ItemStack(Items.SUNFLOWER));
-            modIconMap.put("particles", new ItemStack(Items.FIREWORK_ROCKET));
-            modIconMap.put("chat_mod", new ItemStack(Items.WRITABLE_BOOK));
-            modIconMap.put("fps", new ItemStack(Items.FEATHER));
-            modIconMap.put("frametime_graph", new ItemStack(Items.SUGAR));
-            modIconMap.put("ram_usage", new ItemStack(Items.COMPARATOR));
-            modIconMap.put("cpu_load", new ItemStack(Items.REPEATER));
-            modIconMap.put("gc_monitor", new ItemStack(Items.REDSTONE_TORCH));
-            modIconMap.put("ping", new ItemStack(Items.COPPER_INGOT));
-            modIconMap.put("ping_graph", new ItemStack(Items.COPPER_INGOT));
-            modIconMap.put("server_tps", new ItemStack(Items.HOPPER));
-            modIconMap.put("packet_counter", new ItemStack(Items.OBSERVER));
-            modIconMap.put("session", new ItemStack(Items.CLOCK));
-            modIconMap.put("total_playtime", new ItemStack(Items.CLOCK));
-            modIconMap.put("clock", new ItemStack(Items.CLOCK));
-            modIconMap.put("stopwatch", new ItemStack(Items.RECOVERY_COMPASS));
-            modIconMap.put("countdown", new ItemStack(Items.BELL));
-            modIconMap.put("chunk_updates", new ItemStack(Items.GRASS_BLOCK));
-            modIconMap.put("entity_counter", new ItemStack(Items.NAME_TAG));
-            modIconMap.put("cps", new ItemStack(Items.IRON_SWORD));
-            modIconMap.put("cps_graph", new ItemStack(Items.IRON_SWORD));
-            modIconMap.put("keystrokes", new ItemStack(Items.STONE_BUTTON));
-            modIconMap.put("mouse_visualizer", new ItemStack(Items.STONE_BUTTON));
-            modIconMap.put("combo", new ItemStack(Items.DIAMOND_SWORD));
-            modIconMap.put("reach", new ItemStack(Items.NETHERITE_SWORD));
-            modIconMap.put("hit_accuracy", new ItemStack(Items.BOW));
-            modIconMap.put("sprint_reset", new ItemStack(Items.DIAMOND_BOOTS));
-            modIconMap.put("target_hud", new ItemStack(Items.PLAYER_HEAD));
-            modIconMap.put("armor", new ItemStack(Items.DIAMOND_CHESTPLATE));
-            modIconMap.put("durability", new ItemStack(Items.ANVIL));
-            modIconMap.put("potions", new ItemStack(Items.POTION));
-            modIconMap.put("potion_count", new ItemStack(Items.SPLASH_POTION));
-            modIconMap.put("heal_count", new ItemStack(Items.GOLDEN_APPLE));
-            modIconMap.put("arrow_count", new ItemStack(Items.ARROW));
-            modIconMap.put("totem_count", new ItemStack(Items.TOTEM_OF_UNDYING));
-            modIconMap.put("kill_counter", new ItemStack(Items.IRON_AXE));
-            modIconMap.put("pearl_cd", new ItemStack(Items.ENDER_PEARL));
-            modIconMap.put("shield_cd", new ItemStack(Items.SHIELD));
-            modIconMap.put("attack_charge", new ItemStack(Items.DIAMOND_SWORD));
-            modIconMap.put("togglesprint", new ItemStack(Items.DIAMOND_BOOTS));
-            modIconMap.put("speedometer", new ItemStack(Items.RABBIT_FOOT));
-            modIconMap.put("coords", new ItemStack(Items.COMPASS));
-            modIconMap.put("chunk_coords", new ItemStack(Items.MAP));
-            modIconMap.put("compass", new ItemStack(Items.COMPASS));
-            modIconMap.put("biome", new ItemStack(Items.OAK_SAPLING));
-            modIconMap.put("light_level", new ItemStack(Items.TORCH));
-            modIconMap.put("slime_chunk", new ItemStack(Items.SLIME_BALL));
-            modIconMap.put("day_count", new ItemStack(Items.CLOCK));
-            modIconMap.put("moon_phase", new ItemStack(Items.END_STONE));
-            modIconMap.put("weather", new ItemStack(Items.WATER_BUCKET));
-            modIconMap.put("minimap", new ItemStack(Items.FILLED_MAP));
-            modIconMap.put("waypoints", new ItemStack(Items.BEACON));
-            modIconMap.put("spawn_dist", new ItemStack(Items.LODESTONE));
-            modIconMap.put("death_loc", new ItemStack(Items.RECOVERY_COMPASS));
-            modIconMap.put("y_alert", new ItemStack(Items.DIAMOND_ORE));
-            modIconMap.put("saturation", new ItemStack(Items.GOLDEN_CARROT));
-            modIconMap.put("oxygen", new ItemStack(Items.TURTLE_HELMET));
-            modIconMap.put("elytra_guide", new ItemStack(Items.ELYTRA));
-            modIconMap.put("villager_timer", new ItemStack(Items.EMERALD));
-            modIconMap.put("waila_block", new ItemStack(Items.GRASS_BLOCK));
-            modIconMap.put("waila_entity", new ItemStack(Items.NAME_TAG));
-            modIconMap.put("inv_space", new ItemStack(Items.CHEST));
-            modIconMap.put("mini_inventory", new ItemStack(Items.CHEST));
-            modIconMap.put("server_ip", new ItemStack(Items.LANTERN));
-            modIconMap.put("player_count", new ItemStack(Items.PLAYER_HEAD));
-            modIconMap.put("bw_resources", new ItemStack(Items.GOLD_INGOT));
-            modIconMap.put("uhc_border", new ItemStack(Items.BARRIER));
-            modIconMap.put("scoreboard", new ItemStack(Items.OAK_SIGN));
-            modIconMap.put("paperdoll", new ItemStack(Items.ARMOR_STAND));
-            modIconMap.put("zoom_indicator", new ItemStack(Items.SPYGLASS));
-            modIconMap.put("gamma_level", new ItemStack(Items.GLOWSTONE_DUST));
-            modIconMap.put("fov_indicator", new ItemStack(Items.AMETHYST_SHARD));
-            modIconMap.put("watermark", new ItemStack(Items.NAME_TAG));
-            modIconMap.put("low_hp_vignette", new ItemStack(Items.REDSTONE_BLOCK));
-            modIconMap.put("hotbar", new ItemStack(Items.CRAFTING_TABLE));
-        }
-        ItemStack st = modIconMap.get(modId);
-        return st != null ? st : new ItemStack(Items.BOOK);
-    }
+    
 
     private static boolean checkDebugOverlayVisible(Minecraft mc) {
         if (!debugChecked && mc != null) {
@@ -347,6 +252,50 @@ public final class McBridge {
             }
             @Override public void pushTransform(float tx, float ty, float scale) { if (g != null) { g.pose().pushMatrix(); g.pose().translate(tx, ty); g.pose().scale(scale, scale); } }
             @Override public void popTransform() { if (g != null) g.pose().popMatrix(); }
+                        @Override public boolean supportsPotionIcons() { return true; }
+            @Override public void drawPotionIcon(int effectIndex, int x, int y, int size) {
+                if (g == null || mc.player == null) return;
+                int idx = 0;
+                MobEffectInstance target = null;
+                for (MobEffectInstance eff : mc.player.getActiveEffects()) {
+                    if (idx == effectIndex) { target = eff; break; }
+                    idx++;
+                }
+                if (target == null) return;
+                try {
+                    if (!potionSpriteChecked) {
+                        potionSpriteChecked = true;
+                        try {
+                            for (Method m : net.minecraft.client.gui.Hud.class.getMethods()) {
+                                if ("getMobEffectSprite".equals(m.getName()) && m.getParameterCount() == 1) {
+                                    getMobEffectSpriteMethod = m; break;
+                                }
+                            }
+                        } catch (Throwable ignored) {}
+                        try {
+                            for (Method m : g.getClass().getMethods()) {
+                                if ("blitSprite".equals(m.getName()) && m.getParameterCount() == 6
+                                        && m.getParameterTypes()[1] == Identifier.class) {
+                                    blitSpriteMethod = m; break;
+                                }
+                            }
+                        } catch (Throwable ignored) {}
+                    }
+                    if (getMobEffectSpriteMethod != null && blitSpriteMethod != null) {
+                        Object sprite = getMobEffectSpriteMethod.invoke(null, target.getEffect());
+                        if (sprite instanceof Identifier id) {
+                            blitSpriteMethod.invoke(g, RenderPipelines.GUI_TEXTURED, id, x, y, size, size);
+                            return;
+                        }
+                    }
+                } catch (Throwable ignored) {}
+                float sc = size / 16.0F;
+                g.pose().pushMatrix();
+                g.pose().translate(x, y);
+                g.pose().scale(sc, sc);
+                g.item(new ItemStack(Items.POTION), 0, 0);
+                g.pose().popMatrix();
+            }
             @Override public boolean supportsItemIcons() { return true; }
             @Override public boolean supportsModIcons() { return true; }
             

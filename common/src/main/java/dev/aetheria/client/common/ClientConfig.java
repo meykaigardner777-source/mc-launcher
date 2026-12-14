@@ -338,6 +338,12 @@ public class ClientConfig {
         setDefaultOpt("ui_sidebar_anim", Boolean.TRUE); setDefaultOpt("ui_compact_cards", Boolean.FALSE);
         setDefaultOpt("potions_style", "vanilla_timer");
         setDefaultOpt("armor_style", "icons"); setDefaultOpt("armor_show_held", Boolean.FALSE); setDefaultOpt("armor_hide_full", Boolean.FALSE);
+                setDefaultOpt("ui_scroll_blur", Boolean.TRUE); setDefaultOpt("ui_scroll_blur_strength", Double.valueOf(0.65));
+        setDefaultOpt("ui_sidebar_anim", Boolean.TRUE); setDefaultOpt("ui_compact_cards", Boolean.FALSE);
+        setDefaultOpt("ui_menu_bg_tint", "#101626"); setDefaultOpt("ui_menu_tint_strength", Double.valueOf(0.0));
+        setDefaultOpt("ui_menu_backdrop_dim", Double.valueOf(0.42));
+        setDefaultOpt("potions_style", "vanilla_timer");
+        setDefaultOpt("armor_style", "hotbar_slots"); setDefaultOpt("armor_show_held", Boolean.FALSE); setDefaultOpt("armor_hide_full", Boolean.FALSE);
         setDefaultOpt("ui_animations", Boolean.TRUE); setDefaultOpt("ui_anim_speed", Double.valueOf(1.0)); setDefaultOpt("ui_anim_curve", "smooth");
         setDefaultOpt("ui_click_sound", Boolean.TRUE); setDefaultOpt("ui_tooltips", Boolean.TRUE);
         setDefaultOpt("perf_unfocused_fps", Boolean.TRUE); setDefaultOpt("perf_hud_throttle", Boolean.TRUE);

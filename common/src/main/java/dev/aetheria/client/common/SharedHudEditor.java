@@ -17,13 +17,16 @@ public class SharedHudEditor {
     private double dragStartMx = 0, dragStartMy = 0;
     private final Map<String, double[]> dragOrigXY = new LinkedHashMap<String, double[]>();
     private double resizeStartX = 0, resizeStartY = 0, resizeStartScale = 1.0, resizeOrigW = 60.0, resizeOrigH = 20.0;
-    private Integer guideX = null, guideY = null;
+    private Integer guideX = null, guideY = null; private final long openedNs = System.nanoTime();
 
     public void setShiftHeld(boolean down) { this.shiftHeld = down; }
 
     public void render(UiBridge.UiDraw g, UiBridge.HudData d, int sw, int sh, int mx, int my) {
         int accent = ClientState.getAccentColor();
-        g.fill(0, 0, sw, sh, 0x38000000);
+        ClientConfig cfg0 = ClientConfig.get();
+        float openT = cfg0.getBool("ui_animations", true) ? Math.min(1.0F, (System.nanoTime() - openedNs) / 160_000_000.0F) : 1.0F;
+        float openEase = 1.0F - (float) Math.pow(1.0F - openT, 3);
+        g.fill(0, 0, sw, sh, ClientState.scaleAlpha(0x38000000, openEase));
 
         ClientConfig cfg = ClientConfig.get();
         if (cfg.getBool("hud_snap_grid", true)) {

@@ -8,7 +8,10 @@ def outModsDir = file("${rootDir}/../extensions/aetheria-client/mods")
 subprojects {
     version = rootProject.mod_version
     group = rootProject.maven_group
-    repositories { mavenCentral() }
+    repositories {
+        maven { name = 'GoogleMavenCentralMirror'; url = 'https://maven-central.storage-download.googleapis.com/maven2' }
+        mavenCentral()
+    }
 }
 
 tasks.register('buildAllModern') {
