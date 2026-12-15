@@ -81,7 +81,7 @@ public class AetheriaSkinScreen extends Screen {
 
         int armY = py + 46 + ((parts.length + 1) / 2) * (bh + gap);
         HumanoidArm arm = mc.options.mainHand().get();
-        if (AetheriaScreenHelper.drawBtn(u, gx, armY, gw, bh, "Main Hand: " + arm.getCaption().getString(), ClientState.getThemeCardBg(), ClientState.UI_TEXT, mx, my, click)) {
+        if (AetheriaScreenHelper.drawBtn(u, gx, armY, gw, bh, "Main Hand: " + arm.caption().getString(), ClientState.getThemeCardBg(), ClientState.UI_TEXT, mx, my, click)) {
             mc.options.mainHand().set(arm == HumanoidArm.RIGHT ? HumanoidArm.LEFT : HumanoidArm.RIGHT);
             mc.options.save(); return true;
         }
