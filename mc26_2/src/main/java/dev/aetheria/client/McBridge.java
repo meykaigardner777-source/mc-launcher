@@ -760,7 +760,7 @@ public final class McBridge {
                 if (mc.getConnection() == null) return new String[0];
                 List<String> out = new ArrayList<String>();
                 for (PlayerInfo pi : mc.getConnection().getOnlinePlayers()) {
-                    try { if (pi.getProfile() != null && pi.getProfile().name() != null) out.add(pi.getProfile().name()); } catch (Throwable ignored) {}
+                    try { Object prof = pi.getProfile(); if (prof != null) { String pn = null; try { pn = String.valueOf(prof.getClass().getMethod("name").invoke(prof)); } catch (Throwable t) { pn = String.valueOf(prof.getClass().getMethod("getName").invoke(prof)); } if (pn != null && !pn.isEmpty() && !"null".equals(pn)) out.add(pn); } } catch (Throwable ignored) {}
                 }
                 return out.toArray(new String[0]);
             }

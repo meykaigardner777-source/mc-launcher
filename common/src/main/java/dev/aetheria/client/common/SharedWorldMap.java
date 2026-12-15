@@ -698,7 +698,7 @@ public class SharedWorldMap {
         int curWz = (render3d && hoveredBlock != null) ? hoveredBlock[2] : (int) Math.round(centerZ + (my - sh * 0.5) * blocksPerPx);
         String coordStr = (render3d && hoveredBlock != null) ? ("X:" + curWx + " Y:" + hoveredBlock[1] + " Z:" + curWz) : ("X:" + curWx + " Z:" + curWz);
 
-        int btnsWidth = g.supports3dDiorama() ? (render3d ? 622 : 498) : 454;
+        int btnsWidth = g.supports3dDiorama() ? (render3d ? (cutawayEnabled ? 708 : 668) : 498) : 454;
         if (!click) {
             g.drawGlassCard(bx, by, barW, bh, 8, 0xDC09090B, ClientState.UI_BORDER);
             String info = (render3d ? "3D " : "MAP ") + coordStr + " [" + ClientState.getActiveSeedMode() + "]";

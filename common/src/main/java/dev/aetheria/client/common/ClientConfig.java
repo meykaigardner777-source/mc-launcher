@@ -319,7 +319,8 @@ public class ClientConfig {
         add("chat_mentions", "Chat Mentions", "server", "hud_mentions", false, 0.015, 0.340, "mid-left", "Recent messages mentioning your name");
         add("chat_box", "Chat Box", "server", "hud_chat_box", true, 0.008, 0.915, "bottom-left", "Movable & scalable in-game chat box");
 
-        HudModule hb = hudModules.get("hotbar"); if (hb != null) { hb.bg = false; hb.border = false; }`n        HudModule cb = hudModules.get("chat_box"); if (cb != null) { cb.bg = false; cb.border = false; }
+        HudModule hb = hudModules.get("hotbar"); if (hb != null) { hb.bg = false; hb.border = false; }
+        HudModule cb = hudModules.get("chat_box"); if (cb != null) { cb.bg = false; cb.border = false; }
         for (HudModule m : hudModules.values()) if (m.optId != null) setDefaultOpt(m.optId, Boolean.valueOf(m.enabled));
 
         setDefaultOpt("global_hud_rounding", Integer.valueOf(-1)); setDefaultOpt("global_hud_opacity", Double.valueOf(-1.0));

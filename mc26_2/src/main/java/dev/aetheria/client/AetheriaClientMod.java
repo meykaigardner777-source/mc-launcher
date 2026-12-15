@@ -208,7 +208,7 @@ public class AetheriaClientMod implements ClientModInitializer {
                             ClientState.triggerLowDurabilityAlert("\u26A0 " + arm.getHoverName().getString().toUpperCase() + " LOW (" + Math.round(pct) + "%)");
                             if (nowMs - lastLowArmorChimeMs > 6000L) {
                                 lastLowArmorChimeMs = nowMs;
-                                try { mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.NOTE_BLOCK_PLING.value(), 0.75F)); } catch (Throwable ignored) {}
+                                try { mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.EXPERIENCE_ORB_PICKUP, 0.65F)); } catch (Throwable ignored) {}
                             }
                             break;
                         }

@@ -36,7 +36,7 @@ public final class WorldOverlaysEngine {
                         pos.set(px + dx, py + dy, pz + dz);
                         above.set(px + dx, py + dy + 1, pz + dz);
                         BlockState st = mc.level.getBlockState(pos);
-                        if (st.isAir() || !st.isCollisionShapeFullBlock(mc.level, pos)) continue;
+                        if (st.isAir() || st.getCollisionShape(mc.level, pos).isEmpty()) continue;
                         BlockState ab = mc.level.getBlockState(above);
                         if (!ab.isAir() || !mc.level.getFluidState(above).isEmpty()) continue;
                         int blkL = mc.level.getBrightness(LightLayer.BLOCK, above);
