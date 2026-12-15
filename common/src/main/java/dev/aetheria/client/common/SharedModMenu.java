@@ -49,6 +49,7 @@ public class SharedModMenu {
         ALL_MODS.add(new ModEntry("hitboxes", "Custom Hitboxes", "pvp", "Customizable 3D hitboxes, eye line & live preview"));
         ALL_MODS.add(new ModEntry("block_break", "Block Break FX", "visuals", "5 custom 3D block breaking animations + preview"));
         ALL_MODS.add(new ModEntry("block_outline", "Block Outline", "visuals", "Custom wireframe & fill on targeted block"));
+        ALL_MODS.add(new ModEntry("ambient_fx", "Ambient Effects", "visuals", "Falling leaves, wind rain & splashes, boat waves, fireflies & birds"));
         ALL_MODS.add(new ModEntry("world_env", "Time & Weather", "visuals", "Client sky time, weather, fog & overlay cleaners"));
         ALL_MODS.add(new ModEntry("particles", "Particles", "pvp", "Crit hit multiplier & clutter particle filters"));
         ALL_MODS.add(new ModEntry("chat_mod", "Chat & Coords", "utility", "Compact dupes, timestamps, mentions & WP picker"));
@@ -206,6 +207,14 @@ public class SharedModMenu {
                     return true;
                 }
             }
+            if (keyCode == 259) {
+                if (searchFocused) { searchQuery = ClientState.deleteLastWord(searchQuery); resetScroll(); return true; }
+                if (seedInputFocused) { seedInput = ClientState.deleteLastWord(seedInput); return true; }
+                if (accountInputFocused) { accountInput = ClientState.deleteLastWord(accountInput); return true; }
+                if (msaInputFocused) { msaInput = ClientState.deleteLastWord(msaInput); return true; }
+                if (waypointInputFocused) { waypointNameInput = ClientState.deleteLastWord(waypointNameInput); return true; }
+                if (titleTextFocused) { titleTextBuf = ClientState.deleteLastWord(titleTextBuf); return true; }
+            }
             if (keyCode == 65) {
                 if (searchFocused) { searchQuery = ""; resetScroll(); return true; }
                 if (seedInputFocused) { seedInput = ""; return true; }
@@ -336,7 +345,8 @@ public class SharedModMenu {
         int panelW = Math.min(isOneClient ? 690 : 650, sw - 16), panelH = Math.min(isOneClient ? 416 : 396, sh - 16);
         int px = (sw - panelW) / 2, py = (sh - panelH) / 2;
 
-        if (!click) g.drawGlassCard(px, py, panelW, panelH, menuRad, panelBg, ClientState.getThemeBorder());
+        if (!click) g.drawSoftShadow(px, py, panelW, panelH, menuRad);
+        g.drawGlassCard(px, py, panelW, panelH, menuRad, panelBg, ClientState.getThemeBorder());
         if (isOneClient) return renderOneClientFrame(g, px, py, panelW, panelH, mx, my, click, actions, accent, accentFg, menuRad);
 
         int topH = 38;
@@ -1293,6 +1303,7 @@ public class SharedModMenu {
         else if ("hitboxes".equals(editingModId)) buildHitboxRows(rows);
         else if ("block_break".equals(editingModId)) buildBlockBreakRows(rows);
         else if ("block_outline".equals(editingModId)) buildBlockOutlineRows(rows);
+        else if ("ambient_fx".equals(editingModId)) buildAmbientFxRows(rows);
         else if ("world_env".equals(editingModId)) buildWorldEnvRows(rows);
         else if ("particles".equals(editingModId)) buildParticlesRows(rows);
         else if ("chat_mod".equals(editingModId)) buildChatModRows(rows);
@@ -1475,6 +1486,7 @@ public class SharedModMenu {
                 rows.add(cycleRow("Animation Curve", "Smooth vs Snappy easing", "ui_anim_curve", ANIM_CURVES));
                 rows.add(boolRow("UI Click Sounds", "Subtle click audio on buttons", "ui_click_sound", true));
                 rows.add(boolRow("Hover Tooltips", "Show descriptive tooltips on hover", "ui_tooltips", true));
+                rows.add(boolRow("Server Safe Mode", "Disable Minimap, Waypoints & Seed Map on multiplayer servers", "server_safe_mode", false));
             }
             rows.add(accordionRow("set_hudg", "GLOBAL HUD EDITOR"));
             if (!foldedAccordions.contains("set_hudg")) {
@@ -1632,6 +1644,18 @@ public class SharedModMenu {
         rows.add(colorRow("Outline Color", "opt:bo_color"));
         rows.add(sliderRow("Fill Opacity", "Inner face tint alpha (0% - 50%)", "bo_fill_alpha", 0.0, 0.50, 0.02, false));
         rows.add(sliderRow("Line Width", "Wireframe thickness (1.0 - 4.0)", "bo_line_width", 1.0, 4.0, 0.5, false));
+    }
+    private void buildAmbientFxRows(List<SettingRow> rows) {
+        rows.add(boolRow("Enable Ambient Effects", "Master toggle for all client-side world ambiance", "amb_enabled", true));
+        rows.add(boolRow("Fluttering Tree Leaves", "Biome-tinted falling leaves with aerodynamic wind flutter", "amb_leaves", true));
+        rows.add(sliderRow("Falling Leaf Density", "Amount of leaves drifting from trees (0.5x - 3.0x)", "amb_leaf_density", 0.5, 3.0, 0.25, false));
+        rows.add(boolRow("Directional Slanted Rain", "Wind-driven slanted rain streaks that respect roofs", "amb_rain_dir", true));
+        rows.add(boolRow("Rain Splashes & Ripples", "Arcing rain droplets and expanding puddle rings", "amb_rain_splashes", true));
+        rows.add(sliderRow("Wind Gust Strength", "Global wind speed affecting rain, leaves & wind streaks", "amb_wind_strength", 0.0, 2.5, 0.1, false));
+        rows.add(boolRow("Visible Wind Ribbons", "Translucent breeze streaks & sunlit pollen motes", "amb_wind_ribbons", true));
+        rows.add(boolRow("Boat Wake Waves", "V-shaped trailing wake waves & bow spray behind boats", "amb_boat_waves", true));
+        rows.add(boolRow("Night Fireflies", "Glowing wandering fireflies over grass, forests & water at night", "amb_fireflies", true));
+        rows.add(boolRow("Soaring Sky Birds", "Animated flocks of birds circling high overhead", "amb_birds", true));
     }
     private void buildWorldEnvRows(List<SettingRow> rows) {
         rows.add(cycleRow("Client Sky Time", "Override sky time locally (Day, Noon, Sunset, Night, Midnight)", "vis_time_mode", TIME_MODES));
@@ -2164,6 +2188,8 @@ public class SharedModMenu {
         if ("ui_menu_rounding".equals(key)) return cfg.getDouble("ui_menu_rounding", 10.0);
         if ("ui_card_width".equals(key)) return cfg.getDouble("ui_card_width", 138);
         if ("ui_anim_speed".equals(key)) return cfg.getDouble("ui_anim_speed", 1.0); if ("ui_scroll_blur_strength".equals(key)) return cfg.getDouble("ui_scroll_blur_strength", 0.65); if ("ui_menu_tint_strength".equals(key)) return cfg.getDouble("ui_menu_tint_strength", 0.0); if ("ui_menu_backdrop_dim".equals(key)) return cfg.getDouble("ui_menu_backdrop_dim", 0.42); if ("ui_menu_opacity".equals(key)) return cfg.getDouble("ui_menu_opacity", 0.90); if ("ui_scroll_blur_strength".equals(key)) return cfg.getDouble("ui_scroll_blur_strength", 0.65);
+        if ("amb_leaf_density".equals(key)) return cfg.getDouble("amb_leaf_density", 1.2);
+        if ("amb_wind_strength".equals(key)) return cfg.getDouble("amb_wind_strength", 1.0);
         if ("util_fullbright_level".equals(key)) return cfg.getDouble("util_fullbright_level", 12.0);
         if ("xhair_pixel_scale".equals(key)) return cfg.getDouble("pvp_xhair_pixel_scale", 1);
         if ("xhair_size".equals(key)) return cfg.getDouble("pvp_xhair_size", 6);
@@ -2235,6 +2261,7 @@ public class SharedModMenu {
         else if ("ui_menu_rounding".equals(key)) cfg.setOption("ui_menu_rounding", Integer.valueOf((int) Math.round(snapped)));
         else if ("ui_card_width".equals(key)) cfg.setOption("ui_card_width", Integer.valueOf((int) Math.round(snapped)));
         else if ("ui_anim_speed".equals(key)) cfg.setOption("ui_anim_speed", Double.valueOf(Math.round(snapped * 10.0) / 10.0)); else if ("ui_scroll_blur_strength".equals(key) || "ui_menu_tint_strength".equals(key) || "ui_menu_backdrop_dim".equals(key) || "ui_menu_opacity".equals(key)) cfg.setOption(key, Double.valueOf(Math.round(snapped * 100.0) / 100.0)); else if ("ui_scroll_blur_strength".equals(key)) cfg.setOption("ui_scroll_blur_strength", Double.valueOf(Math.round(snapped * 100.0) / 100.0));
+        else if ("amb_leaf_density".equals(key) || "amb_wind_strength".equals(key)) cfg.setOption(key, Double.valueOf(Math.round(snapped * 100.0) / 100.0));
         else if ("util_fullbright_level".equals(key)) cfg.setOption("util_fullbright_level", Double.valueOf(Math.round(snapped * 10.0) / 10.0));
         else if ("xhair_pixel_scale".equals(key)) cfg.setOption("pvp_xhair_pixel_scale", Integer.valueOf((int) Math.round(snapped)));
         else if ("xhair_size".equals(key)) cfg.setOption("pvp_xhair_size", Integer.valueOf((int) Math.round(snapped)));
@@ -2319,6 +2346,7 @@ public class SharedModMenu {
         if ("hitboxes".equals(id)) return cfg.getBool("hb_enabled", false);
         if ("block_break".equals(id)) return cfg.getBool("bb_enabled", false);
         if ("block_outline".equals(id)) return cfg.getBool("bo_enabled", false);
+        if ("ambient_fx".equals(id)) return cfg.getBool("amb_enabled", true);
         if ("world_env".equals(id)) return !"vanilla".equalsIgnoreCase(cfg.getString("vis_time_mode", "vanilla")) || !"vanilla".equalsIgnoreCase(cfg.getString("vis_weather_mode", "vanilla")) || cfg.getBool("vis_no_fog", false) || cfg.getBool("vis_clear_lava_water", false) || cfg.getBool("vis_no_pumpkin", false) || cfg.getBool("vis_no_spyglass", false) || cfg.getBool("vis_no_portal_overlay", false) || cfg.getBool("vis_no_vignette", false);
         if ("particles".equals(id)) return cfg.getDouble("part_crit_mult", 1.0) > 1.1 || cfg.getBool("part_hide_rain", false) || cfg.getBool("part_hide_portal", false) || cfg.getBool("part_hide_dust", false);
         if ("chat_mod".equals(id)) return cfg.getBool("chat_coord_picker", true) || cfg.getBool("chat_compact", true) || cfg.getBool("chat_timestamps", false) || cfg.getBool("chat_mention_highlight", true);
@@ -2341,6 +2369,7 @@ public class SharedModMenu {
         else if ("hitboxes".equals(id)) cfg.setOption("hb_enabled", Boolean.valueOf(!cfg.getBool("hb_enabled", false)));
         else if ("block_break".equals(id)) cfg.setOption("bb_enabled", Boolean.valueOf(!cfg.getBool("bb_enabled", false)));
         else if ("block_outline".equals(id)) cfg.setOption("bo_enabled", Boolean.valueOf(!cfg.getBool("bo_enabled", false)));
+        else if ("ambient_fx".equals(id)) cfg.setOption("amb_enabled", Boolean.valueOf(!cfg.getBool("amb_enabled", true)));
         else if ("world_env".equals(id)) cfg.setOption("vis_no_fog", Boolean.valueOf(!cfg.getBool("vis_no_fog", false)));
         else if ("particles".equals(id)) cfg.setOption("part_crit_mult", Integer.valueOf(cfg.getDouble("part_crit_mult", 1.0) > 1.1 ? 1 : 2));
         else if ("chat_mod".equals(id)) cfg.setOption("chat_coord_picker", Boolean.valueOf(!cfg.getBool("chat_coord_picker", true)));

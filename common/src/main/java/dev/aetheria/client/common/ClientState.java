@@ -457,6 +457,18 @@ public final class ClientState {
         if (hex == null || hex.isEmpty()) return fallback;
         try { return 0xFF000000 | Integer.parseInt(hex.startsWith("#") ? hex.substring(1) : hex, 16); } catch (Exception e) { return fallback; }
     }
+    public static boolean isServerSafeRestricted() {
+        if (!ClientConfig.get().getBool("server_safe_mode", false)) return false;
+        String wk = currentWorldKey == null ? "" : currentWorldKey.toLowerCase();
+        return wk.startsWith("srv:");
+    }
+    public static String deleteLastWord(String s) {
+        if (s == null || s.isEmpty()) return "";
+        int i = s.length();
+        while (i > 0 && Character.isWhitespace(s.charAt(i - 1))) i--;
+        while (i > 0 && !Character.isWhitespace(s.charAt(i - 1))) i--;
+        return s.substring(0, i);
+    }
     public static String toHexColor(int argb) { return String.format("#%06x", Integer.valueOf(argb & 0x00FFFFFF)); }
     public static float[] rgbToHsb(int argb) {
         float r = ((argb >>> 16) & 0xFF) / 255.0F, g = ((argb >>> 8) & 0xFF) / 255.0F, b = (argb & 0xFF) / 255.0F;

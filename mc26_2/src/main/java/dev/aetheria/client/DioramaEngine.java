@@ -129,6 +129,7 @@ public final class DioramaEngine {
         return id;
     }
 
+    public static synchronized void snapshotPaletteInto(List<BlockVisual> dest) { dest.clear(); dest.addAll(PALETTE); }
     public static String matName(int matId) {
         return (matId >= 0 && matId < PALETTE.size()) ? PALETTE.get(matId).name : "Terrain";
     }
@@ -665,6 +666,227 @@ public final class DioramaEngine {
             else { curT = tMaxZ; tMaxZ += tDeltaZ; wz += stepZ; }
         }
         return null;
+    }
+
+    public static boolean drawScene(GuiGraphicsExtractor g, Minecraft mc, int x, int y, int w, int h,
+                                    Map<Long, Chunk3D> sceneChunks, List<BlockVisual> scenePalette, String dim,
+                                    double targetX, double targetY, double targetZ,
+                                    double yawDeg, double pitchDeg, double distance, double fovDeg,
+                                    int lightMode, boolean includePlayer, float playerYawDeg) {
+        if (g == null || mc == null || sceneChunks == null || sceneChunks.isEmpty()) return false;
+        ensureTex(mc, w, h);
+
+        long now = System.currentTimeMillis();
+        boolean camChanged = dirtyFlag || Math.abs(targetX - lastTx) > 0.02 || Math.abs(targetY - lastTy) > 0.02
+                || Math.abs(targetZ - lastTz) > 0.02 || Math.abs(yawDeg - lastYaw) > 0.04
+                || Math.abs(pitchDeg - lastPitch) > 0.04 || Math.abs(distance - lastDist) > 0.04
+                || lightMode != lastLightMode || texW != lastRenderW || texH != lastRenderH;
+
+        if (camChanged && (now - lastRenderMs >= 16L)) {
+            dirtyFlag = false;
+            lastTx = targetX; lastTy = targetY; lastTz = targetZ;
+            lastYaw = yawDeg; lastPitch = pitchDeg; lastDist = distance;
+            lastLightMode = lightMode; lastRenderW = texW; lastRenderH = texH;
+            lastRenderMs = now;
+
+            List<BlockVisual> pal = (scenePalette != null && !scenePalette.isEmpty()) ? scenePalette : PALETTE;
+            renderSceneInternal(mc, texW, texH, sceneChunks, pal, dim, targetX, targetY, targetZ, yawDeg, pitchDeg, distance, fovDeg, lightMode, includePlayer, playerYawDeg);
+            NativeImage ni = dynTex.getPixels();
+            if (ni != null) {
+                for (int py = 0; py < texH; py++) {
+                    int row = py * texW;
+                    for (int px = 0; px < texW; px++) ni.setPixel(px, py, colorBuf[row + px]);
+                }
+                dynTex.upload();
+            }
+        }
+        if (nearestSampler != null) g.blit(dynTex.getTextureView(), nearestSampler, x, y, x + w, y + h, 0.0F, 1.0F, 0.0F, 1.0F);
+        else g.blit(net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED, TEX_ID, x, y, 0.0F, 0.0F, w, h, texW, texH, texW, texH, 0xFFFFFFFF);
+        return true;
+    }
+
+    private static void renderSceneInternal(Minecraft mc, int rw, int rh,
+                                            Map<Long, Chunk3D> sceneChunks, List<BlockVisual> pal, String dim,
+                                            double targetX, double targetY, double targetZ,
+                                            double yawDeg, double pitchDeg, double distance, double fovDeg,
+                                            int lightMode, boolean includePlayer, float playerYawDeg) {
+        boolean isNether = "minecraft:the_nether".equals(dim), isEnd = "minecraft:the_end".equals(dim);
+        int effLight = lightMode <= 0 ? 1 : lightMode;
+        int skyTop = isNether ? 0xFF280A0C : (isEnd ? 0xFF070510 : (effLight == 2 ? 0xFF1E1B4B : (effLight == 3 ? 0xFF050818 : 0xFF2B67D9)));
+        int skyHor = isNether ? 0xFF52181B : (isEnd ? 0xFF1A1030 : (effLight == 2 ? 0xFFFB923C : (effLight == 3 ? 0xFF172554 : 0xFF9AC8FC)));
+        double sunBri = isNether ? 0.45 : (isEnd ? 0.52 : (effLight == 2 ? 0.85 : (effLight == 3 ? 0.24 : 0.78)));
+        double ambBri = isNether ? 0.58 : (isEnd ? 0.52 : (effLight == 2 ? 0.42 : (effLight == 3 ? 0.26 : 0.56)));
+
+        double yr = Math.toRadians(yawDeg), pr = Math.toRadians(pitchDeg);
+        float fx = (float) (Math.sin(yr) * Math.cos(pr)), fy = (float) (-Math.sin(pr)), fz = (float) (-Math.cos(yr) * Math.cos(pr));
+        float rx = (float) Math.cos(yr), rz = (float) Math.sin(yr);
+        float ux = (float) (Math.sin(yr) * Math.sin(pr)), uy = (float) Math.cos(pr), uz = (float) (-Math.cos(yr) * Math.sin(pr));
+        float camX = (float) (targetX - fx * distance), camY = (float) (targetY - fy * distance), camZ = (float) (targetZ - fz * distance);
+        float tanHalf = (float) Math.tan(Math.toRadians(fovDeg) * 0.5), aspect = rw / (float) rh;
+        float projX = (rw * 0.5F) / (tanHalf * aspect), projY = (rh * 0.5F) / tanHalf, halfW = rw * 0.5F, halfH = rh * 0.5F;
+
+        for (int py = 0; py < rh; py++) {
+            int rowCol = ClientState.lerpColor(skyTop, skyHor, (float) Math.pow(py / (float) Math.max(1, rh - 1), 1.6));
+            int row = py * rw;
+            Arrays.fill(colorBuf, row, row + rw, rowCol);
+            Arrays.fill(depthBuf, row, row + rw, Float.MAX_VALUE);
+        }
+
+        List<ChunkMesh> meshes = new ArrayList<ChunkMesh>();
+        int totalQuads = 0;
+        for (Map.Entry<Long, Chunk3D> e : sceneChunks.entrySet()) {
+            long ck = e.getKey().longValue();
+            int cx = (int) (ck >> 32), cz = (int) ck;
+            Chunk3D ch = e.getValue();
+            if (ch.mesh == null) ch.mesh = buildChunkMesh(ch, cx, cz);
+            if (ch.mesh.quadCount > 0) { meshes.add(ch.mesh); totalQuads += ch.mesh.quadCount; }
+        }
+        if (totalQuads > 0) {
+            final float[] pData = new float[totalQuads * 16];
+            final int[] pMeta = new int[totalQuads * 4];
+            int pqCount = 0;
+            for (int mi = 0; mi < meshes.size(); mi++) {
+                ChunkMesh cm = meshes.get(mi); float[] v = cm.verts; int[] mt = cm.meta;
+                for (int q = 0; q < cm.quadCount; q++) {
+                    int vi = q * 12;
+                    float dx0 = v[vi] - camX, dy0 = v[vi + 1] - camY, dz0 = v[vi + 2] - camZ, cz0 = dx0 * fx + dy0 * fy + dz0 * fz;
+                    float dx1 = v[vi + 3] - camX, dy1 = v[vi + 4] - camY, dz1 = v[vi + 5] - camZ, cz1 = dx1 * fx + dy1 * fy + dz1 * fz;
+                    float dx2 = v[vi + 6] - camX, dy2 = v[vi + 7] - camY, dz2 = v[vi + 8] - camZ, cz2 = dx2 * fx + dy2 * fy + dz2 * fz;
+                    float dx3 = v[vi + 9] - camX, dy3 = v[vi + 10] - camY, dz3 = v[vi + 11] - camZ, cz3 = dx3 * fx + dy3 * fy + dz3 * fz;
+                    if (cz0 <= 0.8F || cz1 <= 0.8F || cz2 <= 0.8F || cz3 <= 0.8F) continue;
+                    float iz0 = 1.0F / cz0, iz1 = 1.0F / cz1, iz2 = 1.0F / cz2, iz3 = 1.0F / cz3;
+                    float sx0 = halfW + (dx0 * rx + dz0 * rz) * projX * iz0, sy0 = halfH - (dx0 * ux + dy0 * uy + dz0 * uz) * projY * iz0;
+                    float sx1 = halfW + (dx1 * rx + dz1 * rz) * projX * iz1, sy1 = halfH - (dx1 * ux + dy1 * uy + dz1 * uz) * projY * iz1;
+                    float sx2 = halfW + (dx2 * rx + dz2 * rz) * projX * iz2, sy2 = halfH - (dx2 * ux + dy2 * uy + dz2 * uz) * projY * iz2;
+                    float sx3 = halfW + (dx3 * rx + dz3 * rz) * projX * iz3, sy3 = halfH - (dx3 * ux + dy3 * uy + dz3 * uz) * projY * iz3;
+                    float minX = Math.min(Math.min(sx0, sx1), Math.min(sx2, sx3)), maxX = Math.max(Math.max(sx0, sx1), Math.max(sx2, sx3));
+                    float minY = Math.min(Math.min(sy0, sy1), Math.min(sy2, sy3)), maxY = Math.max(Math.max(sy0, sy1), Math.max(sy2, sy3));
+                    if (maxX < 0 || minX >= rw || maxY < 0 || minY >= rh) continue;
+                    int pi = pqCount * 16;
+                    pData[pi] = sx0; pData[pi+1] = sy0; pData[pi+2] = iz0; pData[pi+3] = sx1; pData[pi+4] = sy1; pData[pi+5] = iz1;
+                    pData[pi+6] = sx2; pData[pi+7] = sy2; pData[pi+8] = iz2; pData[pi+9] = sx3; pData[pi+10] = sy3; pData[pi+11] = iz3;
+                    pData[pi+12] = minY; pData[pi+13] = maxY; pData[pi+14] = minX; pData[pi+15] = maxX;
+                    int mOff = q * 4, pmo = pqCount * 4;
+                    pMeta[pmo] = mt[mOff]; pMeta[pmo+1] = mt[mOff+1]; pMeta[pmo+2] = mt[mOff+2]; pMeta[pmo+3] = mt[mOff+3];
+                    pqCount++;
+                }
+            }
+            final int fCount = pqCount, strips = 8;
+            IntStream.range(0, strips).parallel().forEach(s -> {
+                int yStart = (s * rh) / strips, yEnd = ((s + 1) * rh) / strips;
+                for (int q = 0; q < fCount; q++) {
+                    int pi = q * 16, pmo = q * 4;
+                    if (pMeta[pmo+1] == 6 || pData[pi+13] < yStart || pData[pi+12] >= yEnd) continue;
+                    rasterizeQuadWithPal(pal, pData, pi, pMeta[pmo], pMeta[pmo+1], pMeta[pmo+2], pMeta[pmo+3], rw, yStart, yEnd, sunBri, ambBri, effLight, false);
+                }
+                for (int q = 0; q < fCount; q++) {
+                    int pi = q * 16, pmo = q * 4;
+                    if (pMeta[pmo+1] != 6 || pData[pi+13] < yStart || pData[pi+12] >= yEnd) continue;
+                    rasterizeQuadWithPal(pal, pData, pi, pMeta[pmo], 6, pMeta[pmo+2], pMeta[pmo+3], rw, yStart, yEnd, sunBri, ambBri, effLight, true);
+                }
+            });
+        }
+
+        // Render your real 3D voxel Player standing right in the terrain!
+        if (includePlayer) {
+            int gx = (int) Math.floor(targetX), gz = (int) Math.floor(targetZ);
+            Chunk3D ch = sceneChunks.get(Long.valueOf((((long) (gx >> 4)) << 32) | ((gz >> 4) & 0xFFFFFFFFL)));
+            int groundY = (int) Math.round(targetY - 1.0);
+            if (ch != null) {
+                int idx = ((gz & 15) << 4) | (gx & 15);
+                int ty = ch.primaryTopY(idx), wy = ch.waterTopY[idx];
+                int best = Math.max(ty, wy);
+                if (best > Short.MIN_VALUE) groundY = best + 1;
+            }
+            String uName = mc.getUser() != null ? mc.getUser().getName() : "Player";
+            String uId = mc.getUser() != null && mc.getUser().getProfileId() != null ? mc.getUser().getProfileId().toString() : "";
+            int[] skin64 = PlayerHeadCache.getSkin64(mc, uName, uId);
+            drawVoxelPlayer3D(skin64, (float) targetX, (float) groundY, (float) targetZ, playerYawDeg, camX, camY, camZ, fx, fy, fz, rx, rz, ux, uy, uz, projX, projY, halfW, halfH, rw, rh);
+        }
+    }
+
+    private static void rasterizeQuadWithPal(List<BlockVisual> pal, float[] p, int pi, int matId, int face, int tint, int extra,
+                                             int rw, int yStart, int yEnd, double sunBri, double ambBri, int effLight, boolean isWater) {
+        BlockVisual vis = (matId >= 0 && matId < pal.size()) ? pal.get(matId) : pal.get(0);
+        int[] tex = (face <= 1 || face == 6) ? vis.topTex : vis.sideTex;
+        double shade;
+        if (vis.emissive) shade = 1.05;
+        else if (face == 0) shade = ambBri + sunBri * 0.95;
+        else if (face == 1) shade = ambBri * 0.65;
+        else if (face == 2 || face == 3) shade = (ambBri + sunBri * 0.55) * 0.82;
+        else if (face == 6) shade = (ambBri + sunBri * 0.75) * Math.max(0.45, 1.0 - extra * 0.055);
+        else shade = (ambBri + sunBri * 0.45) * 0.74;
+        if (!isWater && extra > 1 && !vis.emissive) shade += (extra / 15.0) * (effLight == 3 ? 0.90 : 0.40);
+        int shade256 = Math.max(24, Math.min(340, (int) Math.round(shade * 256.0)));
+        boolean applyTint = !isWater && (vis.tintMode == 2 || (vis.tintMode == 1 && face == 0));
+        int tr = (tint >> 16) & 0xFF, tg = (tint >> 8) & 0xFF, tb = tint & 0xFF;
+        float wAlpha = isWater ? Math.max(0.42F, Math.min(0.84F, 0.36F + extra * 0.07F)) : 0.0F;
+        rasterizeTri(p[pi], p[pi+1], p[pi+2], 0, 1, p[pi+3], p[pi+4], p[pi+5], 1, 1, p[pi+6], p[pi+7], p[pi+8], 1, 0, tex, applyTint, tr, tg, tb, shade256, isWater, wAlpha, rw, yStart, yEnd);
+        rasterizeTri(p[pi], p[pi+1], p[pi+2], 0, 1, p[pi+6], p[pi+7], p[pi+8], 1, 0, p[pi+9], p[pi+10], p[pi+11], 0, 0, tex, applyTint, tr, tg, tb, shade256, isWater, wAlpha, rw, yStart, yEnd);
+    }
+
+    private static void drawVoxelPlayer3D(int[] skin64, float px, float py, float pz, float pYawDeg,
+                                          float camX, float camY, float camZ, float fx, float fy, float fz,
+                                          float rx, float rz, float ux, float uy, float uz,
+                                          float projX, float projY, float halfW, float halfH, int rw, int rh) {
+        double a = Math.toRadians(pYawDeg);
+        float c = (float) Math.cos(a), s = (float) Math.sin(a);
+        float breath = (float) Math.sin(System.currentTimeMillis() / 650.0) * 0.02F;
+        // Scale 1 player = 1.8 blocks tall (1px = 0.05625 blocks)
+        float u = 0.05625F;
+        // Legs: Right (-2*u), Left (+2*u), y=0..12*u
+        drawSkinBox(skin64, 4, 20, 4, 12, 4,  px, py, pz, -2*u, 6*u, 0, 4*u, 12*u, 4*u, c, s, camX, camY, camZ, fx, fy, fz, rx, rz, ux, uy, uz, projX, projY, halfW, halfH, rw, rh);
+        drawSkinBox(skin64, 20, 52, 4, 12, 4, px, py, pz,  2*u, 6*u, 0, 4*u, 12*u, 4*u, c, s, camX, camY, camZ, fx, fy, fz, rx, rz, ux, uy, uz, projX, projY, halfW, halfH, rw, rh);
+        // Body: y=12..24*u
+        drawSkinBox(skin64, 20, 20, 8, 12, 4, px, py, pz, 0, 18*u, 0, 8*u, 12*u, 4*u, c, s, camX, camY, camZ, fx, fy, fz, rx, rz, ux, uy, uz, projX, projY, halfW, halfH, rw, rh);
+        // Arms: Right (-6*u), Left (+6*u), y=12..24*u
+        drawSkinBox(skin64, 44, 20, 4, 12, 4, px, py, pz, -6*u, 18*u + breath, 0, 4*u, 12*u, 4*u, c, s, camX, camY, camZ, fx, fy, fz, rx, rz, ux, uy, uz, projX, projY, halfW, halfH, rw, rh);
+        drawSkinBox(skin64, 36, 52, 4, 12, 4, px, py, pz,  6*u, 18*u - breath, 0, 4*u, 12*u, 4*u, c, s, camX, camY, camZ, fx, fy, fz, rx, rz, ux, uy, uz, projX, projY, halfW, halfH, rw, rh);
+        // Head: y=24..32*u + Hat
+        drawSkinBox(skin64, 8, 8, 8, 8, 8,    px, py, pz, 0, 28*u + breath * 0.5F, 0, 8*u, 8*u, 8*u, c, s, camX, camY, camZ, fx, fy, fz, rx, rz, ux, uy, uz, projX, projY, halfW, halfH, rw, rh);
+    }
+
+    private static void drawSkinBox(int[] skin64, int texX, int texY, int tw, int th, int td,
+                                    float px, float py, float pz, float ox, float oy, float oz, float bw, float bh, float bd,
+                                    float c, float s, float camX, float camY, float camZ, float fx, float fy, float fz,
+                                    float rx, float rz, float ux, float uy, float uz, float projX, float projY, float halfW, float halfH, int rw, int rh) {
+        float hw = bw * 0.5F, hh = bh * 0.5F, hd = bd * 0.5F;
+        // Build 6 faces of the rotated box (front +Z, back -Z, right +X, left -X, top +Y)
+        float[][] faces = {
+            {-hw,-hh, hd,  hw,-hh, hd,  hw, hh, hd, -hw, hh, hd, texX, texY, tw, th, 1.0F},
+            { hw,-hh,-hd, -hw,-hh,-hd, -hw, hh,-hd,  hw, hh,-hd, texX+tw+td, texY, tw, th, 0.78F},
+            { hw,-hh, hd,  hw,-hh,-hd,  hw, hh,-hd,  hw, hh, hd, texX+tw, texY, td, th, 0.88F},
+            {-hw,-hh,-hd, -hw,-hh, hd, -hw, hh, hd, -hw, hh,-hd, texX-td, texY, td, th, 0.82F},
+            {-hw, hh, hd,  hw, hh, hd,  hw, hh,-hd, -hw, hh,-hd, texX, texY-td, tw, td, 1.05F}
+        };
+        for (float[] f : faces) {
+            float[] sx = new float[4], sy = new float[4], iz = new float[4];
+            boolean ok = true;
+            for (int v = 0; v < 4; v++) {
+                float lx = ox + f[v * 3], ly = oy + f[v * 3 + 1], lz = oz + f[v * 3 + 2];
+                float wx = px + (lx * c - lz * s), wy = py + ly, wz = pz + (lx * s + lz * c);
+                float dx = wx - camX, dy = wy - camY, dz = wz - camZ;
+                float cz = dx * fx + dy * fy + dz * fz;
+                if (cz <= 0.5F) { ok = false; break; }
+                iz[v] = 1.0F / cz;
+                sx[v] = halfW + (dx * rx + dz * rz) * projX * iz[v];
+                sy[v] = halfH - (dx * ux + dy * uy + dz * uz) * projY * iz[v];
+            }
+            if (!ok) continue;
+            int tx0 = Math.max(0, (int) f[12]), ty0 = Math.max(0, (int) f[13]), stw = (int) f[14], sth = (int) f[15];
+            int[] subTex = new int[256];
+            for (int py0 = 0; py0 < 16; py0++) {
+                int sy0 = Math.min(63, ty0 + (py0 * sth) / 16);
+                for (int px0 = 0; px0 < 16; px0++) {
+                    int sx0 = Math.min(63, tx0 + (px0 * stw) / 16);
+                    int col = skin64[sy0 * 64 + sx0];
+                    subTex[py0 * 16 + px0] = ((col >>> 24) & 0xFF) < 16 ? 0xFF3A3A48 : col;
+                }
+            }
+            int sh256 = Math.round(f[16] * 256.0F);
+            rasterizeTri(sx[0], sy[0], iz[0], 0, 1, sx[1], sy[1], iz[1], 1, 1, sx[2], sy[2], iz[2], 1, 0, subTex, false, 255, 255, 255, sh256, false, 0, rw, 0, rh);
+            rasterizeTri(sx[0], sy[0], iz[0], 0, 1, sx[2], sy[2], iz[2], 1, 0, sx[3], sy[3], iz[3], 0, 0, subTex, false, 255, 255, 255, sh256, false, 0, rw, 0, rh);
+        }
     }
 
     private static int clamp255(double v) { return v <= 0.0 ? 0 : (v >= 255.0 ? 255 : (int) Math.round(v)); }

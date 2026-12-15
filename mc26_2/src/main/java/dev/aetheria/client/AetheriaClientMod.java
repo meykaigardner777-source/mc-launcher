@@ -121,6 +121,7 @@ public class AetheriaClientMod implements ClientModInitializer {
                 if (changed) cfg.save();
             }
             MapEngine.tick(mc);
+            AmbientEffectsEngine.tick(mc);
             if (!cfg.getBool("perf_unfocused_fps", true) || mc.isWindowActive()) McBridge.emitWorldGizmos(mc);
         }
         ClientState.tickComboTimeout();

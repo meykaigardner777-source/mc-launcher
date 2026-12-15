@@ -15,7 +15,9 @@ public class SharedWorldMap {
     private static final double DIORAMA_DEFAULT_PITCH = 25.0;
     private static final double DIORAMA_FOV = 60.0;
 
-    private boolean initialized = false, wpPopupOpen = false, seedPopupOpen = false;
+    private boolean initialized = false, wpPopupOpen = false, seedPopupOpen = false, bgSlotPopupOpen = false;
+    private long bgSavedFlashUntilMs = 0L;
+    private String bgSavedFlashText = "";
     private int dragBtn = -1; // 0=pan, 1=orbit yaw, 2=tilt pitch
     private boolean showWaypoints = true;
     private int dioramaPolicy = 0; // 0=Auto, 1=Force 3D, 2=Force 2D
@@ -189,6 +191,7 @@ public class SharedWorldMap {
         drawOrHandleTopBar(g, d, sw, sh, mx, my, false, null, accent, accentFg, render3d, hoveredBlock);
         if (wpPopupOpen) drawOrHandleQuickWpBar(g, d, sw, mx, my, false, accent, accentFg);
         if (seedPopupOpen) drawOrHandleSeedBar(g, d, sw, mx, my, false, accent, accentFg);
+        if (bgSlotPopupOpen) drawOrHandleBgSlotModal(g, d, sw, sh, mx, my, false, accent, accentFg);
 
         String hint = render3d
             ? String.format("DIORAMA 3D (%.0f\u00b0 | %.0fm away) | LDrag/WASD=Pan | RDrag/QE=Orbit | MidDrag/\u2191\u2193=Tilt | Scroll=Zoom | RClick=WP", Double.valueOf(smoothCamPitch), Double.valueOf(smoothCamDist))
@@ -290,6 +293,9 @@ public class SharedWorldMap {
         if (btn == 0 && seedPopupOpen && drawOrHandleSeedBar(g, d, sw, (int) mx, (int) my, true, ClientState.getAccentColor(), ClientState.getAccentFg())) {
             return true;
         }
+        if (btn == 0 && bgSlotPopupOpen && drawOrHandleBgSlotModal(g, d, sw, sh, (int) mx, (int) my, true, ClientState.getAccentColor(), ClientState.getAccentFg())) {
+            return true;
+        }
 
         ClientConfig cfg = ClientConfig.get();
         if (cfg.getBool("minimap_structures", true) && (btn == 0 || btn == 1)) {
@@ -318,6 +324,7 @@ public class SharedWorldMap {
 
         wpPopupOpen = false;
         seedPopupOpen = false;
+        bgSlotPopupOpen = false;
         dragBtn = btn;
         dragMovedSignificant = false;
         dragStartMx = mx; dragStartMy = my;
@@ -463,6 +470,45 @@ public class SharedWorldMap {
         return true;
     }
 
+    private boolean drawOrHandleBgSlotModal(UiBridge.UiDraw g, UiBridge.HudData d, int sw, int sh, int mx, int my, boolean click, int accent, int accentFg) {
+        int pw = Math.min(430, sw - 24), ph = 204, px = (sw - pw) / 2, py = (sh - ph) / 2;
+        if (click && (mx < px || mx > px + pw || my < py || my > py + ph)) { bgSlotPopupOpen = false; return true; }
+        if (!click) {
+            g.drawSoftShadow(px, py, pw, ph, 10);
+            g.drawGlassCard(px, py, pw, ph, 10, 0xF20D0F18, accent);
+            g.text("Custom Title Backgrounds (5/5 Slots Full)", px + 14, py + 12, ClientState.UI_TEXT, false);
+            g.text("Pick a slot to replace with your current 3D Diorama location", px + 14, py + 24, ClientState.UI_TEXT_MUTED, false);
+        }
+        if (btn(g, px + pw - 24, py + 8, 16, 16, "x", 0xFF3B1A1E, 0xFFFFFFFF, mx, my, click)) { bgSlotPopupOpen = false; return true; }
+
+        String[] slots = g.getCustomBgSlots();
+        int ry = py + 42;
+        for (int i = 0; i < 5; i++) {
+            String info = (slots != null && i < slots.length && slots[i] != null && !slots[i].isEmpty()) ? slots[i] : "Empty Slot";
+            if (!click) {
+                g.drawGlassCard(px + 12, ry, pw - 24, 26, 5, 0xFF151824, ClientState.UI_BORDER);
+                g.text((i + 1) + ". " + trimText(g, info, pw - 190), px + 20, ry + 9, ClientState.UI_TEXT, false);
+            }
+            if (btn(g, px + pw - 156, ry + 4, 48, 18, "Use", 0xFF1C2333, ClientState.UI_TEXT, mx, my, click)) {
+                ClientConfig.get().setOption("title_bg_style", "custom_bg_" + (i + 1));
+                bgSlotPopupOpen = false; return true;
+            }
+            if (btn(g, px + pw - 104, ry + 4, 58, 18, "Replace", accent, accentFg, mx, my, click)) {
+                double ePitch = 89.5 - (89.5 - smoothCamPitch) * dioramaBlend;
+                String autoName = d.dimensionId().replace("minecraft:", "") + " (" + (int) Math.round(smoothCx) + ", " + (int) Math.round(smoothCz) + ")";
+                g.saveDioramaAsTitleBg(i, autoName, smoothCx, smoothTargetY, smoothCz, smoothCamYaw, ePitch, smoothCamDist, lightMode);
+                bgSavedFlashText = "BG #" + (i + 1) + "!";
+                bgSavedFlashUntilMs = System.currentTimeMillis() + 2200L;
+                bgSlotPopupOpen = false; return true;
+            }
+            if (btn(g, px + pw - 42, ry + 4, 24, 18, "Del", 0xFF3B1A1E, 0xFFFFFFFF, mx, my, click)) {
+                g.deleteCustomBgSlot(i); return true;
+            }
+            ry += 30;
+        }
+        return true;
+    }
+
     private boolean drawOrHandleSeedBar(UiBridge.UiDraw g, UiBridge.HudData d, int sw, int mx, int my, boolean click, int accent, int accentFg) {
         int pw = Math.min(440, sw - 20), px = (sw - pw) / 2, py = 36, ph = 38;
         if (click && (mx < px || mx > px + pw || my < py || my > py + ph)) return false;
@@ -537,7 +583,7 @@ public class SharedWorldMap {
         int curWz = (render3d && hoveredBlock != null) ? hoveredBlock[2] : (int) Math.round(centerZ + (my - sh * 0.5) * blocksPerPx);
         String coordStr = (render3d && hoveredBlock != null) ? ("X:" + curWx + " Y:" + hoveredBlock[1] + " Z:" + curWz) : ("X:" + curWx + " Z:" + curWz);
 
-        int btnsWidth = g.supports3dDiorama() ? (render3d ? 550 : 498) : 454;
+        int btnsWidth = g.supports3dDiorama() ? (render3d ? 622 : 498) : 454;
         if (!click) {
             g.drawGlassCard(bx, by, barW, bh, 8, 0xDC09090B, ClientState.UI_BORDER);
             String info = (render3d ? "3D " : "MAP ") + coordStr + " [" + ClientState.getActiveSeedMode() + "]";
@@ -573,6 +619,21 @@ public class SharedWorldMap {
             }
             rx -= 49;
             if (render3d) {
+                boolean flash = System.currentTimeMillis() < bgSavedFlashUntilMs;
+                String sbTxt = flash ? bgSavedFlashText : "Set BG";
+                if (btn(g, rx - 58, y0, 58, 16, sbTxt, flash ? 0xFF10B981 : (bgSlotPopupOpen ? accent : 0xFF1F2937), flash ? 0xFF042F2E : (bgSlotPopupOpen ? accentFg : ClientState.UI_TEXT), mx, my, click)) {
+                    double ePitch = 89.5 - (89.5 - smoothCamPitch) * dioramaBlend;
+                    String autoName = d.dimensionId().replace("minecraft:", "") + " (" + (int) Math.round(smoothCx) + ", " + (int) Math.round(smoothCz) + ")";
+                    int savedSlot = g.saveDioramaAsTitleBg(-1, autoName, smoothCx, smoothTargetY, smoothCz, smoothCamYaw, ePitch, smoothCamDist, lightMode);
+                    if (savedSlot >= 0) {
+                        bgSavedFlashText = "BG #" + (savedSlot + 1) + "!";
+                        bgSavedFlashUntilMs = System.currentTimeMillis() + 2200L;
+                    } else {
+                        bgSlotPopupOpen = true; wpPopupOpen = false; seedPopupOpen = false;
+                    }
+                    return true;
+                }
+                rx -= 61;
                 if (btn(g, rx - 48, y0, 48, 16, LIGHT_LABELS[lightMode], 0xFF1C2333, ClientState.UI_TEXT, mx, my, click)) {
                     lightMode = (lightMode + 1) % LIGHT_LABELS.length;
                     return true;

@@ -146,6 +146,7 @@ public final class McBridge {
 
     public static void emitWorldGizmos(Minecraft mc) {
         if (mc.player == null || mc.level == null) return;
+        AmbientEffectsEngine.emitGizmos(mc);
         ClientConfig cfg = ClientConfig.get();
         String curDim = mc.level.dimension().identifier().toString();
 
@@ -313,10 +314,11 @@ public final class McBridge {
             @Override public String getLiveServerMotd(String address) { return ServerListBridge.getLiveMotd(address); }
             @Override public boolean supportsPlayerHead() { return true; }
             @Override public void drawPlayerHead(String name, String uuid, int x, int y, int size) {
-                if (g == null || mc.getConnection() == null || name == null || name.isEmpty()) return;
+                if (g == null || mc == null || name == null || name.isEmpty()) return;
                 try {
-                    PlayerInfo pi = mc.getConnection().getPlayerInfo(name);
-                    if (pi != null) { net.minecraft.client.gui.components.PlayerFaceExtractor.extractRenderState(g, pi.getSkin(), x, y, size); }
+                    PlayerInfo pi = mc.getConnection() != null ? mc.getConnection().getPlayerInfo(name) : null;
+                    if (pi != null) { net.minecraft.client.gui.components.PlayerFaceExtractor.extractRenderState(g, pi.getSkin(), x, y, size); return; }
+                    PlayerHeadCache.drawHead(g, mc, name, uuid, x, y, size);
                 } catch (Throwable ignored) {}
             }
             @Override public boolean drawTitleBackground(String style, int sw, int sh, float parX, float parY, int accent, double speed, double blur, double dim, String panoPreset) {
@@ -417,6 +419,9 @@ public final class McBridge {
                 return "";
             }
             @Override public int getSurfaceYAt(int wx, int wz, int fallbackY) { return MapEngine.getSurfaceYAt(mc, wx, wz, fallbackY); }
+            @Override public String[] getCustomBgSlots() { return CustomBgManager.getSlotSummaries(); }
+            @Override public int saveDioramaAsTitleBg(int slotIndex, String customName, double targetX, double targetY, double targetZ, double yawDeg, double pitchDeg, double distance, int lightMode) { return CustomBgManager.saveCurrentDiorama(mc, slotIndex, customName, targetX, targetY, targetZ, yawDeg, pitchDeg, distance, lightMode); }
+            @Override public boolean deleteCustomBgSlot(int slotIndex) { return CustomBgManager.deleteSlot(slotIndex); }
             @Override public String clipboardText() { try { return mc.keyboardHandler.getClipboard(); } catch (Throwable t) { return ""; } }
             @Override public void setClipboardText(String txt) { try { mc.keyboardHandler.setClipboard(txt == null ? "" : txt); } catch (Throwable ignored) {} }
             @Override public String lastServerIp() { return mc.getCurrentServer() != null ? mc.getCurrentServer().ip : "Singleplayer"; }

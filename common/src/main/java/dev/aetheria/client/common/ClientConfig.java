@@ -322,6 +322,13 @@ public class ClientConfig {
         setDefaultOpt("ui_menu_layout", "oneclient"); setDefaultOpt("ui_clean_font", Boolean.TRUE);
         setDefaultOpt("ui_theme", "midnight"); setDefaultOpt("ui_menu_scale", Double.valueOf(1.0));
         setDefaultOpt("ui_menu_blur", Boolean.TRUE);
+        setDefaultOpt("server_safe_mode", Boolean.FALSE);
+        setDefaultOpt("amb_enabled", Boolean.TRUE);
+        setDefaultOpt("amb_leaves", Boolean.TRUE); setDefaultOpt("amb_leaf_density", Double.valueOf(1.2));
+        setDefaultOpt("amb_rain_dir", Boolean.TRUE); setDefaultOpt("amb_rain_splashes", Boolean.TRUE);
+        setDefaultOpt("amb_wind_strength", Double.valueOf(1.0)); setDefaultOpt("amb_wind_ribbons", Boolean.TRUE);
+        setDefaultOpt("amb_boat_waves", Boolean.TRUE); setDefaultOpt("amb_fireflies", Boolean.TRUE);
+        setDefaultOpt("amb_birds", Boolean.TRUE);
         setDefaultOpt("ui_custom_title", Boolean.TRUE); setDefaultOpt("ui_custom_pause", Boolean.TRUE);
         setDefaultOpt("ui_custom_servers", Boolean.TRUE); setDefaultOpt("ui_custom_loading", Boolean.TRUE);
         setDefaultOpt("ui_custom_options", Boolean.TRUE); setDefaultOpt("ui_custom_video", Boolean.TRUE);

@@ -30,7 +30,12 @@ public class SharedTitleScreen {
         {"embers", "12. Volcanic Embers"},
         {"aurora", "13. Northern Aurora"},
         {"mc_deepdark", "14. MC: Deep Dark Sculk"},
-        {"mc_daynight", "15. MC: Celestial Sky"}
+        {"mc_daynight", "15. MC: Celestial Sky"},
+        {"custom_bg_1", "16. Custom Diorama #1"},
+        {"custom_bg_2", "17. Custom Diorama #2"},
+        {"custom_bg_3", "18. Custom Diorama #3"},
+        {"custom_bg_4", "19. Custom Diorama #4"},
+        {"custom_bg_5", "20. Custom Diorama #5"}
     };
 
     private static final SimpleDateFormat CLOCK_FMT = new SimpleDateFormat("HH:mm:ss");
@@ -379,6 +384,7 @@ public class SharedTitleScreen {
             brdBase = ClientState.scaleAlpha(brdBase, wEase);
             int bwThick = (tw.showBorder || ht > 0.25F) ? Math.max(1, Math.min(3, tw.borderWidth)) : 0;
 
+            if (tw.shadow) g.drawSoftShadow(0, 0, bw, bh, tw.borderRadius);
             g.drawGlassCard(0, 0, bw, bh, tw.borderRadius, bwThick, "solid", bg, brdBase, brdBase);
 
             if ("logo".equals(tw.id)) {
@@ -391,8 +397,12 @@ public class SharedTitleScreen {
                 g.text(lbl, (bw - g.textWidth(lbl)) / 2, (bh - 8) / 2, txt, tw.shadow);
             } else if ("account".equals(tw.id) || "skin_card".equals(tw.id)) {
                 boolean isMsa = "msa".equalsIgnoreCase(g.currentAccountType());
-                g.drawCircleFilled(13, bh / 2, 6, ClientState.withAlpha(isMsa ? 0xFF10B981 : accent, Math.round(60 * wEase)));
-                g.drawCircleFilled(13, bh / 2, 3, ClientState.scaleAlpha(isMsa ? 0xFF10B981 : 0xFFF59E0B, wEase));
+                if (g.supportsPlayerHead()) {
+                    g.drawPlayerHead(g.currentUsername(), g.currentUuid(), 5, (bh - 16) / 2, 16);
+                } else {
+                    g.drawCircleFilled(13, bh / 2, 6, ClientState.withAlpha(isMsa ? 0xFF10B981 : accent, Math.round(60 * wEase)));
+                    g.drawCircleFilled(13, bh / 2, 3, ClientState.scaleAlpha(isMsa ? 0xFF10B981 : 0xFFF59E0B, wEase));
+                }
                 g.text(g.currentUsername(), 24, 6, txt, tw.shadow);
                 String sub = isMsa ? "Microsoft (MSA)" : "Offline Alt";
                 g.text(sub, 24, 16, ClientState.scaleAlpha(ClientState.UI_TEXT_DIM, tw.textOpacity * wEase), false);

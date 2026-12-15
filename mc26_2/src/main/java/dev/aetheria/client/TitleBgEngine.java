@@ -42,6 +42,8 @@ public final class TitleBgEngine {
 
     private static volatile String activeBakeKey = "";
     private static volatile CubemapData activeCubemap = null;
+    private static final Map<String, Map<Long, DioramaEngine.Chunk3D>> TITLE_3D_CACHE = new HashMap<String, Map<Long, DioramaEngine.Chunk3D>>();
+    private static volatile boolean title3dBaking = false;
     private static volatile long bakeTicket = 0L;
 
     // Continuous global camera state (survives screen transitions seamlessly!)
@@ -220,6 +222,42 @@ public final class TitleBgEngine {
         if (Math.abs(transFovOffset) < 0.02F) transFovOffset = 0.0F;
 
         String st = (style == null || style.isEmpty()) ? "mc_panorama" : style.toLowerCase();
+        if (st.startsWith("custom_bg_")) {
+            try {
+                int slot = Integer.parseInt(st.substring(10)) - 1;
+                CustomBgManager.SceneData sd = CustomBgManager.loadSlot(slot);
+                if (sd != null) {
+                    double ySway = sd.yaw + smoothParX * 14.0 + Math.sin(animTimeSec * 0.25) * 8.0;
+                    double pSway = Math.max(10.0, Math.min(82.0, sd.pitch - smoothParY * 6.0));
+                    DioramaEngine.drawScene(g, mc, 0, 0, sw, sh, sd.chunks, sd.palette, sd.dimension, sd.targetX, sd.targetY, sd.targetZ, ySway, pSway, sd.dist, 60.0, sd.lightMode, true, (float) (ySway + 180.0));
+                    if (dim > 0.01) g.fill(0, 0, sw, sh, ClientState.withAlpha(0xFF000000, (int) Math.round(dim * 255.0)));
+                    return true;
+                }
+            } catch (Throwable ignored) {}
+            st = "3d_overworld";
+        }
+        if ("3d_overworld".equals(st) || "3d_nether".equals(st) || "3d_end".equals(st)) {
+            String dId = "3d_nether".equals(st) ? "minecraft:the_nether" : ("3d_end".equals(st) ? "minecraft:the_end" : "minecraft:overworld");
+            Map<Long, DioramaEngine.Chunk3D> scene = TITLE_3D_CACHE.get(dId);
+            if (scene == null && !title3dBaking) {
+                title3dBaking = true;
+                BAKER.submit(() -> {
+                    try {
+                        Map<Long, DioramaEngine.Chunk3D> built = MapEngine.buildTitleSeedScene(mc, dId, 260209L, 0, 0, 5);
+                        synchronized (TITLE_3D_CACHE) { TITLE_3D_CACHE.put(dId, built); }
+                        DioramaEngine.markDirty();
+                    } finally { title3dBaking = false; }
+                });
+            }
+            if (scene != null && !scene.isEmpty()) {
+                double yOrb = camYawDeg + smoothParX * 12.0;
+                double pOrb = Math.max(15.0, Math.min(48.0, 26.0 - smoothParY * 5.0));
+                int lMode = "night".equalsIgnoreCase(cfg.getString("bg_ow_time", "day")) ? 3 : ("sunset".equalsIgnoreCase(cfg.getString("bg_ow_time", "day")) ? 2 : 1);
+                DioramaEngine.drawScene(g, mc, 0, 0, sw, sh, scene, null, dId, 8.0, 70.0, 8.0, yOrb, pOrb, 48.0, 60.0, lMode, true, (float) (yOrb + 180.0));
+                if (dim > 0.01) g.fill(0, 0, sw, sh, ClientState.withAlpha(0xFF000000, (int) Math.round(dim * 255.0)));
+                return true;
+            }
+        }
         long nowMs = System.currentTimeMillis();
 
         if (isCubemapStyle(st)) {

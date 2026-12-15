@@ -32,6 +32,9 @@ public final class UiBridge {
         default int[] pickDioramaBlock(int sw, int sh, int mx, int my, double targetX, double targetY, double targetZ, double yawDeg, double pitchDeg, double distance, double fovDeg) { return null; }
         default String getDioramaBlockName(int wx, int wy, int wz) { return ""; }
         default int getSurfaceYAt(int wx, int wz, int fallbackY) { return fallbackY; }
+        default String[] getCustomBgSlots() { return new String[5]; }
+        default int saveDioramaAsTitleBg(int slotIndex, String customName, double targetX, double targetY, double targetZ, double yawDeg, double pitchDeg, double distance, int lightMode) { return -1; }
+        default boolean deleteCustomBgSlot(int slotIndex) { return false; }
 
         default boolean renderServerIcon(String address, int x, int y, int size) { return false; }
         default String getLiveServerMotd(String address) { return null; }

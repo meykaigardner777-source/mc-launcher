@@ -805,6 +805,23 @@ public final class MapEngine {
         }
     }
 
+    public static Map<Long, DioramaEngine.Chunk3D> buildTitleSeedScene(Minecraft mc, String dim, long seed, int centerCx, int centerCz, int rad) {
+        Map<Long, DioramaEngine.Chunk3D> out = new HashMap<Long, DioramaEngine.Chunk3D>();
+        SeedSampler sampler = getOrBuildBiomeSampler(getVanillaLookup(), seed, dim);
+        if (sampler == null) return out;
+        for (int dz = -rad; dz <= rad; dz++) {
+            for (int dx = -rad; dx <= rad; dx++) {
+                int cx = centerCx + dx, cz = centerCz + dz;
+                DioramaEngine.Chunk3D c3d = generateSeedChunk3D(mc, sampler, cx, cz, dim, seed);
+                if (c3d != null) {
+                    c3d.mesh = DioramaEngine.buildChunkMesh(c3d, cx, cz);
+                    out.put(Long.valueOf(chunkKey(cx, cz)), c3d);
+                }
+            }
+        }
+        return out;
+    }
+
     private static SeedSampler buildBiomeSamplerUncached(HolderLookup.Provider reg, long seed, String dim) {
         HolderLookup.Provider provider = reg;
         if (provider == null || provider.lookup(Registries.NOISE_SETTINGS).isEmpty() || provider.lookup(Registries.NOISE).isEmpty()) {

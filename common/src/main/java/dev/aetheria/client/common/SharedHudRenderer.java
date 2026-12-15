@@ -52,6 +52,7 @@ public final class SharedHudRenderer {
             if (m.hideInF3 && d.isF3Open()) continue;
             if ("togglesprint".equals(m.id) && cfg.getBool("togglesprint_hide_hud", false)) continue;
             if ("saturation".equals(m.id) && "appleskin".equalsIgnoreCase(cfg.getString("saturation_style", "appleskin"))) continue;
+            if (("minimap".equals(m.id) || "waypoints".equals(m.id)) && ClientState.isServerSafeRestricted()) continue;
             renderModule(g, d, m, sw, sh, globalShadow && m.shadow, false);
         }
     }
@@ -271,7 +272,10 @@ public final class SharedHudRenderer {
             int bgCol = (m.bg && !skipMinimapBox) ? ClientState.scaleAlpha(ClientState.parseHexColor(m.bgColor, 0xFF09090B), gOpac >= 0 ? gOpac : m.opacity) : 0;
             int brdCol = (m.border && !skipMinimapBox) ? (m.chroma ? baseTextCol : ClientState.parseHexColor(m.borderColor, 0xFF27272A)) : 0;
             int brdCol2 = (m.border && !skipMinimapBox) ? (m.chroma ? ClientState.getChromaColor(m.chromaSpeed, m.chromaSat, m.chromaAngle, Math.min(1.0, m.x + 0.15), m.y) : ClientState.parseHexColor(m.borderColor2, brdCol)) : 0;
-            if (!skipMinimapBox && (m.bg || m.border)) g.drawGlassCard(0, 0, boxW, boxH, rad, m.border ? Math.max(1, m.borderWidth) : 0, m.borderStyle, bgCol, brdCol, brdCol2);
+            if (!skipMinimapBox && (m.bg || m.border)) {
+                if (m.shadow && m.bg) g.drawSoftShadow(0, 0, boxW, boxH, rad, m.dropShadowX, m.dropShadowY, Math.max(4, m.dropShadowBlur > 0 ? m.dropShadowBlur : m.blurRadius / 2), 0x42000000);
+                g.drawGlassCard(0, 0, boxW, boxH, rad, m.border ? Math.max(1, m.borderWidth) : 0, m.borderStyle, bgCol, brdCol, brdCol2);
+            }
 
             if ("scoreboard".equals(m.id)) renderScoreboard(g, d, px, py, boxW, textCol, shadow);
             else if ("keystrokes".equals(m.id)) renderKeystrokes(g, d, px, py, boxW, textCol, shadow, rad);
