@@ -27,6 +27,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.*;
 import net.minecraft.world.scores.*;
 
@@ -373,6 +374,29 @@ public final class McBridge {
                 }
             }
             @Override public void drawWorldMapTiles(int x, int y, int w, int h, double centerX, double centerZ, double blocksPerPx) { MapEngine.drawWorldMap(g, mc, x, y, w, h, centerX, centerZ, blocksPerPx); }
+            @Override public boolean supports3dDiorama() { return true; }
+            @Override public boolean drawWorldDiorama(int x, int y, int w, int h, double targetX, double targetY, double targetZ, double yawDeg, double pitchDeg, double distance, double fovDeg, int lightMode, boolean moving) {
+                return DioramaEngine.draw(g, mc, x, y, w, h, targetX, targetY, targetZ, yawDeg, pitchDeg, distance, fovDeg, lightMode, moving);
+            }
+            @Override public int[] pickDioramaBlock(int sw, int sh, int mx, int my, double targetX, double targetY, double targetZ, double yawDeg, double pitchDeg, double distance, double fovDeg) {
+                return DioramaEngine.pickBlock(mc, sw, sh, mx, my, targetX, targetY, targetZ, yawDeg, pitchDeg, distance, fovDeg);
+            }
+            @Override public String getDioramaBlockName(int wx, int wy, int wz) {
+                if (mc != null && mc.level != null) {
+                    BlockPos bp = new BlockPos(wx, wy, wz);
+                    if (mc.level.getChunkSource().getChunkNow(wx >> 4, wz >> 4) != null) {
+                        BlockState st = mc.level.getBlockState(bp);
+                        if (!st.isAir()) return st.getBlock().getName().getString();
+                    }
+                }
+                DioramaEngine.Chunk3D ch = MapEngine.getChunk3D(mc, wx >> 4, wz >> 4);
+                if (ch != null) {
+                    int idx = ((wz & 15) << 4) | (wx & 15);
+                    return DioramaEngine.matName(ch.topMat[idx] & 0xFF);
+                }
+                return "";
+            }
+            @Override public int getSurfaceYAt(int wx, int wz, int fallbackY) { return MapEngine.getSurfaceYAt(mc, wx, wz, fallbackY); }
             @Override public String clipboardText() { try { return mc.keyboardHandler.getClipboard(); } catch (Throwable t) { return ""; } }
             @Override public void setClipboardText(String txt) { try { mc.keyboardHandler.setClipboard(txt == null ? "" : txt); } catch (Throwable ignored) {} }
             @Override public String lastServerIp() { return mc.getCurrentServer() != null ? mc.getCurrentServer().ip : "Singleplayer"; }

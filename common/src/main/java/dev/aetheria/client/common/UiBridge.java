@@ -25,6 +25,13 @@ public final class UiBridge {
         default void setClipboardText(String txt) {}
         default void drawMinimapTerrain(int x, int y, int size, boolean circle, double zoom) {}
         default void drawWorldMapTiles(int x, int y, int w, int h, double centerX, double centerZ, double blocksPerPx) {}
+
+        default boolean supports3dDiorama() { return false; }
+        default boolean drawWorldDiorama(int x, int y, int w, int h, double targetX, double targetY, double targetZ, double yawDeg, double pitchDeg, double distance, double fovDeg, int lightMode, boolean moving) { return false; }
+        default int[] pickDioramaBlock(int sw, int sh, int mx, int my, double targetX, double targetY, double targetZ, double yawDeg, double pitchDeg, double distance, double fovDeg) { return null; }
+        default String getDioramaBlockName(int wx, int wy, int wz) { return ""; }
+        default int getSurfaceYAt(int wx, int wz, int fallbackY) { return fallbackY; }
+
         default boolean supportsStructureIcons() { return false; }
         default void drawStructureIcon(String type, int x, int y, float scale, boolean dimmed) {}
         default boolean supportsPotionIcons() { return false; }

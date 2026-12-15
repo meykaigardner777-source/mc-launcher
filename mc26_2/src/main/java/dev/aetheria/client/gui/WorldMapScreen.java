@@ -32,7 +32,9 @@ public class WorldMapScreen extends Screen {
     }
 
     @Override public boolean mouseClicked(MouseButtonEvent event, boolean dbl) {
-        int btn = event.button() == InputConstants.MOUSE_BUTTON_LEFT ? 0 : (event.button() == InputConstants.MOUSE_BUTTON_RIGHT ? 1 : -1);
+        int btn = event.button() == InputConstants.MOUSE_BUTTON_LEFT ? 0
+                : (event.button() == InputConstants.MOUSE_BUTTON_RIGHT ? 1
+                : (event.button() == InputConstants.MOUSE_BUTTON_MIDDLE ? 2 : -1));
         if (btn >= 0) {
             Minecraft mc = Minecraft.getInstance();
             if (map.mouseClicked(McBridge.draw(null, mc), McBridge.data(mc), this.width, this.height, event.x(), event.y(), btn, actions(mc))) return true;
@@ -41,20 +43,24 @@ public class WorldMapScreen extends Screen {
     }
 
     @Override public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) {
-        return (event.button() == InputConstants.MOUSE_BUTTON_LEFT && map.mouseDragged(event.x(), event.y())) || super.mouseDragged(event, dx, dy);
+        Minecraft mc = Minecraft.getInstance();
+        return map.mouseDragged(McBridge.draw(null, mc), event.x(), event.y()) || super.mouseDragged(event, dx, dy);
     }
 
     @Override public boolean mouseReleased(MouseButtonEvent event) {
-        return (event.button() == InputConstants.MOUSE_BUTTON_LEFT && map.mouseReleased()) || super.mouseReleased(event);
+        Minecraft mc = Minecraft.getInstance();
+        return map.mouseReleased(McBridge.draw(null, mc), McBridge.data(mc), this.width, this.height, event.x(), event.y(), event.button()) || super.mouseReleased(event);
     }
 
     @Override public boolean mouseScrolled(double mx, double my, double sx, double sy) {
-        return map.mouseScrolled(sy) || super.mouseScrolled(mx, my, sx, sy);
+        Minecraft mc = Minecraft.getInstance();
+        return map.mouseScrolled(McBridge.draw(null, mc), sy) || super.mouseScrolled(mx, my, sx, sy);
     }
 
     @Override public boolean keyPressed(KeyEvent event) {
         Minecraft mc = Minecraft.getInstance();
         if (map.keyPressed(event.key() == InputConstants.KEY_BACKSPACE, event.key() == InputConstants.KEY_ESCAPE, event.key() == 257 || event.key() == 335, McBridge.data(mc))) return true;
+        if (map.keyPressedCode(event.key())) return true;
         int mapKey = ClientState.nameToGlfwKey(ClientConfig.get().getString("ctl_worldmap_key", "M"), InputConstants.KEY_M);
         if (event.key() == InputConstants.KEY_ESCAPE || event.key() == mapKey) {
             mc.gui.setScreen(null);

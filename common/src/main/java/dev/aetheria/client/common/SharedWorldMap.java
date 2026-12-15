@@ -9,36 +9,86 @@ public class SharedWorldMap {
     }
 
     private static final String[] QUICK_WP_PRESETS = {"Base", "Home", "Portal", "Loot", "Farm"};
-    private boolean initialized = false, dragging = false, showWaypoints = true, wpPopupOpen = false, seedPopupOpen = false;
+    private static final String[] LIGHT_LABELS = {"World", "Day", "Sunset", "Night"};
+    private static final double DIORAMA_ENTER_BPP = 0.72;
+    private static final double DIORAMA_DEFAULT_DIST = 56.0;
+    private static final double DIORAMA_DEFAULT_PITCH = 25.0;
+    private static final double DIORAMA_FOV = 60.0;
+
+    private boolean initialized = false, wpPopupOpen = false, seedPopupOpen = false;
+    private int dragBtn = -1; // 0=pan, 1=orbit yaw, 2=tilt pitch
+    private boolean showWaypoints = true;
+    private int dioramaPolicy = 0; // 0=Auto, 1=Force 3D, 2=Force 2D
+    private int lightMode = 0;     // 0=Auto, 1=Day, 2=Sunset, 3=Night
     private String quickWpName = "", seedInputBuf = "";
-    private double centerX = 0.0, centerZ = 0.0, blocksPerPx = 1.0, smoothCx = 0.0, smoothCz = 0.0, smoothBpp = 1.0; private long lastFrameNs = System.nanoTime(); private float mapOpenT = 0.0F;
+
+    private double centerX = 0.0, centerZ = 0.0, blocksPerPx = 1.0;
+    private double smoothCx = 0.0, smoothCz = 0.0, smoothBpp = 1.0;
+    private double targetY = 64.0, smoothTargetY = 64.0;
+    private double camYaw = 35.0, smoothCamYaw = 35.0;
+    private double camPitch = DIORAMA_DEFAULT_PITCH, smoothCamPitch = DIORAMA_DEFAULT_PITCH;
+    private double camDist = DIORAMA_DEFAULT_DIST, smoothCamDist = DIORAMA_DEFAULT_DIST;
+    private float dioramaBlend = 0.0F;
+
+    private long lastFrameNs = System.nanoTime();
     private double dragStartMx = 0.0, dragStartMy = 0.0, dragStartCx = 0.0, dragStartCz = 0.0;
+    private double dragStartYaw = 35.0, dragStartPitch = DIORAMA_DEFAULT_PITCH;
+    private boolean dragMovedSignificant = false;
+
+    private boolean isDioramaActive(UiBridge.UiDraw g) {
+        if (g == null || !g.supports3dDiorama()) return false;
+        if (dioramaPolicy == 1) return true;
+        if (dioramaPolicy == 2) return false;
+        return blocksPerPx <= DIORAMA_ENTER_BPP;
+    }
 
     public void render(UiBridge.UiDraw g, UiBridge.HudData d, int sw, int sh, int mx, int my) {
         if (!initialized && d.hasWorld()) {
-            centerX = d.posX(); centerZ = d.posZ(); smoothCx = centerX; smoothCz = centerZ; smoothBpp = blocksPerPx;
+            centerX = d.posX(); centerZ = d.posZ();
+            smoothCx = centerX; smoothCz = centerZ; smoothBpp = blocksPerPx;
+            camYaw = (d.yaw() + 180.0) % 360.0;
+            smoothCamYaw = camYaw;
+            targetY = Math.max(0.0, d.posY());
+            smoothTargetY = targetY;
             initialized = true;
         }
         ClientConfig cfg = ClientConfig.get();
         long nowNs = System.nanoTime();
         float dt = Math.min(0.05F, Math.max(0.001F, (nowNs - lastFrameNs) / 1_000_000_000.0F));
         lastFrameNs = nowNs;
-        boolean anim = cfg.getBool("ui_animations", true);
-        if (anim && !dragging) {
-            float k = Math.min(1.0F, dt * 16.0F);
-            smoothCx += (centerX - smoothCx) * k;
-            smoothCz += (centerZ - smoothCz) * k;
-            smoothBpp += (blocksPerPx - smoothBpp) * k;
-        } else {
-            smoothCx = centerX; smoothCz = centerZ; smoothBpp = blocksPerPx;
+
+        boolean want3d = isDioramaActive(g);
+        if (want3d && d.hasWorld()) {
+            int sy = g.getSurfaceYAt((int) Math.floor(centerX), (int) Math.floor(centerZ), d.y());
+            targetY = sy + 1.0;
         }
-        mapOpenT = anim ? Math.min(1.0F, mapOpenT + dt * 7.5F) : 1.0F;
+
+        boolean anim = cfg.getBool("ui_animations", true);
+        float k = anim ? Math.min(1.0F, dt * (dragBtn >= 0 ? 22.0F : 14.0F)) : 1.0F;
+        smoothCx += (centerX - smoothCx) * k;
+        smoothCz += (centerZ - smoothCz) * k;
+        smoothBpp += (blocksPerPx - smoothBpp) * k;
+        smoothTargetY += (targetY - smoothTargetY) * Math.min(1.0F, dt * 8.0F);
+        smoothCamYaw += shortestAngleDiff(smoothCamYaw, camYaw) * k;
+        smoothCamPitch += (camPitch - smoothCamPitch) * k;
+        smoothCamDist += (camDist - smoothCamDist) * k;
+        dioramaBlend += ((want3d ? 1.0F : 0.0F) - dioramaBlend) * Math.min(1.0F, dt * 8.0F);
+
         int accent = ClientState.getAccentColor(), accentFg = ClientState.getAccentFg();
-
         g.fill(0, 0, sw, sh, 0xFF07080D);
-        g.drawWorldMapTiles(0, 0, sw, sh, smoothCx, smoothCz, smoothBpp);
 
-        if (cfg.getBool("worldmap_chunk_grid", false) && blocksPerPx <= 1.5) {
+        boolean render3d = g.supports3dDiorama() && dioramaBlend > 0.03F;
+        double effPitch = 89.5 - (89.5 - smoothCamPitch) * dioramaBlend;
+        double effDist = Math.max(8.0, smoothCamDist);
+        boolean movingCam = dragBtn >= 0 || Math.abs(centerX - smoothCx) > 0.25 || Math.abs(centerZ - smoothCz) > 0.25
+                || Math.abs(camYaw - smoothCamYaw) > 0.3 || Math.abs(camPitch - smoothCamPitch) > 0.2 || Math.abs(camDist - smoothCamDist) > 0.3;
+
+        if (!render3d || !g.drawWorldDiorama(0, 0, sw, sh, smoothCx, smoothTargetY, smoothCz, smoothCamYaw, effPitch, effDist, DIORAMA_FOV, lightMode, movingCam)) {
+            render3d = false;
+            g.drawWorldMapTiles(0, 0, sw, sh, smoothCx, smoothCz, smoothBpp);
+        }
+
+        if (!render3d && cfg.getBool("worldmap_chunk_grid", false) && blocksPerPx <= 1.5) {
             double leftW = centerX - (sw * 0.5) * blocksPerPx, topW = centerZ - (sh * 0.5) * blocksPerPx;
             int firstCx = (int) Math.floor(leftW / 16.0) * 16;
             int firstCz = (int) Math.floor(topW / 16.0) * 16;
@@ -54,13 +104,15 @@ public class SharedWorldMap {
 
         String hoverTooltip = null;
         String wKey = d.worldKey();
+        int[] hoveredBlock = render3d ? g.pickDioramaBlock(sw, sh, mx, my, smoothCx, smoothTargetY, smoothCz, smoothCamYaw, effPitch, effDist, DIORAMA_FOV) : null;
 
         if (cfg.getBool("minimap_structures", true)) {
             List<ClientState.StructurePin> structs = ClientState.getVisibleStructures(d.dimensionId(), wKey);
             for (int i = 0; i < structs.size(); i++) {
                 ClientState.StructurePin sp = structs.get(i);
-                int sx = (int) Math.round(sw * 0.5 + (sp.x - smoothCx) / smoothBpp);
-                int sy = (int) Math.round(sh * 0.5 + (sp.z - smoothCz) / smoothBpp);
+                int[] sc = projectWorldPoint(g, sp.x + 0.5, g.getSurfaceYAt(sp.x, sp.z, d.y()) + 2.0, sp.z + 0.5, sw, sh, render3d, effPitch, effDist);
+                if (sc == null) continue;
+                int sx = sc[0], sy = sc[1];
                 if (sx < -24 || sx > sw + 24 || sy < -24 || sy > sh + 24) continue;
                 String sKey = ClientState.structureKey(sp, wKey);
                 boolean looted = cfg.isStructureLooted(sKey);
@@ -99,10 +151,12 @@ public class SharedWorldMap {
                 ClientConfig.Waypoint wp = cfg.waypoints.get(i);
                 double[] pos = ClientState.resolveWaypointCoords(wp, d.dimensionId(), sync);
                 if (pos == null) continue;
-                int sx = (int) Math.round(sw * 0.5 + (pos[0] - smoothCx) / smoothBpp);
-                int sy = (int) Math.round(sh * 0.5 + (pos[2] - smoothCz) / smoothBpp);
+                int[] sc = projectWorldPoint(g, pos[0] + 0.5, pos[1] + 1.5, pos[2] + 0.5, sw, sh, render3d, effPitch, effDist);
+                if (sc == null) continue;
+                int sx = sc[0], sy = sc[1];
                 if (sx < -24 || sx > sw + 24 || sy < -24 || sy > sh + 24) continue;
                 int wc = ClientState.parseHexColor(wp.color, 0xFF22D3EE);
+                if (render3d) g.drawLine(sx, sy, sx, Math.max(0, sy - 16), 1, ClientState.withAlpha(wc, 165));
                 g.drawCircleFilled(sx, sy, 5, 0xDD09090B);
                 g.drawCircleFilled(sx, sy, 4, wc);
                 int nw = g.textWidth(wp.name) + 8;
@@ -116,32 +170,50 @@ public class SharedWorldMap {
         }
 
         if (d.hasWorld()) {
-            int px = (int) Math.round(sw * 0.5 + (d.posX() - smoothCx) / smoothBpp);
-            int py = (int) Math.round(sh * 0.5 + (d.posZ() - smoothCz) / smoothBpp);
-            double rad = Math.toRadians(d.yaw() + 90.0);
-            g.drawLine(px, py, px + (int) Math.round(Math.cos(rad) * 12.0), py + (int) Math.round(Math.sin(rad) * 12.0), 2, accent);
-            g.drawCircleFilled(px, py, 5, 0xFF09090B);
-            g.drawCircleFilled(px, py, 3, 0xFFFFFFFF);
+            int[] pSc = projectWorldPoint(g, d.posX(), d.posY() + 1.2, d.posZ(), sw, sh, render3d, effPitch, effDist);
+            if (pSc != null) {
+                int px = pSc[0], py = pSc[1];
+                double relYaw = render3d ? (d.yaw() - smoothCamYaw) : d.yaw();
+                double rad = Math.toRadians(relYaw + 90.0);
+                g.drawLine(px, py, px + (int) Math.round(Math.cos(rad) * 12.0), py + (int) Math.round(Math.sin(rad) * 12.0), 2, accent);
+                g.drawCircleFilled(px, py, 5, 0xFF09090B);
+                g.drawCircleFilled(px, py, 3, 0xFFFFFFFF);
+            }
         }
 
-        drawOrHandleTopBar(g, d, sw, sh, mx, my, false, null, accent, accentFg);
+        if (render3d && hoveredBlock != null && hoverTooltip == null) {
+            String bName = g.getDioramaBlockName(hoveredBlock[0], hoveredBlock[1], hoveredBlock[2]);
+            hoverTooltip = "Block: " + (bName.isEmpty() ? "Terrain" : bName) + " (" + hoveredBlock[0] + ", " + hoveredBlock[1] + ", " + hoveredBlock[2] + ")  RClick=WP";
+        }
+
+        drawOrHandleTopBar(g, d, sw, sh, mx, my, false, null, accent, accentFg, render3d, hoveredBlock);
         if (wpPopupOpen) drawOrHandleQuickWpBar(g, d, sw, mx, my, false, accent, accentFg);
         if (seedPopupOpen) drawOrHandleSeedBar(g, d, sw, mx, my, false, accent, accentFg);
 
-        String hint = "Drag=Pan | Scroll=Zoom (" + String.format("%.2fx", Double.valueOf(1.0 / blocksPerPx)) + ") | LClick Struct=Looted | RClick=Quick WP | ESC=Close";
+        String hint = render3d
+            ? String.format("DIORAMA 3D (%.0f\u00b0 | %.0fm away) | LDrag/WASD=Pan | RDrag/QE=Orbit | MidDrag/\u2191\u2193=Tilt | Scroll=Zoom | RClick=WP", Double.valueOf(smoothCamPitch), Double.valueOf(smoothCamDist))
+            : ("Drag=Pan | Scroll=Zoom in for 3D Diorama (" + String.format("%.2fx", Double.valueOf(1.0 / blocksPerPx)) + ") | LClick Struct=Looted | RClick=Quick WP");
         int hw = g.textWidth(hint) + 16;
-        g.drawGlassCard(8, sh - 24, hw, 18, 6, 0xD009090B, ClientState.UI_BORDER);
-        g.text(hint, 16, sh - 19, ClientState.UI_TEXT_MUTED, false);
+        g.drawGlassCard(8, sh - 24, Math.min(sw - 120, hw), 18, 6, 0xD009090B, ClientState.UI_BORDER);
+        g.text(trimText(g, hint, Math.min(sw - 134, hw - 16)), 16, sh - 19, ClientState.UI_TEXT_MUTED, false);
 
-        int scaleMeters = pickNiceScaleMeters(blocksPerPx);
-        int scalePx = Math.max(24, (int) Math.round(scaleMeters / blocksPerPx));
-        String scaleTxt = scaleMeters + "m";
-        int sbx = sw - scalePx - 64, sby = sh - 24;
-        g.drawGlassCard(sbx - 8, sby, scalePx + 16, 18, 6, 0xD009090B, ClientState.UI_BORDER);
-        g.fill(sbx, sby + 12, sbx + scalePx, sby + 14, accent);
-        g.fill(sbx, sby + 9, sbx + 1, sby + 14, accent);
-        g.fill(sbx + scalePx - 1, sby + 9, sbx + scalePx, sby + 14, accent);
-        g.text(scaleTxt, sbx + (scalePx - g.textWidth(scaleTxt)) / 2, sby + 3, ClientState.UI_TEXT, false);
+        int sby = sh - 24;
+        if (!render3d) {
+            int scaleMeters = pickNiceScaleMeters(blocksPerPx);
+            int scalePx = Math.max(24, (int) Math.round(scaleMeters / blocksPerPx));
+            String scaleTxt = scaleMeters + "m";
+            int sbx = sw - scalePx - 64;
+            g.drawGlassCard(sbx - 8, sby, scalePx + 16, 18, 6, 0xD009090B, ClientState.UI_BORDER);
+            g.fill(sbx, sby + 12, sbx + scalePx, sby + 14, accent);
+            g.fill(sbx, sby + 9, sbx + 1, sby + 14, accent);
+            g.fill(sbx + scalePx - 1, sby + 9, sbx + scalePx, sby + 14, accent);
+            g.text(scaleTxt, sbx + (scalePx - g.textWidth(scaleTxt)) / 2, sby + 3, ClientState.UI_TEXT, false);
+        } else {
+            String camBadge = String.format("%.0f\u00b0 | %.0fm", Double.valueOf(camPitch), Double.valueOf(camDist));
+            int cbw = g.textWidth(camBadge) + 14;
+            g.drawGlassCard(sw - cbw - 56, sby, cbw, 18, 6, 0xD009090B, accent);
+            g.text(camBadge, sw - cbw - 49, sby + 5, ClientState.UI_TEXT, false);
+        }
 
         btn(g, sw - 48, sby, 18, 18, "+", 0xFF161622, ClientState.UI_TEXT, mx, my, false);
         btn(g, sw - 26, sby, 18, 18, "-", 0xFF161622, ClientState.UI_TEXT, mx, my, false);
@@ -155,6 +227,46 @@ public class SharedWorldMap {
         }
     }
 
+    private int[] projectWorldPoint(UiBridge.UiDraw g, double wx, double wy, double wz, int sw, int sh, boolean render3d, double effPitch, double effDist) {
+        if (!render3d) {
+            return new int[]{
+                (int) Math.round(sw * 0.5 + (wx - smoothCx) / smoothBpp),
+                (int) Math.round(sh * 0.5 + (wz - smoothCz) / smoothBpp)
+            };
+        }
+        double yr = Math.toRadians(smoothCamYaw), pr = Math.toRadians(effPitch);
+        double fx = Math.sin(yr) * Math.cos(pr), fy = -Math.sin(pr), fz = -Math.cos(yr) * Math.cos(pr);
+        double rx = Math.cos(yr), rz = Math.sin(yr);
+        double ux = Math.sin(yr) * Math.sin(pr), uy = Math.cos(pr), uz = -Math.cos(yr) * Math.sin(pr);
+
+        double cx = smoothCx - fx * effDist;
+        double cy = smoothTargetY - fy * effDist;
+        double cz = smoothCz - fz * effDist;
+
+        double dx = wx - cx, dy = wy - cy, dz = wz - cz;
+        double camFwd = dx * fx + dy * fy + dz * fz;
+        if (camFwd <= 0.5) return null;
+        double camRight = dx * rx + dz * rz;
+        double camUp = dx * ux + dy * uy + dz * uz;
+        double tanHalf = Math.tan(Math.toRadians(DIORAMA_FOV) * 0.5);
+        double halfH = sh * 0.5;
+        int sx = (int) Math.round(sw * 0.5 + (camRight / (camFwd * tanHalf)) * halfH);
+        int sy = (int) Math.round(sh * 0.5 - (camUp / (camFwd * tanHalf)) * halfH);
+        return new int[]{sx, sy};
+    }
+
+    private double shortestAngleDiff(double from, double to) {
+        double d = ((to - from) % 360.0 + 540.0) % 360.0 - 180.0;
+        return d;
+    }
+
+    private String trimText(UiBridge.UiDraw g, String s, int maxW) {
+        if (s == null || g.textWidth(s) <= maxW) return s == null ? "" : s;
+        String t = s;
+        while (t.length() > 3 && g.textWidth(t + "..") > maxW) t = t.substring(0, t.length() - 1);
+        return t + "..";
+    }
+
     private int pickNiceScaleMeters(double bpp) {
         int[] steps = {16, 32, 64, 128, 256, 512, 1024};
         for (int i = 0; i < steps.length; i++) if (steps[i] / bpp >= 46.0) return steps[i];
@@ -162,12 +274,16 @@ public class SharedWorldMap {
     }
 
     public boolean mouseClicked(UiBridge.UiDraw g, UiBridge.HudData d, int sw, int sh, double mx, double my, int btn, Actions actions) {
-        if (btn == 0 && drawOrHandleTopBar(g, d, sw, sh, (int) mx, (int) my, true, actions, ClientState.getAccentColor(), ClientState.getAccentFg())) {
+        boolean render3d = g.supports3dDiorama() && dioramaBlend > 0.03F;
+        double effPitch = 89.5 - (89.5 - smoothCamPitch) * dioramaBlend;
+        int[] hoveredBlock = render3d ? g.pickDioramaBlock(sw, sh, (int) mx, (int) my, smoothCx, smoothTargetY, smoothCz, smoothCamYaw, effPitch, smoothCamDist, DIORAMA_FOV) : null;
+
+        if (btn == 0 && drawOrHandleTopBar(g, d, sw, sh, (int) mx, (int) my, true, actions, ClientState.getAccentColor(), ClientState.getAccentFg(), render3d, hoveredBlock)) {
             return true;
         }
         int sby = sh - 24;
-        if (btn == 0 && btn(g, sw - 48, sby, 18, 18, "+", 0, 0, (int) mx, (int) my, true)) { mouseScrolled(1.0); return true; }
-        if (btn == 0 && btn(g, sw - 26, sby, 18, 18, "-", 0, 0, (int) mx, (int) my, true)) { mouseScrolled(-1.0); return true; }
+        if (btn == 0 && btn(g, sw - 48, sby, 18, 18, "+", 0, 0, (int) mx, (int) my, true)) { mouseScrolled(g, 1.0); return true; }
+        if (btn == 0 && btn(g, sw - 26, sby, 18, 18, "-", 0, 0, (int) mx, (int) my, true)) { mouseScrolled(g, -1.0); return true; }
         if (btn == 0 && wpPopupOpen && drawOrHandleQuickWpBar(g, d, sw, (int) mx, (int) my, true, ClientState.getAccentColor(), ClientState.getAccentFg())) {
             return true;
         }
@@ -176,32 +292,20 @@ public class SharedWorldMap {
         }
 
         ClientConfig cfg = ClientConfig.get();
-        long nowNs = System.nanoTime();
-        float dt = Math.min(0.05F, Math.max(0.001F, (nowNs - lastFrameNs) / 1_000_000_000.0F));
-        lastFrameNs = nowNs;
-        boolean anim = cfg.getBool("ui_animations", true);
-        if (anim && !dragging) {
-            float k = Math.min(1.0F, dt * 16.0F);
-            smoothCx += (centerX - smoothCx) * k;
-            smoothCz += (centerZ - smoothCz) * k;
-            smoothBpp += (blocksPerPx - smoothBpp) * k;
-        } else {
-            smoothCx = centerX; smoothCz = centerZ; smoothBpp = blocksPerPx;
-        }
-        mapOpenT = anim ? Math.min(1.0F, mapOpenT + dt * 7.5F) : 1.0F;
-        if (cfg.getBool("minimap_structures", true)) {
+        if (cfg.getBool("minimap_structures", true) && (btn == 0 || btn == 1)) {
             String wKey = d.worldKey();
             List<ClientState.StructurePin> structs = ClientState.getVisibleStructures(d.dimensionId(), wKey);
             for (int i = structs.size() - 1; i >= 0; i--) {
                 ClientState.StructurePin sp = structs.get(i);
-                int sx = (int) Math.round(sw * 0.5 + (sp.x - smoothCx) / smoothBpp);
-                int sy = (int) Math.round(sh * 0.5 + (sp.z - smoothCz) / smoothBpp);
-                if (Math.abs(mx - sx) <= 10 && Math.abs(my - sy) <= 10) {
+                int[] sc = projectWorldPoint(g, sp.x + 0.5, g.getSurfaceYAt(sp.x, sp.z, d.y()) + 2.0, sp.z + 0.5, sw, sh, render3d, effPitch, smoothCamDist);
+                if (sc == null) continue;
+                if (Math.abs(mx - sc[0]) <= 10 && Math.abs(my - sc[1]) <= 10) {
                     g.playClickSound();
                     if (btn == 0) {
                         cfg.toggleStructureLooted(ClientState.structureKey(sp, wKey));
-                    } else if (btn == 1 && d.hasWorld()) {
-                        cfg.addWaypointAt(sp.name, sp.x, d.y(), sp.z, d.dimensionId(), wKey);
+                    } else if (d.hasWorld()) {
+                        int wy = g.getSurfaceYAt(sp.x, sp.z, d.y());
+                        cfg.addWaypointAt(sp.name, sp.x, wy, sp.z, d.dimensionId(), wKey);
                         if (!cfg.waypoints.isEmpty()) {
                             cfg.waypoints.get(cfg.waypoints.size() - 1).color = ClientState.toHexColor(SharedHudRenderer.structureColor(sp.type));
                             cfg.save();
@@ -212,41 +316,120 @@ public class SharedWorldMap {
             }
         }
 
-        if (btn == 0) {
-            wpPopupOpen = false;
-            seedPopupOpen = false;
-            dragging = true;
-            dragStartMx = mx; dragStartMy = my;
-            dragStartCx = centerX; dragStartCz = centerZ;
-            return true;
-        }
-        if (btn == 1 && d.hasWorld()) {
-            g.playClickSound();
-            int wx = (int) Math.round(centerX + (mx - sw * 0.5) * blocksPerPx);
-            int wz = (int) Math.round(centerZ + (my - sh * 0.5) * blocksPerPx);
-            cfg.addWaypointAt("Map WP #" + (cfg.waypoints.size() + 1), wx, d.y(), wz, d.dimensionId(), d.worldKey());
-            return true;
-        }
-        return false;
-    }
-
-    public boolean mouseDragged(double mx, double my) {
-        if (!dragging) return false;
-        centerX = dragStartCx - (mx - dragStartMx) * blocksPerPx;
-        centerZ = dragStartCz - (my - dragStartMy) * blocksPerPx;
+        wpPopupOpen = false;
+        seedPopupOpen = false;
+        dragBtn = btn;
+        dragMovedSignificant = false;
+        dragStartMx = mx; dragStartMy = my;
+        dragStartCx = centerX; dragStartCz = centerZ;
+        dragStartYaw = camYaw; dragStartPitch = camPitch;
         return true;
     }
 
-    public boolean mouseReleased() {
-        if (dragging) { dragging = false; return true; }
+    public boolean mouseDragged(UiBridge.UiDraw g, double mx, double my) {
+        if (dragBtn < 0) return false;
+        double dx = mx - dragStartMx, dy = my - dragStartMy;
+        if (Math.hypot(dx, dy) > 4.0) dragMovedSignificant = true;
+
+        if (dragBtn == 1) {
+            if (isDioramaActive(g) || dioramaBlend > 0.1F) {
+                camYaw = (dragStartYaw + dx * 0.45) % 360.0;
+                return true;
+            }
+        } else if (dragBtn == 2) {
+            if (isDioramaActive(g) || dioramaBlend > 0.1F) {
+                camPitch = Math.max(10.0, Math.min(89.0, dragStartPitch + dy * 0.30));
+                return true;
+            }
+        } else if (dragBtn == 0) {
+            if (isDioramaActive(g) || dioramaBlend > 0.1F) {
+                double panScale = Math.max(0.08, camDist * 0.0028);
+                double yr = Math.toRadians(camYaw);
+                double cosY = Math.cos(yr), sinY = Math.sin(yr);
+                // Screen right moves along camRight=(cosY, sinY); screen down moves backward along (-sinY, cosY)
+                centerX = dragStartCx - dx * panScale * cosY - dy * panScale * sinY;
+                centerZ = dragStartCz - dx * panScale * sinY + dy * panScale * cosY;
+            } else {
+                centerX = dragStartCx - dx * blocksPerPx;
+                centerZ = dragStartCz - dy * blocksPerPx;
+            }
+            return true;
+        }
         return false;
     }
 
-    public boolean mouseScrolled(double scrollY) {
+    public boolean mouseReleased(UiBridge.UiDraw g, UiBridge.HudData d, int sw, int sh, double mx, double my, int btn) {
+        if (dragBtn >= 0) {
+            boolean wasRightClick = (dragBtn == 1 && !dragMovedSignificant);
+            dragBtn = -1;
+            if (wasRightClick && d.hasWorld()) {
+                g.playClickSound();
+                ClientConfig cfg = ClientConfig.get();
+                boolean render3d = g.supports3dDiorama() && dioramaBlend > 0.03F;
+                int wx, wy, wz;
+                if (render3d) {
+                    double effPitch = 89.5 - (89.5 - smoothCamPitch) * dioramaBlend;
+                    int[] hit = g.pickDioramaBlock(sw, sh, (int) mx, (int) my, smoothCx, smoothTargetY, smoothCz, smoothCamYaw, effPitch, smoothCamDist, DIORAMA_FOV);
+                    if (hit != null) { wx = hit[0]; wy = hit[1] + 1; wz = hit[2]; }
+                    else { wx = (int) Math.round(centerX); wy = g.getSurfaceYAt(wx, (int) Math.round(centerZ), d.y()); wz = (int) Math.round(centerZ); }
+                } else {
+                    wx = (int) Math.round(centerX + (mx - sw * 0.5) * blocksPerPx);
+                    wz = (int) Math.round(centerZ + (my - sh * 0.5) * blocksPerPx);
+                    wy = g.getSurfaceYAt(wx, wz, d.y());
+                }
+                cfg.addWaypointAt("Map WP #" + (cfg.waypoints.size() + 1), wx, wy, wz, d.dimensionId(), d.worldKey());
+            }
+            return true;
+        }
+        return false;
+    }
+
+    public boolean mouseScrolled(double scrollY) { return mouseScrolled(null, scrollY); }
+
+    public boolean mouseScrolled(UiBridge.UiDraw g, double scrollY) {
         if (scrollY == 0) return false;
-        double factor = scrollY > 0 ? 0.82 : 1.22;
-        blocksPerPx = Math.max(0.20, Math.min(32.0, blocksPerPx * factor));
+        boolean can3d = g != null && g.supports3dDiorama();
+        if (can3d && dioramaPolicy != 2 && (blocksPerPx <= DIORAMA_ENTER_BPP || dioramaPolicy == 1)) {
+            if (scrollY > 0) {
+                camDist = Math.max(8.0, camDist * 0.85);
+            } else {
+                double nextDist = camDist * 1.18;
+                if (dioramaPolicy == 0 && nextDist > 108.0) {
+                    blocksPerPx = DIORAMA_ENTER_BPP * 1.15;
+                    camDist = DIORAMA_DEFAULT_DIST;
+                } else {
+                    camDist = Math.min(180.0, nextDist);
+                }
+            }
+            return true;
+        }
+        double factor = scrollY > 0 ? 0.80 : 1.24;
+        double nextBpp = Math.max(0.20, Math.min(32.0, blocksPerPx * factor));
+        if (can3d && dioramaPolicy == 0 && blocksPerPx > DIORAMA_ENTER_BPP && nextBpp <= DIORAMA_ENTER_BPP) {
+            blocksPerPx = DIORAMA_ENTER_BPP;
+            camDist = DIORAMA_DEFAULT_DIST;
+            camPitch = DIORAMA_DEFAULT_PITCH;
+            return true;
+        }
+        blocksPerPx = nextBpp;
         return true;
+    }
+
+    public boolean keyPressedCode(int keyCode) {
+        if (wpPopupOpen || seedPopupOpen) return false;
+        double panStep = Math.max(2.0, camDist * 0.14);
+        double yr = Math.toRadians(camYaw);
+        double fwdX = Math.sin(yr), fwdZ = -Math.cos(yr);
+        double rightX = Math.cos(yr), rightZ = Math.sin(yr);
+        if (keyCode == 87) { centerX += fwdX * panStep; centerZ += fwdZ * panStep; return true; } // W
+        if (keyCode == 83) { centerX -= fwdX * panStep; centerZ -= fwdZ * panStep; return true; } // S
+        if (keyCode == 68) { centerX += rightX * panStep; centerZ += rightZ * panStep; return true; } // D
+        if (keyCode == 65) { centerX -= rightX * panStep; centerZ -= rightZ * panStep; return true; } // A
+        if (keyCode == 81 || keyCode == 263) { camYaw = (camYaw - 10.0) % 360.0; return true; } // Q / LEFT
+        if (keyCode == 69 || keyCode == 262) { camYaw = (camYaw + 10.0) % 360.0; return true; } // E / RIGHT
+        if (keyCode == 265) { camPitch = Math.min(89.0, camPitch + 4.0); return true; } // UP
+        if (keyCode == 264) { camPitch = Math.max(10.0, camPitch - 4.0); return true; } // DOWN
+        return false;
     }
 
     public boolean keyPressed(boolean isBackspace, boolean isEscape, boolean isEnter, UiBridge.HudData d) {
@@ -329,7 +512,9 @@ public class SharedWorldMap {
         }
         if (btn(g, px + 86 + inW, py + 6, 72, 18, "At Center", 0xFF1E1E28, ClientState.UI_TEXT, mx, my, click)) {
             if (d.hasWorld()) {
-                ClientConfig.get().addWaypointAt(quickWpName.trim(), (int) Math.round(centerX), d.y(), (int) Math.round(centerZ), d.dimensionId(), d.worldKey());
+                int wx = (int) Math.round(centerX), wz = (int) Math.round(centerZ);
+                int wy = g.getSurfaceYAt(wx, wz, d.y());
+                ClientConfig.get().addWaypointAt(quickWpName.trim(), wx, wy, wz, d.dimensionId(), d.worldKey());
                 quickWpName = ""; wpPopupOpen = false;
             }
             return true;
@@ -343,66 +528,83 @@ public class SharedWorldMap {
         return true;
     }
 
-    private boolean drawOrHandleTopBar(UiBridge.UiDraw g, UiBridge.HudData d, int sw, int sh, int mx, int my, boolean click, Actions actions, int accent, int accentFg) {
-        int barW = Math.min(785, sw - 16), bx = (sw - barW) / 2, by = 8, bh = 24;
+    private boolean drawOrHandleTopBar(UiBridge.UiDraw g, UiBridge.HudData d, int sw, int sh, int mx, int my, boolean click, Actions actions, int accent, int accentFg, boolean render3d, int[] hoveredBlock) {
+        int barW = Math.min(835, sw - 12), bx = (sw - barW) / 2, by = 8, bh = 24;
         if (click && (mx < bx || mx > bx + barW || my < by || my > by + bh)) return false;
 
         ClientConfig cfg = ClientConfig.get();
-        long nowNs = System.nanoTime();
-        float dt = Math.min(0.05F, Math.max(0.001F, (nowNs - lastFrameNs) / 1_000_000_000.0F));
-        lastFrameNs = nowNs;
-        boolean anim = cfg.getBool("ui_animations", true);
-        if (anim && !dragging) {
-            float k = Math.min(1.0F, dt * 16.0F);
-            smoothCx += (centerX - smoothCx) * k;
-            smoothCz += (centerZ - smoothCz) * k;
-            smoothBpp += (blocksPerPx - smoothBpp) * k;
-        } else {
-            smoothCx = centerX; smoothCz = centerZ; smoothBpp = blocksPerPx;
-        }
-        mapOpenT = anim ? Math.min(1.0F, mapOpenT + dt * 7.5F) : 1.0F;
-        int curWx = (int) Math.round(centerX + (mx - sw * 0.5) * blocksPerPx);
-        int curWz = (int) Math.round(centerZ + (my - sh * 0.5) * blocksPerPx);
+        int curWx = (render3d && hoveredBlock != null) ? hoveredBlock[0] : (int) Math.round(centerX + (mx - sw * 0.5) * blocksPerPx);
+        int curWz = (render3d && hoveredBlock != null) ? hoveredBlock[2] : (int) Math.round(centerZ + (my - sh * 0.5) * blocksPerPx);
+        String coordStr = (render3d && hoveredBlock != null) ? ("X:" + curWx + " Y:" + hoveredBlock[1] + " Z:" + curWz) : ("X:" + curWx + " Z:" + curWz);
+
+        int btnsWidth = g.supports3dDiorama() ? (render3d ? 550 : 498) : 454;
         if (!click) {
             g.drawGlassCard(bx, by, barW, bh, 8, 0xDC09090B, ClientState.UI_BORDER);
-            String info = "MAP X:" + curWx + " Z:" + curWz + " [" + ClientState.getActiveSeedMode() + "]";
-            int maxInfoW = barW - 472;
+            String info = (render3d ? "3D " : "MAP ") + coordStr + " [" + ClientState.getActiveSeedMode() + "]";
+            int maxInfoW = Math.max(40, barW - btnsWidth);
             while (info.length() > 6 && g.textWidth(info) > maxInfoW) info = info.substring(0, info.length() - 1);
             g.text(info, bx + 9, by + 8, ClientState.UI_TEXT_MUTED, false);
         }
 
         int rx = bx + barW - 6, y0 = by + 4;
-        if (btn(g, rx - 36, y0, 36, 16, "Close", 0xFF3B1A1E, 0xFFFFFFFF, mx, my, click)) { if (actions != null) actions.closeMap(); return true; }
-        rx -= 39;
-        if (btn(g, rx - 28, y0, 28, 16, "Cfg", 0xFF1E1E28, ClientState.UI_TEXT, mx, my, click)) { if (actions != null) actions.openMinimapSettings(); return true; }
-        rx -= 31;
-        if (btn(g, rx - 44, y0, 44, 16, "Center", accent, accentFg, mx, my, click)) { if (d.hasWorld()) { centerX = d.posX(); centerZ = d.posZ(); } return true; }
-        rx -= 47;
-        if (btn(g, rx - 38, y0, 38, 16, "Seed", seedPopupOpen ? accent : 0xFF1E293B, seedPopupOpen ? accentFg : ClientState.UI_TEXT, mx, my, click)) {
+        if (btn(g, rx - 34, y0, 34, 16, "Close", 0xFF3B1A1E, 0xFFFFFFFF, mx, my, click)) { if (actions != null) actions.closeMap(); return true; }
+        rx -= 37;
+        if (btn(g, rx - 26, y0, 26, 16, "Cfg", 0xFF1E1E28, ClientState.UI_TEXT, mx, my, click)) { if (actions != null) actions.openMinimapSettings(); return true; }
+        rx -= 29;
+        if (btn(g, rx - 42, y0, 42, 16, "Center", accent, accentFg, mx, my, click)) {
+            if (d.hasWorld()) {
+                centerX = d.posX(); centerZ = d.posZ();
+                camPitch = DIORAMA_DEFAULT_PITCH;
+                camDist = DIORAMA_DEFAULT_DIST;
+                camYaw = (d.yaw() + 180.0) % 360.0;
+            }
+            return true;
+        }
+        rx -= 45;
+        if (g.supports3dDiorama()) {
+            String dLbl = dioramaPolicy == 1 ? "3D:ON" : (dioramaPolicy == 2 ? "2D" : "3D:Auto");
+            if (btn(g, rx - 46, y0, 46, 16, dLbl, (render3d || dioramaPolicy == 1) ? accent : 0xFF1A1A24, (render3d || dioramaPolicy == 1) ? accentFg : ClientState.UI_TEXT_MUTED, mx, my, click)) {
+                dioramaPolicy = (dioramaPolicy + 1) % 3;
+                if (dioramaPolicy == 1) {
+                    camPitch = DIORAMA_DEFAULT_PITCH;
+                    camDist = DIORAMA_DEFAULT_DIST;
+                }
+                return true;
+            }
+            rx -= 49;
+            if (render3d) {
+                if (btn(g, rx - 48, y0, 48, 16, LIGHT_LABELS[lightMode], 0xFF1C2333, ClientState.UI_TEXT, mx, my, click)) {
+                    lightMode = (lightMode + 1) % LIGHT_LABELS.length;
+                    return true;
+                }
+                rx -= 51;
+            }
+        }
+        if (btn(g, rx - 36, y0, 36, 16, "Seed", seedPopupOpen ? accent : 0xFF1E293B, seedPopupOpen ? accentFg : ClientState.UI_TEXT, mx, my, click)) {
             seedPopupOpen = !seedPopupOpen;
             if (seedPopupOpen) { wpPopupOpen = false; seedInputBuf = cfg.getWorldSeed(d.worldKey()); }
             return true;
         }
-        rx -= 41;
-        if (btn(g, rx - 36, y0, 36, 16, "+ WP", wpPopupOpen ? accent : 0xFF1E293B, wpPopupOpen ? accentFg : ClientState.UI_TEXT, mx, my, click)) {
+        rx -= 39;
+        if (btn(g, rx - 34, y0, 34, 16, "+ WP", wpPopupOpen ? accent : 0xFF1E293B, wpPopupOpen ? accentFg : ClientState.UI_TEXT, mx, my, click)) {
             wpPopupOpen = !wpPopupOpen;
             if (wpPopupOpen) seedPopupOpen = false;
             return true;
         }
-        rx -= 39;
+        rx -= 37;
         boolean slimeOn = cfg.getBool("minimap_slime", false);
-        if (btn(g, rx - 46, y0, 46, 16, "Slm:" + (slimeOn ? "ON" : "OFF"), slimeOn ? 0xFF163B25 : 0xFF1A1A24, slimeOn ? 0xFF4ADE80 : ClientState.UI_TEXT_DIM, mx, my, click)) { cfg.setOption("minimap_slime", Boolean.valueOf(!slimeOn)); return true; }
-        rx -= 49;
+        if (btn(g, rx - 44, y0, 44, 16, "Slm:" + (slimeOn ? "ON" : "OFF"), slimeOn ? 0xFF163B25 : 0xFF1A1A24, slimeOn ? 0xFF4ADE80 : ClientState.UI_TEXT_DIM, mx, my, click)) { cfg.setOption("minimap_slime", Boolean.valueOf(!slimeOn)); return true; }
+        rx -= 47;
         boolean gridOn = cfg.getBool("worldmap_chunk_grid", false);
-        if (btn(g, rx - 48, y0, 48, 16, "Grid:" + (gridOn ? "ON" : "OFF"), gridOn ? ClientState.withAlpha(accent, 45) : 0xFF1A1A24, gridOn ? ClientState.UI_TEXT : ClientState.UI_TEXT_DIM, mx, my, click)) { cfg.setOption("worldmap_chunk_grid", Boolean.valueOf(!gridOn)); return true; }
-        rx -= 51;
-        boolean hideLoot = cfg.getBool("minimap_hide_looted", false);
-        if (btn(g, rx - 50, y0, 50, 16, hideLoot ? "Loot:Hid" : "Loot:Shw", hideLoot ? 0xFF2B181E : 0xFF1A1A24, ClientState.UI_TEXT_MUTED, mx, my, click)) { cfg.setOption("minimap_hide_looted", Boolean.valueOf(!hideLoot)); return true; }
-        rx -= 53;
-        boolean stOn = cfg.getBool("minimap_structures", true);
-        if (btn(g, rx - 46, y0, 46, 16, "Str:" + (stOn ? "ON" : "OFF"), stOn ? 0xFF162C25 : 0xFF1A1A24, stOn ? 0xFF6EE7B7 : ClientState.UI_TEXT_DIM, mx, my, click)) { cfg.setOption("minimap_structures", Boolean.valueOf(!stOn)); return true; }
+        if (btn(g, rx - 46, y0, 46, 16, "Grid:" + (gridOn ? "ON" : "OFF"), gridOn ? ClientState.withAlpha(accent, 45) : 0xFF1A1A24, gridOn ? ClientState.UI_TEXT : ClientState.UI_TEXT_DIM, mx, my, click)) { cfg.setOption("worldmap_chunk_grid", Boolean.valueOf(!gridOn)); return true; }
         rx -= 49;
-        if (btn(g, rx - 42, y0, 42, 16, "WP:" + (showWaypoints ? "ON" : "OFF"), showWaypoints ? ClientState.withAlpha(accent, 45) : 0xFF1A1A24, ClientState.UI_TEXT, mx, my, click)) { showWaypoints = !showWaypoints; return true; }
+        boolean hideLoot = cfg.getBool("minimap_hide_looted", false);
+        if (btn(g, rx - 48, y0, 48, 16, hideLoot ? "Loot:Hid" : "Loot:Shw", hideLoot ? 0xFF2B181E : 0xFF1A1A24, ClientState.UI_TEXT_MUTED, mx, my, click)) { cfg.setOption("minimap_hide_looted", Boolean.valueOf(!hideLoot)); return true; }
+        rx -= 51;
+        boolean stOn = cfg.getBool("minimap_structures", true);
+        if (btn(g, rx - 44, y0, 44, 16, "Str:" + (stOn ? "ON" : "OFF"), stOn ? 0xFF162C25 : 0xFF1A1A24, stOn ? 0xFF6EE7B7 : ClientState.UI_TEXT_DIM, mx, my, click)) { cfg.setOption("minimap_structures", Boolean.valueOf(!stOn)); return true; }
+        rx -= 47;
+        if (btn(g, rx - 40, y0, 40, 16, "WP:" + (showWaypoints ? "ON" : "OFF"), showWaypoints ? ClientState.withAlpha(accent, 45) : 0xFF1A1A24, ClientState.UI_TEXT, mx, my, click)) { showWaypoints = !showWaypoints; return true; }
         return false;
     }
 

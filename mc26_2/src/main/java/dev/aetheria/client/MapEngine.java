@@ -11,9 +11,11 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.core.HolderGetter;
 import net.minecraft.core.HolderLookup;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.tags.FluidTags;
+import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.biome.BiomeSource;
 import net.minecraft.world.level.biome.Climate;
@@ -24,6 +26,7 @@ import net.minecraft.world.level.biome.TheEndBiomeSource;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunk;
+import net.minecraft.world.level.levelgen.DensityFunction;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.levelgen.NoiseGeneratorSettings;
 import net.minecraft.world.level.levelgen.RandomState;
@@ -43,6 +46,8 @@ public final class MapEngine {
 
     private static final Map<Long, int[]> CHUNK_PIXELS = new ConcurrentHashMap<Long, int[]>();
     private static final Map<Long, int[]> CHUNK_HEIGHTS = new ConcurrentHashMap<Long, int[]>();
+    private static final Map<Long, DioramaEngine.Chunk3D> CHUNK_3D_CACHE = new ConcurrentHashMap<Long, DioramaEngine.Chunk3D>();
+    private static final Set<Long> PENDING_3D_SEED = ConcurrentHashMap.newKeySet();
     private static final Map<Long, Integer> SEED_BIOME_CHUNKS = new ConcurrentHashMap<Long, Integer>();
     private static final Set<Long> SCANNED_STRUCT_CHUNKS = ConcurrentHashMap.newKeySet();
 
@@ -62,6 +67,11 @@ public final class MapEngine {
         t.setDaemon(true);
         return t;
     });
+    private static final ExecutorService SEED_3D_POOL = Executors.newFixedThreadPool(3, r -> {
+        Thread t = new Thread(r, "aetheria-seed-3d-mesher");
+        t.setDaemon(true);
+        return t;
+    });
 
     private static DynamicTexture miniDyn = null, worldDyn = null;
     private static String activeCacheKey = "";
@@ -75,6 +85,7 @@ public final class MapEngine {
 
     private static volatile long currentTaskVersion = 0L;
     private static volatile long viewRenderSeq = 0L;
+    private static volatile long dioramaEpoch = 0L;
     private static double queuedViewCx = 1e9, queuedViewCz = 1e9, queuedViewBpp = -1.0;
     private static String queuedViewKey = "";
     private static int cachedSeedChunkX = Integer.MIN_VALUE, cachedSeedChunkZ = Integer.MIN_VALUE;
@@ -84,6 +95,11 @@ public final class MapEngine {
     private static String samplerCacheDim = "";
     private static SeedSampler samplerCache = null;
     private static HolderLookup.Provider vanillaLookupCache = null;
+
+    // ThreadLocal SeedSampler so 3D worker threads evaluate finalDensity() with zero lock contention
+    private static final ThreadLocal<SeedSampler> TL_SAMPLER = new ThreadLocal<SeedSampler>();
+    private static final ThreadLocal<Long> TL_SEED = new ThreadLocal<Long>();
+    private static final ThreadLocal<String> TL_DIM = new ThreadLocal<String>();
 
     private MapEngine() {}
 
@@ -100,8 +116,11 @@ public final class MapEngine {
             activeCacheKey = fullKey;
             CHUNK_PIXELS.clear();
             CHUNK_HEIGHTS.clear();
+            CHUNK_3D_CACHE.clear();
+            PENDING_3D_SEED.clear();
             SEED_BIOME_CHUNKS.clear();
             SCANNED_STRUCT_CHUNKS.clear();
+            dioramaEpoch++;
             svReady = false;
             queuedViewKey = "";
             cachedSeedChunkX = Integer.MIN_VALUE;
@@ -112,6 +131,7 @@ public final class MapEngine {
             lastWmCx = 1e9;
             miniTerrainDirty = true;
             worldTerrainDirty = true;
+            DioramaEngine.markDirty();
         }
     }
 
@@ -137,14 +157,18 @@ public final class MapEngine {
         if (ClientState.consumeMapCacheDirty()) {
             CHUNK_PIXELS.clear();
             CHUNK_HEIGHTS.clear();
+            CHUNK_3D_CACHE.clear();
+            PENDING_3D_SEED.clear();
             SEED_BIOME_CHUNKS.clear();
             SCANNED_STRUCT_CHUNKS.clear();
+            dioramaEpoch++;
             svReady = false;
             queuedViewKey = "";
             lastMiniX = 1e9;
             lastWmCx = 1e9;
             miniTerrainDirty = true;
             worldTerrainDirty = true;
+            DioramaEngine.markDirty();
         }
 
         int pcx = mc.player.blockPosition().getX() >> 4;
@@ -161,8 +185,11 @@ public final class MapEngine {
             lastStructUpdateMs = now;
             if (dirty) {
                 SEED_BIOME_CHUNKS.clear();
+                clearSeed3dEntries();
+                dioramaEpoch++;
                 svReady = false;
                 queuedViewKey = "";
+                DioramaEngine.markDirty();
             }
             queueSeedStructureWorker(mc, pcx, pcz, dim, wKey, dirty, 112);
 
@@ -188,7 +215,8 @@ public final class MapEngine {
                     long ck = chunkKey(cx, cz);
                     LevelChunk chunk = mc.level.getChunkSource().getChunkNow(cx, cz);
                     if (chunk == null) continue;
-                    if (!CHUNK_PIXELS.containsKey(ck)) {
+                    DioramaEngine.Chunk3D cur3d = CHUNK_3D_CACHE.get(ck);
+                    if (!CHUNK_PIXELS.containsKey(ck) || cur3d == null || !cur3d.fromLoaded) {
                         sampleChunk(mc, chunk, cx, cz, isNether, py);
                         sampled++;
                     }
@@ -201,10 +229,17 @@ public final class MapEngine {
         }
     }
 
+    private static void clearSeed3dEntries() {
+        Iterator<Map.Entry<Long, DioramaEngine.Chunk3D>> it = CHUNK_3D_CACHE.entrySet().iterator();
+        while (it.hasNext()) {
+            if (!it.next().getValue().fromLoaded) it.remove();
+        }
+        PENDING_3D_SEED.clear();
+    }
+
     private static void scanLoadedAround(Minecraft mc, int centerCx, int centerCz) {
         if (mc == null || mc.level == null || mc.player == null) return;
         String dim = mc.level.dimension().identifier().toString();
-        String wKey = McBridge.data(mc).worldKey();
         boolean isNether = "minecraft:the_nether".equals(dim);
         int py = mc.player.blockPosition().getY();
         int sampled = 0;
@@ -213,7 +248,8 @@ public final class MapEngine {
                 for (int dz = -r; dz <= r && sampled < 16; dz++) {
                     int cx = centerCx + dx, cz = centerCz + dz;
                     long ck = chunkKey(cx, cz);
-                    if (CHUNK_PIXELS.containsKey(ck)) continue;
+                    DioramaEngine.Chunk3D cur3d = CHUNK_3D_CACHE.get(ck);
+                    if (CHUNK_PIXELS.containsKey(ck) && cur3d != null && cur3d.fromLoaded) continue;
                     LevelChunk chunk = mc.level.getChunkSource().getChunkNow(cx, cz);
                     if (chunk == null) continue;
                     sampleChunk(mc, chunk, cx, cz, isNether, py);
@@ -226,9 +262,11 @@ public final class MapEngine {
     private static void sampleChunk(Minecraft mc, LevelChunk chunk, int cx, int cz, boolean isNether, int playerY) {
         int[] cols = new int[256];
         int[] hgts = new int[256];
+        DioramaEngine.Chunk3D c3d = new DioramaEngine.Chunk3D(true);
         BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
         int minY = mc.level.getMinY();
         int maxY = minY + mc.level.getHeight() - 1;
+        String dim = mc.level.dimension().identifier().toString();
 
         for (int lz = 0; lz < 16; lz++) {
             for (int lx = 0; lx < 16; lx++) {
@@ -242,28 +280,75 @@ public final class MapEngine {
                     y = Math.max(hWs, hMb);
                     y = (y <= minY + 1) ? Math.min(maxY, Math.max(128, playerY + 64)) : Math.min(maxY, y);
                 }
+                int idx = (lz << 4) | lx;
+                pos.set(wx, Math.max(minY, Math.min(maxY, y)), wz);
+                String bPath = mc.level.getBiome(pos).unwrapKey().map(k -> k.identifier().getPath()).orElse("plains");
+                c3d.biomeTint[idx] = biomeFoliageTint(bPath, dim);
+
                 int rgb = 0x1E222A;
                 boolean isWater = false;
                 int waterDepth = 0;
-                int floorLimit = (y <= minY + 1) ? minY : Math.max(minY, y - 48);
+                int floorLimit = (y <= minY + 1) ? minY : Math.max(minY, y - 56);
+                int topSolidY = Short.MIN_VALUE;
+                byte topMat = DioramaEngine.MAT_AIR;
+                int underSolidY = Short.MIN_VALUE;
+                byte underMat = DioramaEngine.MAT_AIR;
+                int waterSurfY = Short.MIN_VALUE;
+                byte maxLight = 0;
 
                 for (int yy = y; yy >= floorLimit; yy--) {
                     pos.set(wx, yy, wz);
                     BlockState st = chunk.getBlockState(pos);
                     if (st.isAir()) continue;
-                    MapColor mcCol = st.getMapColor(mc.level, pos);
-                    if (mcCol == null || mcCol.col == 0) continue;
-                    rgb = mcCol.col;
-                    y = yy;
+                    String path = BuiltInRegistries.BLOCK.getKey(st.getBlock()).getPath();
+                    if (isTinyPlant(path)) continue;
+
                     if (!st.getFluidState().isEmpty() && st.getFluidState().is(FluidTags.WATER)) {
-                        isWater = true;
-                        for (int d = 1; d <= 10 && yy - d >= minY; d++) {
-                            pos.set(wx, yy - d, wz);
-                            if (chunk.getBlockState(pos).getFluidState().isEmpty()) break;
-                            waterDepth++;
+                        if (waterSurfY == Short.MIN_VALUE) {
+                            waterSurfY = yy;
+                            isWater = true;
+                            MapColor mcCol = st.getMapColor(mc.level, pos);
+                            if (mcCol != null && mcCol.col != 0) rgb = mcCol.col;
+                            else rgb = 0x3F76E4;
                         }
+                        waterDepth++;
+                        continue;
                     }
-                    break;
+
+                    byte mat = DioramaEngine.classifyBlockPath(path, yy);
+                    if (mat == DioramaEngine.MAT_AIR) continue;
+
+                    if (topSolidY == Short.MIN_VALUE) {
+                        topSolidY = yy;
+                        topMat = mat;
+                        if (mat == DioramaEngine.MAT_LAVA) maxLight = 15;
+                        else {
+                            try {
+                                pos.set(wx, Math.min(maxY, yy + 1), wz);
+                                maxLight = (byte) Math.max(0, Math.min(15, mc.level.getBrightness(LightLayer.BLOCK, pos)));
+                            } catch (Throwable ignored) {}
+                        }
+                        if (!isWater) {
+                            MapColor mcCol = st.getMapColor(mc.level, pos.set(wx, yy, wz));
+                            if (mcCol != null && mcCol.col != 0) rgb = mcCol.col;
+                        }
+                        if (DioramaEngine.isFoliageOrCanopy(mat)) {
+                            // Keep scanning below canopy for ground surface!
+                            yy -= 2;
+                            continue;
+                        }
+                        break;
+                    } else if (underSolidY == Short.MIN_VALUE) {
+                        if (DioramaEngine.isFoliageOrCanopy(mat)) continue;
+                        underSolidY = yy;
+                        underMat = mat;
+                        break;
+                    }
+                }
+
+                if (topSolidY == Short.MIN_VALUE && waterSurfY != Short.MIN_VALUE) {
+                    topSolidY = waterSurfY - Math.max(1, waterDepth);
+                    topMat = DioramaEngine.MAT_SAND;
                 }
 
                 if (isWater) {
@@ -275,16 +360,24 @@ public final class MapEngine {
                         | Math.min(255, Math.round(b * Math.min(1.1F, factor + 0.14F)));
                 }
 
-                int idx = (lz << 4) | lx;
                 cols[idx] = 0xFF000000 | (rgb & 0x00FFFFFF);
-                hgts[idx] = y;
+                hgts[idx] = topSolidY > Short.MIN_VALUE ? topSolidY : y;
+                c3d.topY[idx] = (short) (topSolidY > Short.MIN_VALUE ? topSolidY : y);
+                c3d.topMat[idx] = topMat;
+                c3d.underY[idx] = (short) underSolidY;
+                c3d.underMat[idx] = underMat;
+                c3d.waterY[idx] = (short) waterSurfY;
+                c3d.waterDepth[idx] = (byte) Math.min(127, waterDepth);
+                c3d.blockLight[idx] = maxLight;
             }
         }
         long ck = chunkKey(cx, cz);
         CHUNK_PIXELS.put(ck, cols);
         CHUNK_HEIGHTS.put(ck, hgts);
+        CHUNK_3D_CACHE.put(ck, c3d);
         miniTerrainDirty = true;
         worldTerrainDirty = true;
+        DioramaEngine.markDirty();
         if (CHUNK_PIXELS.size() > 8000) {
             Iterator<Long> it = CHUNK_PIXELS.keySet().iterator();
             for (int k = 0; k < 600 && it.hasNext(); k++) {
@@ -293,6 +386,19 @@ public final class MapEngine {
                 CHUNK_HEIGHTS.remove(rm);
             }
         }
+        if (CHUNK_3D_CACHE.size() > 5000) {
+            Iterator<Long> it = CHUNK_3D_CACHE.keySet().iterator();
+            for (int k = 0; k < 400 && it.hasNext(); k++) {
+                it.next();
+                it.remove();
+            }
+        }
+    }
+
+    private static boolean isTinyPlant(String p) {
+        return "short_grass".equals(p) || "tall_grass".equals(p) || "fern".equals(p) || "large_fern".equals(p)
+            || "dead_bush".equals(p) || "dandelion".equals(p) || "poppy".equals(p) || "bush".equals(p)
+            || "wildflowers".equals(p) || "leaf_litter".equals(p) || "vine".equals(p);
     }
 
     private static int findNetherSurface(LevelChunk chunk, BlockPos.MutableBlockPos pos, int wx, int wz, int playerY) {
@@ -305,6 +411,351 @@ public final class MapEngine {
             if (sawAir) return y;
         }
         return 64;
+    }
+
+    public static DioramaEngine.Chunk3D getChunk3D(Minecraft mc, int cx, int cz) {
+        long ck = chunkKey(cx, cz);
+        DioramaEngine.Chunk3D cached = CHUNK_3D_CACHE.get(ck);
+        if (cached != null) return cached;
+
+        if (mc != null && mc.level != null) {
+            LevelChunk lc = mc.level.getChunkSource().getChunkNow(cx, cz);
+            if (lc != null) {
+                String dim = mc.level.dimension().identifier().toString();
+                sampleChunk(mc, lc, cx, cz, "minecraft:the_nether".equals(dim), mc.player != null ? mc.player.blockPosition().getY() : 64);
+                return CHUNK_3D_CACHE.get(ck);
+            }
+            if (ClientState.hasActiveSeed()) {
+                queueSeedChunk3D(mc, cx, cz);
+            }
+        }
+        return null;
+    }
+
+    public static void prefetchDioramaArea(Minecraft mc, int centerCx, int centerCz, int rad) {
+        if (mc == null || mc.level == null) return;
+        boolean hasSeed = ClientState.hasActiveSeed();
+        String dim = mc.level.dimension().identifier().toString();
+        boolean isNether = "minecraft:the_nether".equals(dim);
+        int py = mc.player != null ? mc.player.blockPosition().getY() : 64;
+        for (int r = 0; r <= rad; r++) {
+            for (int dx = -r; dx <= r; dx++) {
+                for (int dz = -r; dz <= r; dz++) {
+                    if (Math.abs(dx) != r && Math.abs(dz) != r) continue;
+                    int cx = centerCx + dx, cz = centerCz + dz;
+                    long ck = chunkKey(cx, cz);
+                    DioramaEngine.Chunk3D cur = CHUNK_3D_CACHE.get(ck);
+                    if (cur != null && cur.fromLoaded) continue;
+                    LevelChunk lc = mc.level.getChunkSource().getChunkNow(cx, cz);
+                    if (lc != null) {
+                        sampleChunk(mc, lc, cx, cz, isNether, py);
+                    } else if (cur == null && hasSeed) {
+                        queueSeedChunk3D(mc, cx, cz);
+                    }
+                }
+            }
+        }
+    }
+
+    public static int getTopYFast(Minecraft mc, int wx, int wz) {
+        DioramaEngine.Chunk3D ch = CHUNK_3D_CACHE.get(chunkKey(wx >> 4, wz >> 4));
+        if (ch == null) return Integer.MIN_VALUE;
+        int idx = ((wz & 15) << 4) | (wx & 15);
+        int wy = ch.waterY[idx], ty = ch.topY[idx];
+        return Math.max(wy, ty);
+    }
+
+    public static int getSurfaceYAt(Minecraft mc, int wx, int wz, int fallbackY) {
+        DioramaEngine.Chunk3D ch = getChunk3D(mc, wx >> 4, wz >> 4);
+        if (ch == null) return fallbackY;
+        int idx = ((wz & 15) << 4) | (wx & 15);
+        int wy = ch.waterY[idx], ty = ch.topY[idx];
+        int best = Math.max(wy, ty);
+        return best > Short.MIN_VALUE ? best : fallbackY;
+    }
+
+    private static void queueSeedChunk3D(Minecraft mc, int cx, int cz) {
+        if (!ClientState.hasActiveSeed() || mc == null || mc.level == null) return;
+        long ck = chunkKey(cx, cz);
+        if (CHUNK_3D_CACHE.containsKey(ck) || !PENDING_3D_SEED.add(Long.valueOf(ck))) return;
+
+        final long seed = ClientState.getActiveSeed();
+        final String dim = mc.level.dimension().identifier().toString();
+        final long epoch = dioramaEpoch;
+        final HolderLookup.Provider reg = resolveRegistryProvider(mc);
+
+        SEED_3D_POOL.submit(() -> {
+            try {
+                if (epoch != dioramaEpoch) return;
+                SeedSampler sampler = getThreadLocalSampler(reg, seed, dim);
+                if (sampler == null) return;
+                DioramaEngine.Chunk3D c3d = generateSeedChunk3D(sampler, cx, cz, dim, seed);
+                if (epoch == dioramaEpoch && c3d != null) {
+                    CHUNK_3D_CACHE.putIfAbsent(ck, c3d);
+                    DioramaEngine.markDirty();
+                }
+            } catch (Throwable ignored) {
+            } finally {
+                PENDING_3D_SEED.remove(Long.valueOf(ck));
+            }
+        });
+    }
+
+    private static SeedSampler getThreadLocalSampler(HolderLookup.Provider reg, long seed, String dim) {
+        Long ts = TL_SEED.get();
+        String td = TL_DIM.get();
+        SeedSampler cur = TL_SAMPLER.get();
+        if (cur != null && ts != null && ts.longValue() == seed && dim.equals(td)) return cur;
+        SeedSampler built = buildBiomeSamplerUncached(reg, seed, dim);
+        if (built != null) {
+            TL_SEED.set(Long.valueOf(seed));
+            TL_DIM.set(dim);
+            TL_SAMPLER.set(built);
+        }
+        return built;
+    }
+
+    private static DioramaEngine.Chunk3D generateSeedChunk3D(SeedSampler sampler, int cx, int cz, String dim, long seed) {
+        DioramaEngine.Chunk3D c3d = new DioramaEngine.Chunk3D(false);
+        int baseX = cx << 4, baseZ = cz << 4;
+
+        // 5x5 corner grid (every 4 blocks in XZ) -> trilinearly interpolated every 8 blocks in Y!
+        boolean isNether = "minecraft:the_nether".equals(dim);
+        boolean isEnd = "minecraft:the_end".equals(dim);
+        int yStart = isNether ? 112 : (isEnd ? 96 : 224);
+        int yEnd = isNether ? 8 : (isEnd ? 16 : -16);
+        int yStep = 8;
+        int yLevels = ((yStart - yEnd) / yStep) + 1;
+
+        double[][][] dens = new double[5][5][yLevels];
+        String[][] biomes = new String[5][5];
+
+        for (int gx = 0; gx <= 4; gx++) {
+            int wx = baseX + gx * 4;
+            for (int gz = 0; gz <= 4; gz++) {
+                int wz = baseZ + gz * 4;
+                biomes[gx][gz] = sampler.getBiomeAt(wx, isNether ? 64 : 72, wz);
+                for (int yi = 0; yi < yLevels; yi++) {
+                    int wy = yStart - yi * yStep;
+                    if (isNether) {
+                        // Slice roof open above y=96 so Nether diorama shows caverns & lava lakes clearly!
+                        dens[gx][gz][yi] = sampler.sampleDensity(wx, wy, wz);
+                    } else {
+                        dens[gx][gz][yi] = sampler.sampleDensity(wx, wy, wz);
+                    }
+                }
+            }
+        }
+
+        int seaLevel = isNether ? 31 : (isEnd ? -999 : 63);
+        for (int lz = 0; lz < 16; lz++) {
+            int gz = lz >> 2;
+            double fz = (lz & 3) * 0.25;
+            for (int lx = 0; lx < 16; lx++) {
+                int gx = lx >> 2;
+                double fx = (lx & 3) * 0.25;
+                int idx = (lz << 4) | lx;
+                String bName = biomes[(lx + 2) >> 2][(lz + 2) >> 2];
+                if (bName == null || bName.isEmpty()) bName = "plains";
+                c3d.biomeTint[idx] = biomeFoliageTint(bName, dim);
+
+                int solidY = Short.MIN_VALUE;
+                int underY = Short.MIN_VALUE;
+                boolean insideSolid = false;
+
+                int minCellIdx = isNether ? 2 : 0; // Slice Nether ceiling open above Y=96
+                for (int yi = minCellIdx; yi < yLevels - 1; yi++) {
+                    double d000 = dens[gx][gz][yi],     d100 = dens[gx + 1][gz][yi];
+                    double d010 = dens[gx][gz + 1][yi], d110 = dens[gx + 1][gz + 1][yi];
+                    double d001 = dens[gx][gz][yi + 1], d101 = dens[gx + 1][gz][yi + 1];
+                    double d011 = dens[gx][gz + 1][yi + 1], d111 = dens[gx + 1][gz + 1][yi + 1];
+
+                    // Quick reject cell if all 8 corners share sign and already have surface
+                    if (solidY != Short.MIN_VALUE && underY != Short.MIN_VALUE) break;
+                    if (!insideSolid && d000 <= 0 && d100 <= 0 && d010 <= 0 && d110 <= 0 && d001 <= 0 && d101 <= 0 && d011 <= 0 && d111 <= 0) {
+                        continue;
+                    }
+
+                    double t0 = lerpD(d000, d100, fx), t1 = lerpD(d010, d110, fx);
+                    double topD = lerpD(t0, t1, fz);
+                    double b0 = lerpD(d001, d101, fx), b1 = lerpD(d011, d111, fx);
+                    double botD = lerpD(b0, b1, fz);
+
+                    int cellTopY = yStart - yi * yStep;
+                    for (int sub = 0; sub < yStep; sub++) {
+                        double d = lerpD(topD, botD, sub / (double) yStep);
+                        int curY = cellTopY - sub;
+                        if (d > 0.0) {
+                            if (solidY == Short.MIN_VALUE) {
+                                solidY = curY;
+                                insideSolid = true;
+                            } else if (!insideSolid && underY == Short.MIN_VALUE) {
+                                underY = curY;
+                                insideSolid = true;
+                                break;
+                            }
+                        } else {
+                            insideSolid = false;
+                        }
+                    }
+                }
+
+                if (solidY == Short.MIN_VALUE) {
+                    if (isEnd) {
+                        c3d.topY[idx] = Short.MIN_VALUE;
+                        c3d.topMat[idx] = DioramaEngine.MAT_AIR;
+                        continue;
+                    }
+                    solidY = isNether ? 24 : 50;
+                }
+
+                // Surface material by biome & elevation
+                byte mat = pickSeedSurfaceMat(bName, dim, solidY, seaLevel);
+                c3d.topY[idx] = (short) solidY;
+                c3d.topMat[idx] = mat;
+
+                if (underY > Short.MIN_VALUE) {
+                    c3d.underY[idx] = (short) underY;
+                    c3d.underMat[idx] = isNether ? DioramaEngine.MAT_NETHERRACK : (isEnd ? DioramaEngine.MAT_END_STONE : DioramaEngine.MAT_STONE);
+                }
+
+                if (!isEnd && solidY < seaLevel) {
+                    c3d.waterY[idx] = (short) seaLevel;
+                    c3d.waterDepth[idx] = (byte) Math.min(60, seaLevel - solidY);
+                    if (isNether) {
+                        // In Nether below seaLevel = glowing Lava lake!
+                        c3d.topY[idx] = (short) seaLevel;
+                        c3d.topMat[idx] = DioramaEngine.MAT_LAVA;
+                        c3d.waterY[idx] = Short.MIN_VALUE;
+                        c3d.blockLight[idx] = 15;
+                    } else if (bName.contains("frozen") || bName.contains("ice")) {
+                        c3d.topY[idx] = (short) seaLevel;
+                        c3d.topMat[idx] = DioramaEngine.MAT_ICE;
+                        c3d.waterY[idx] = Short.MIN_VALUE;
+                    }
+                }
+            }
+        }
+
+        // Convert steep cliffs to stone/terracotta & scatter deterministic 3D trees on forested biomes
+        for (int lz = 0; lz < 16; lz++) {
+            for (int lx = 0; lx < 16; lx++) {
+                int idx = (lz << 4) | lx;
+                int y0 = c3d.topY[idx];
+                if (y0 <= Short.MIN_VALUE) continue;
+                int yn = (lz > 0) ? c3d.topY[((lz - 1) << 4) | lx] : y0;
+                int xw = (lx > 0) ? c3d.topY[(lz << 4) | (lx - 1)] : y0;
+                if ((Math.abs(y0 - yn) >= 2 || Math.abs(y0 - xw) >= 2) && c3d.topMat[idx] == DioramaEngine.MAT_GRASS) {
+                    c3d.topMat[idx] = y0 < 4 ? DioramaEngine.MAT_DEEPSLATE : DioramaEngine.MAT_STONE;
+                }
+            }
+        }
+
+        if ("minecraft:overworld".equals(dim)) {
+            placeSeedTrees(c3d, baseX, baseZ, biomes, seed);
+        }
+        return c3d;
+    }
+
+    private static byte pickSeedSurfaceMat(String b, String dim, int y, int sea) {
+        if ("minecraft:the_nether".equals(dim)) {
+            if (y <= 31) return DioramaEngine.MAT_LAVA;
+            if ("crimson_forest".equals(b)) return DioramaEngine.MAT_CRIMSON_NYLIUM;
+            if ("warped_forest".equals(b)) return DioramaEngine.MAT_WARPED_NYLIUM;
+            if ("soul_sand_valley".equals(b)) return DioramaEngine.MAT_SOUL_SAND;
+            if ("basalt_deltas".equals(b)) return DioramaEngine.MAT_BASALT;
+            return DioramaEngine.MAT_NETHERRACK;
+        }
+        if ("minecraft:the_end".equals(dim)) return DioramaEngine.MAT_END_STONE;
+
+        if (y < sea - 2) return (y < 42) ? DioramaEngine.MAT_GRAVEL : DioramaEngine.MAT_SAND;
+        if (y <= sea + 1 && !b.contains("swamp") && !b.contains("mangrove")) {
+            if (b.contains("stony")) return DioramaEngine.MAT_STONE;
+            return DioramaEngine.MAT_SAND;
+        }
+        if (b.contains("badlands")) {
+            if (y < 72) return DioramaEngine.MAT_RED_SAND;
+            int band = Math.floorMod(y, 6);
+            if (band == 0) return DioramaEngine.MAT_RED_TERRACOTTA;
+            if (band == 2) return DioramaEngine.MAT_ORANGE_TERRACOTTA;
+            if (band == 4) return DioramaEngine.MAT_YELLOW_TERRACOTTA;
+            return DioramaEngine.MAT_TERRACOTTA;
+        }
+        if (b.contains("desert")) return DioramaEngine.MAT_SAND;
+        if (b.contains("snow") || b.contains("frozen") || b.contains("ice") || b.contains("jagged_peaks") || y > 142) return DioramaEngine.MAT_SNOW;
+        if (b.contains("stony") || y > 124) return DioramaEngine.MAT_STONE;
+        if (b.contains("old_growth") && b.contains("taiga")) return DioramaEngine.MAT_PODZOL;
+        if (b.contains("lush")) return DioramaEngine.MAT_MOSS;
+        return DioramaEngine.MAT_GRASS;
+    }
+
+    private static void placeSeedTrees(DioramaEngine.Chunk3D c3d, int baseX, int baseZ, String[][] biomes, long seed) {
+        // Check a 4x4 grid of potential tree spots inside the 16x16 chunk
+        for (int tz = 2; tz <= 13; tz += 3) {
+            for (int tx = 2; tx <= 13; tx += 3) {
+                int wx = baseX + tx, wz = baseZ + tz;
+                String b = biomes[(tx + 2) >> 2][(tz + 2) >> 2];
+                if (b == null) continue;
+                double density = 0.0;
+                byte leafMat = DioramaEngine.MAT_OAK_LEAVES;
+                byte logMat = DioramaEngine.MAT_OAK_LOG;
+                int treeH = 5;
+                if (b.contains("dark_forest")) { density = 0.72; leafMat = DioramaEngine.MAT_DARK_OAK_LEAVES; treeH = 6; }
+                else if (b.contains("jungle") || b.contains("bamboo")) { density = 0.65; leafMat = DioramaEngine.MAT_JUNGLE_LEAVES; treeH = 7; }
+                else if (b.contains("cherry")) { density = 0.35; leafMat = DioramaEngine.MAT_CHERRY_LEAVES; treeH = 5; }
+                else if (b.contains("birch")) { density = 0.42; leafMat = DioramaEngine.MAT_BIRCH_LEAVES; logMat = DioramaEngine.MAT_BIRCH_LOG; treeH = 5; }
+                else if (b.contains("taiga") || b.contains("grove")) { density = 0.45; leafMat = DioramaEngine.MAT_SPRUCE_LEAVES; logMat = DioramaEngine.MAT_SPRUCE_LOG; treeH = 6; }
+                else if (b.contains("forest")) { density = 0.44; treeH = 5; }
+                else if (b.contains("savanna")) { density = 0.14; leafMat = DioramaEngine.MAT_ACACIA_LEAVES; treeH = 5; }
+                else if (b.contains("swamp") || b.contains("mangrove")) { density = 0.25; treeH = 5; }
+                else if (b.contains("plains") || b.contains("meadow")) { density = 0.03; treeH = 5; }
+                if (density <= 0.0) continue;
+
+                double r = hash2(wx * 31 + (int) seed, wz * 17 - (int) (seed >>> 16));
+                if (r > density) continue;
+
+                int cIdx = (tz << 4) | tx;
+                int gy = c3d.topY[cIdx];
+                if (gy <= 64 || c3d.waterY[cIdx] > Short.MIN_VALUE || c3d.topMat[cIdx] != DioramaEngine.MAT_GRASS) continue;
+
+                // Place ground under tree + canopy layer above!
+                for (int dz = -2; dz <= 2; dz++) {
+                    for (int dx = -2; dx <= 2; dx++) {
+                        if (Math.abs(dx) == 2 && Math.abs(dz) == 2) continue;
+                        int lx = tx + dx, lz = tz + dz;
+                        if (lx < 0 || lx >= 16 || lz < 0 || lz >= 16) continue;
+                        int i2 = (lz << 4) | lx;
+                        if (c3d.waterY[i2] > Short.MIN_VALUE) continue;
+                        int baseG = c3d.topY[i2];
+                        if (baseG <= Short.MIN_VALUE) continue;
+                        if (c3d.underY[i2] == Short.MIN_VALUE) {
+                            c3d.underY[i2] = (short) baseG;
+                            c3d.underMat[i2] = c3d.topMat[i2];
+                        }
+                        int crownY = gy + treeH - (Math.abs(dx) + Math.abs(dz) >= 3 ? 1 : 0);
+                        if (dx == 0 && dz == 0) crownY = gy + treeH + 1;
+                        if (crownY > c3d.topY[i2]) {
+                            c3d.topY[i2] = (short) crownY;
+                            c3d.topMat[i2] = (dx == 0 && dz == 0 && r < density * 0.2) ? logMat : leafMat;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private static int biomeFoliageTint(String b, String dim) {
+        if ("minecraft:the_nether".equals(dim)) return 0xFF9C3A30;
+        if ("minecraft:the_end".equals(dim)) return 0xFFD9DE9E;
+        if (b == null) return 0xFF79C05A;
+        if (b.contains("jungle") || b.contains("bamboo")) return 0xFF59C93C;
+        if (b.contains("swamp") || b.contains("mangrove")) return 0xFF6A7039;
+        if (b.contains("savanna") || b.contains("desert") || b.contains("badlands")) return 0xFFBFB755;
+        if (b.contains("taiga") || b.contains("snow") || b.contains("frozen") || b.contains("grove")) return 0xFF80B497;
+        if (b.contains("dark_forest")) return 0xFF507A32;
+        if (b.contains("meadow") || b.contains("cherry")) return 0xFF83BB6D;
+        if (b.contains("birch")) return 0xFF88BB67;
+        return 0xFF79C05A;
     }
 
     private static void scanChunkStructures(LevelChunk chunk, String dim, String wKey) {
@@ -358,10 +809,12 @@ public final class MapEngine {
     private static final class SeedSampler {
         final BiomeSource source;
         final Climate.Sampler climate;
+        final DensityFunction finalDensity;
         final String dim;
-        SeedSampler(BiomeSource source, Climate.Sampler climate, String dim) {
+        SeedSampler(BiomeSource source, Climate.Sampler climate, DensityFunction finalDensity, String dim) {
             this.source = source;
             this.climate = climate;
+            this.finalDensity = finalDensity;
             this.dim = dim;
         }
         String getBiomeAt(int wx, int wy, int wz) {
@@ -369,6 +822,11 @@ public final class MapEngine {
                 Holder<Biome> b = source.getNoiseBiome(wx >> 2, wy >> 2, wz >> 2, climate);
                 return b.unwrapKey().map(k -> k.identifier().getPath()).orElse("");
             } catch (Throwable t) { return ""; }
+        }
+        double sampleDensity(int wx, int wy, int wz) {
+            try {
+                return finalDensity.compute(new DensityFunction.SinglePointContext(wx, wy, wz));
+            } catch (Throwable t) { return -1.0; }
         }
         int sampleWorldColor(int wx, int wz) {
             try {
@@ -394,15 +852,11 @@ public final class MapEngine {
                     } else {
                         float hill = (cont * 0.55F - eros * 0.65F + Math.abs(weird) * 0.45F);
                         int shade = Math.max(-24, Math.min(28, Math.round(hill * 32.0F)));
-                        r = clamp255(r + shade);
-                        g = clamp255(g + shade);
-                        bl = clamp255(bl + shade);
+                        r = clamp255(r + shade); g = clamp255(g + shade); bl = clamp255(bl + shade);
                     }
                 } else {
                     int shade = Math.max(-20, Math.min(24, Math.round((cont + weird) * 20.0F)));
-                    r = clamp255(r + shade);
-                    g = clamp255(g + shade);
-                    bl = clamp255(bl + shade);
+                    r = clamp255(r + shade); g = clamp255(g + shade); bl = clamp255(bl + shade);
                 }
                 return 0xFF000000 | (r << 16) | (g << 8) | bl;
             } catch (Throwable t) {
@@ -411,10 +865,7 @@ public final class MapEngine {
         }
     }
 
-    private static synchronized SeedSampler getOrBuildBiomeSampler(HolderLookup.Provider reg, long seed, String dim) {
-        if (samplerCache != null && samplerCacheSeed == seed && dim.equals(samplerCacheDim)) {
-            return samplerCache;
-        }
+    private static SeedSampler buildBiomeSamplerUncached(HolderLookup.Provider reg, long seed, String dim) {
         HolderLookup.Provider provider = reg;
         if (provider == null || provider.lookup(Registries.NOISE_SETTINGS).isEmpty() || provider.lookup(Registries.NOISE).isEmpty()) {
             HolderLookup.Provider fallback = getVanillaLookup();
@@ -423,50 +874,39 @@ public final class MapEngine {
         if (provider == null) return null;
 
         try {
+            HolderGetter<NoiseGeneratorSettings> noiseSettingsGetter = provider.lookupOrThrow(Registries.NOISE_SETTINGS);
+            HolderGetter<NormalNoise.NoiseParameters> noiseParams = provider.lookupOrThrow(Registries.NOISE);
             if ("minecraft:overworld".equals(dim)) {
-                HolderGetter<NoiseGeneratorSettings> noiseSettingsGetter = provider.lookupOrThrow(Registries.NOISE_SETTINGS);
-                NoiseGeneratorSettings overworldSettings = noiseSettingsGetter.getOrThrow(NoiseGeneratorSettings.OVERWORLD).value();
-                HolderGetter<NormalNoise.NoiseParameters> noiseParams = provider.lookupOrThrow(Registries.NOISE);
-                RandomState randomState = RandomState.create(overworldSettings, noiseParams, seed);
-
-                HolderGetter<MultiNoiseBiomeSourceParameterList> paramListGetter = provider.lookupOrThrow(Registries.MULTI_NOISE_BIOME_SOURCE_PARAMETER_LIST);
-                Holder<MultiNoiseBiomeSourceParameterList> overworldParams = paramListGetter.getOrThrow(MultiNoiseBiomeSourceParameterLists.OVERWORLD);
-                MultiNoiseBiomeSource biomeSource = MultiNoiseBiomeSource.createFromPreset(overworldParams);
-
-                samplerCacheSeed = seed;
-                samplerCacheDim = dim;
-                samplerCache = new SeedSampler(biomeSource, randomState.sampler(), dim);
-                return samplerCache;
+                NoiseGeneratorSettings settings = noiseSettingsGetter.getOrThrow(NoiseGeneratorSettings.OVERWORLD).value();
+                RandomState rs = RandomState.create(settings, noiseParams, seed);
+                HolderGetter<MultiNoiseBiomeSourceParameterList> pList = provider.lookupOrThrow(Registries.MULTI_NOISE_BIOME_SOURCE_PARAMETER_LIST);
+                MultiNoiseBiomeSource bs = MultiNoiseBiomeSource.createFromPreset(pList.getOrThrow(MultiNoiseBiomeSourceParameterLists.OVERWORLD));
+                return new SeedSampler(bs, rs.sampler(), rs.router().finalDensity(), dim);
             } else if ("minecraft:the_nether".equals(dim)) {
-                HolderGetter<NoiseGeneratorSettings> noiseSettingsGetter = provider.lookupOrThrow(Registries.NOISE_SETTINGS);
-                NoiseGeneratorSettings netherSettings = noiseSettingsGetter.getOrThrow(NoiseGeneratorSettings.NETHER).value();
-                HolderGetter<NormalNoise.NoiseParameters> noiseParams = provider.lookupOrThrow(Registries.NOISE);
-                RandomState randomState = RandomState.create(netherSettings, noiseParams, seed);
-
-                HolderGetter<MultiNoiseBiomeSourceParameterList> paramListGetter = provider.lookupOrThrow(Registries.MULTI_NOISE_BIOME_SOURCE_PARAMETER_LIST);
-                Holder<MultiNoiseBiomeSourceParameterList> netherParams = paramListGetter.getOrThrow(MultiNoiseBiomeSourceParameterLists.NETHER);
-                MultiNoiseBiomeSource biomeSource = MultiNoiseBiomeSource.createFromPreset(netherParams);
-
-                samplerCacheSeed = seed;
-                samplerCacheDim = dim;
-                samplerCache = new SeedSampler(biomeSource, randomState.sampler(), dim);
-                return samplerCache;
+                NoiseGeneratorSettings settings = noiseSettingsGetter.getOrThrow(NoiseGeneratorSettings.NETHER).value();
+                RandomState rs = RandomState.create(settings, noiseParams, seed);
+                HolderGetter<MultiNoiseBiomeSourceParameterList> pList = provider.lookupOrThrow(Registries.MULTI_NOISE_BIOME_SOURCE_PARAMETER_LIST);
+                MultiNoiseBiomeSource bs = MultiNoiseBiomeSource.createFromPreset(pList.getOrThrow(MultiNoiseBiomeSourceParameterLists.NETHER));
+                return new SeedSampler(bs, rs.sampler(), rs.router().finalDensity(), dim);
             } else if ("minecraft:the_end".equals(dim)) {
-                HolderGetter<NoiseGeneratorSettings> noiseSettingsGetter = provider.lookupOrThrow(Registries.NOISE_SETTINGS);
-                NoiseGeneratorSettings endSettings = noiseSettingsGetter.getOrThrow(NoiseGeneratorSettings.END).value();
-                HolderGetter<NormalNoise.NoiseParameters> noiseParams = provider.lookupOrThrow(Registries.NOISE);
-                RandomState randomState = RandomState.create(endSettings, noiseParams, seed);
-
+                NoiseGeneratorSettings settings = noiseSettingsGetter.getOrThrow(NoiseGeneratorSettings.END).value();
+                RandomState rs = RandomState.create(settings, noiseParams, seed);
                 HolderGetter<Biome> biomeGetter = provider.lookupOrThrow(Registries.BIOME);
-                TheEndBiomeSource endSource = TheEndBiomeSource.create(biomeGetter);
-
-                samplerCacheSeed = seed;
-                samplerCacheDim = dim;
-                samplerCache = new SeedSampler(endSource, randomState.sampler(), dim);
-                return samplerCache;
+                return new SeedSampler(TheEndBiomeSource.create(biomeGetter), rs.sampler(), rs.router().finalDensity(), dim);
             }
         } catch (Throwable ignored) {}
         return null;
+    }
+
+    private static synchronized SeedSampler getOrBuildBiomeSampler(HolderLookup.Provider reg, long seed, String dim) {
+        if (samplerCache != null && samplerCacheSeed == seed && dim.equals(samplerCacheDim)) return samplerCache;
+        SeedSampler built = buildBiomeSamplerUncached(reg, seed, dim);
+        if (built != null) {
+            samplerCacheSeed = seed;
+            samplerCacheDim = dim;
+            samplerCache = built;
+        }
+        return built;
     }
 
     private static HolderLookup.Provider resolveRegistryProvider(Minecraft mc) {
@@ -509,9 +949,7 @@ public final class MapEngine {
         SEED_WORKER.submit(() -> {
             try {
                 List<ClientState.StructurePin> results = calculateStructuresAsync(mcInstance, regAccess, seed, targetPcx, targetPcz, targetRad, targetDim, targetWKey, taskId);
-                if (taskId == currentTaskVersion && results != null) {
-                    ClientState.setSeedStructures(results);
-                }
+                if (taskId == currentTaskVersion && results != null) ClientState.setSeedStructures(results);
                 SeedSampler bs = samplerCache;
                 if (bs != null && taskId == currentTaskVersion) {
                     int bRad = 18;
@@ -749,18 +1187,10 @@ public final class MapEngine {
                 || "frozen_peaks".equals(biome) || "jagged_peaks".equals(biome) || "stony_peaks".equals(biome)
                 || "snowy_slopes".equals(biome) || "grove".equals(biome) || "cherry_grove".equals(biome);
         }
-        if ("mansion".equals(type)) {
-            return "dark_forest".equals(biome) || "pale_garden".equals(biome);
-        }
-        if ("ancient_city".equals(type)) {
-            return "deep_dark".equals(biome);
-        }
-        if ("trial_chamber".equals(type)) {
-            return !"deep_dark".equals(biome);
-        }
-        if ("portal".equals(type)) {
-            return true;
-        }
+        if ("mansion".equals(type)) return "dark_forest".equals(biome) || "pale_garden".equals(biome);
+        if ("ancient_city".equals(type)) return "deep_dark".equals(biome);
+        if ("trial_chamber".equals(type)) return !"deep_dark".equals(biome);
+        if ("portal".equals(type)) return true;
         if (salt == 14357617) return "desert".equals(biome);
         if (salt == 14357618) return "snowy_plains".equals(biome) || "snowy_taiga".equals(biome) || "snowy_slopes".equals(biome);
         if (salt == 14357619) return "jungle".equals(biome) || "bamboo_jungle".equals(biome);
@@ -782,10 +1212,7 @@ public final class MapEngine {
             if (Math.abs(cx - pcx) <= radChunks + 10 && Math.abs(cz - pcz) <= radChunks + 10) {
                 if (sampler != null) {
                     int[] snapped = findStrongholdBiomeSpiral(sampler, wx, wz, new Random(seed + i * 97L));
-                    if (snapped != null) {
-                        wx = snapped[0];
-                        wz = snapped[1];
-                    }
+                    if (snapped != null) { wx = snapped[0]; wz = snapped[1]; }
                 }
                 if (Math.abs((wx >> 4) - pcx) <= radChunks && Math.abs((wz >> 4) - pcz) <= radChunks) {
                     out.add(new ClientState.StructurePin("Stronghold", "stronghold", wx, wz, dim, wKey, true));
@@ -814,9 +1241,7 @@ public final class MapEngine {
                     String b = sampler.getBiomeAt(x, 64, z);
                     if (!b.isEmpty() && !b.contains("ocean") && !b.contains("river") && !"beach".equals(b) && !"snowy_beach".equals(b) && !"stony_shore".equals(b) && !"deep_dark".equals(b)) {
                         count++;
-                        if (rng.nextInt(count) == 0) {
-                            bestX = x; bestZ = z; found = true;
-                        }
+                        if (rng.nextInt(count) == 0) { bestX = x; bestZ = z; found = true; }
                     }
                 }
             }
@@ -867,9 +1292,13 @@ public final class MapEngine {
         return 0xFF345735;
     }
 
-    private static int clamp255(double v) {
-        return v <= 0.0 ? 0 : (v >= 255.0 ? 255 : (int) Math.round(v));
+    private static double hash2(int x, int z) {
+        int h = x * 374761393 + z * 668265263;
+        h = (h ^ (h >>> 13)) * 1274126177;
+        return ((h ^ (h >>> 16)) & 0x7FFFFFFF) / (double) 0x7FFFFFFF;
     }
+    private static double lerpD(double a, double b, double t) { return a + (b - a) * t; }
+    private static int clamp255(double v) { return v <= 0.0 ? 0 : (v >= 255.0 ? 255 : (int) Math.round(v)); }
 
     private static boolean isSlimeChunk(int cx, int cz, long seed) {
         Random rnd = new Random((seed + (long) (cx * cx * 0x4c1906) + (long) (cx * 0x5ac0db) + (long) (cz * cz) * 0x4307a7L + (long) (cz * 0x5f24f)) ^ 0x3ad8025fL);
@@ -902,9 +1331,8 @@ public final class MapEngine {
                 int yn = getH(wx, wz - 1, y);
                 int yw = getH(wx - 1, wz, y);
                 int diff = Math.max(-28, Math.min(28, (y - yn) * 8 + (y - yw) * 5));
-                if (diff == 0) {
-                    outCol = argb;
-                } else {
+                if (diff == 0) outCol = argb;
+                else {
                     int r = Math.max(0, Math.min(255, ((argb >> 16) & 0xFF) + diff));
                     int g = Math.max(0, Math.min(255, ((argb >> 8) & 0xFF) + diff));
                     int b = Math.max(0, Math.min(255, (argb & 0xFF) + diff));
@@ -985,6 +1413,8 @@ public final class MapEngine {
         if (seedDirty || pannedFar) {
             if (seedDirty) {
                 SEED_BIOME_CHUNKS.clear();
+                clearSeed3dEntries();
+                dioramaEpoch++;
                 svReady = false;
                 queuedViewKey = "";
             }
@@ -997,9 +1427,7 @@ public final class MapEngine {
                 && "minecraft:overworld".equals(dim);
         long seed = ClientState.getActiveSeed();
         boolean hasSeed = ClientState.hasActiveSeed();
-        if (hasSeed) {
-            queueSeedWorldViewport(mc, centerX, centerZ, blocksPerPx, Math.max(1, w), Math.max(1, h), dim, seed);
-        }
+        if (hasSeed) queueSeedWorldViewport(mc, centerX, centerZ, blocksPerPx, Math.max(1, w), Math.max(1, h), dim, seed);
 
         long now = System.currentTimeMillis();
         if (worldTerrainDirty || now - lastWorldUploadMs >= 45L || Math.abs(centerX - lastWmCx) > 0.25 || Math.abs(centerZ - lastWmCz) > 0.25
