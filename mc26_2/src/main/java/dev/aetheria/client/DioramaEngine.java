@@ -717,13 +717,13 @@ public final class DioramaEngine {
         boolean camChanged = dirtyFlag || Math.abs(targetX - lastTx) > 0.02 || Math.abs(targetY - lastTy) > 0.02
                 || Math.abs(targetZ - lastTz) > 0.02 || Math.abs(yawDeg - lastYaw) > 0.04
                 || Math.abs(pitchDeg - lastPitch) > 0.04 || Math.abs(distance - lastDist) > 0.04
-                || lightMode != lastLightMode || cutawayY != lastCutawayY || texW != lastRenderW || texH != lastRenderH;
+                || lightMode != lastLightMode || texW != lastRenderW || texH != lastRenderH;
 
         if (camChanged && (now - lastRenderMs >= 16L)) {
             dirtyFlag = false;
             lastTx = targetX; lastTy = targetY; lastTz = targetZ;
             lastYaw = yawDeg; lastPitch = pitchDeg; lastDist = distance;
-            lastLightMode = lightMode; boolean sliceChanged = (cutawayY != lastCutawayY); lastCutawayY = cutawayY; lastRenderW = texW; lastRenderH = texH;
+            lastLightMode = lightMode; lastRenderW = texW; lastRenderH = texH;
             lastRenderMs = now;
 
             List<BlockVisual> pal = (scenePalette != null && !scenePalette.isEmpty()) ? scenePalette : PALETTE;

@@ -25,6 +25,7 @@ import net.minecraft.world.level.material.MapColor;
 import net.minecraft.world.phys.Vec3;
 
 import java.lang.reflect.Constructor;
+import java.lang.reflect.Method;
 import java.util.*;
 
 public final class AmbientEffectsEngine {
@@ -116,6 +117,8 @@ public final class AmbientEffectsEngine {
     private static TextureAtlasSprite cachedWaterSprite = null, cachedGlowSprite = null, cachedOakSprite = null, cachedSpruceSprite = null, cachedBirchSprite = null;
     private static boolean itemOptChecked = false;
     private static Constructor<?> itemOptCtor = null;
+    private static boolean tintMethodChecked = false;
+    private static Method setColorMethod = null;
 
     private AmbientEffectsEngine() {}
 
@@ -152,12 +155,28 @@ public final class AmbientEffectsEngine {
         } catch (Throwable ignored) { return null; }
     }
 
+    private static void tintParticle(Particle p, float r, float g, float b) {
+        try {
+            if (!tintMethodChecked) {
+                tintMethodChecked = true;
+                for (Class<?> c = p.getClass(); c != null; c = c.getSuperclass()) {
+                    try {
+                        setColorMethod = c.getDeclaredMethod("setColor", float.class, float.class, float.class);
+                        setColorMethod.setAccessible(true);
+                        break;
+                    } catch (Throwable ignored) {}
+                }
+            }
+            if (setColorMethod != null) setColorMethod.invoke(p, Float.valueOf(r), Float.valueOf(g), Float.valueOf(b));
+        } catch (Throwable ignored) {}
+    }
+
     private static void spawnSoftVapor(Minecraft mc, ParticleOptions type, double x, double y, double z,
                                        double vx, double vy, double vz, float r, float g, float b, float scale, int life) {
         try {
             Particle p = mc.particleEngine.createParticle(type, x, y, z, vx, vy, vz);
             if (p != null) {
-                p.setColor(r, g, b);
+                tintParticle(p, r, g, b);
                 p.scale(scale);
                 if (life > 0) p.setLifetime(life);
             }

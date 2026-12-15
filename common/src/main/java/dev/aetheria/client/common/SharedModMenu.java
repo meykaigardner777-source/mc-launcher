@@ -202,6 +202,9 @@ public class SharedModMenu {
 
     public boolean keyPressedCode(int keyCode) { return keyPressedCode(keyCode, false); }
     public boolean keyPressedCode(int keyCode, boolean ctrlDown) {
+        if (SharedChatFeatures.isShareModalOpen()) {
+            return SharedChatFeatures.keyPressedShareModal(keyCode == 259, keyCode == 256, keyCode == 257 || keyCode == 335, uiHostBridge);
+        }
         if (ctrlDown && listeningKeyOptId == null) {
             if (keyCode == 86 && uiHostBridge != null) {
                 String clip = uiHostBridge.clipboardText();
@@ -214,10 +217,7 @@ public class SharedModMenu {
                 if (searchFocused) { searchQuery = ClientState.deleteLastWord(searchQuery); resetScroll(); return true; }
                 if (seedInputFocused) { seedInput = ClientState.deleteLastWord(seedInput); return true; }
                 if (accountInputFocused) { accountInput = ClientState.deleteLastWord(accountInput); return true; }
-                if (modTextInputFocused) { if (isBackspace && modTextBuf.length() > 0) { modTextBuf = modTextBuf.substring(0, modTextBuf.length() - 1); commitModTextFieldSilent(); return true; } if (isEscape) { modTextInputFocused = false; return true; } }
-        if (SharedChatFeatures.isShareModalOpen()) return SharedChatFeatures.charTypedShareModal(ch);
-        if (modTextInputFocused) { if (ch >= 32 && ch != 127 && modTextBuf.length() < 64) { modTextBuf += ch; commitModTextFieldSilent(); } return true; }
-        if (msaInputFocused) { msaInput = ClientState.deleteLastWord(msaInput); return true; }
+                if (msaInputFocused) { msaInput = ClientState.deleteLastWord(msaInput); return true; }
                 if (waypointInputFocused) { waypointNameInput = ClientState.deleteLastWord(waypointNameInput); return true; }
                 if (titleTextFocused) { titleTextBuf = ClientState.deleteLastWord(titleTextBuf); return true; }
                 if (modTextInputFocused) { modTextBuf = ClientState.deleteLastWord(modTextBuf); commitModTextFieldSilent(); return true; }
@@ -226,16 +226,12 @@ public class SharedModMenu {
                 if (searchFocused) { searchQuery = ""; resetScroll(); return true; }
                 if (seedInputFocused) { seedInput = ""; return true; }
                 if (accountInputFocused) { accountInput = ""; return true; }
-                if (modTextInputFocused) { if (isBackspace && modTextBuf.length() > 0) { modTextBuf = modTextBuf.substring(0, modTextBuf.length() - 1); commitModTextFieldSilent(); return true; } if (isEscape) { modTextInputFocused = false; return true; } }
-        if (SharedChatFeatures.isShareModalOpen()) return SharedChatFeatures.charTypedShareModal(ch);
-        if (modTextInputFocused) { if (ch >= 32 && ch != 127 && modTextBuf.length() < 64) { modTextBuf += ch; commitModTextFieldSilent(); } return true; }
-        if (msaInputFocused) { msaInput = ""; return true; }
+                if (msaInputFocused) { msaInput = ""; return true; }
                 if (waypointInputFocused) { waypointNameInput = ""; return true; }
                 if (titleTextFocused) { titleTextBuf = ""; return true; }
                 if (modTextInputFocused) { modTextBuf = ""; commitModTextFieldSilent(); return true; }
             }
         }
-        if (SharedChatFeatures.isShareModalOpen()) return SharedChatFeatures.keyPressedShareModal(keyCode == 259, keyCode == 256, keyCode == 257 || keyCode == 335, uiHostBridge);
         if (listeningKeyOptId != null) {
             if (keyCode == 256) { listeningKeyOptId = null; return true; }
             if (keyCode == 259 || keyCode == 261) { ClientConfig.get().setOption(listeningKeyOptId, "NONE"); listeningKeyOptId = null; return true; }
@@ -261,7 +257,7 @@ public class SharedModMenu {
     }
 
     public boolean keyPressed(boolean isBackspace, boolean isEscape) {
-        if (SharedChatFeatures.isShareModalOpen()) return SharedChatFeatures.keyPressedShareModal(keyCode == 259, keyCode == 256, keyCode == 257 || keyCode == 335, uiHostBridge);
+        if (SharedChatFeatures.isShareModalOpen()) return SharedChatFeatures.keyPressedShareModal(isBackspace, isEscape, false, uiHostBridge);
         if (listeningKeyOptId != null) { if (isEscape) { listeningKeyOptId = null; return true; } if (isBackspace) { ClientConfig.get().setOption(listeningKeyOptId, "NONE"); listeningKeyOptId = null; return true; } }
         if (!editingWpField.isEmpty()) {
             if (isBackspace && wpEditBuf.length() > 0) { wpEditBuf = wpEditBuf.substring(0, wpEditBuf.length() - 1); return true; }
@@ -280,9 +276,10 @@ public class SharedModMenu {
             }
             if (isEscape) { titleTextFocused = false; return true; }
         }
-        if (modTextInputFocused) { if (isBackspace && modTextBuf.length() > 0) { modTextBuf = modTextBuf.substring(0, modTextBuf.length() - 1); commitModTextFieldSilent(); return true; } if (isEscape) { modTextInputFocused = false; return true; } }
-        if (SharedChatFeatures.isShareModalOpen()) return SharedChatFeatures.charTypedShareModal(ch);
-        if (modTextInputFocused) { if (ch >= 32 && ch != 127 && modTextBuf.length() < 64) { modTextBuf += ch; commitModTextFieldSilent(); } return true; }
+        if (modTextInputFocused) {
+            if (isBackspace && modTextBuf.length() > 0) { modTextBuf = modTextBuf.substring(0, modTextBuf.length() - 1); commitModTextFieldSilent(); return true; }
+            if (isEscape) { modTextInputFocused = false; return true; }
+        }
         if (msaInputFocused) { if (isBackspace && msaInput.length() > 0) { msaInput = msaInput.substring(0, msaInput.length() - 1); return true; } if (isEscape) { msaInputFocused = false; return true; } }
         if (waypointInputFocused) { if (isBackspace && waypointNameInput.length() > 0) { waypointNameInput = waypointNameInput.substring(0, waypointNameInput.length() - 1); return true; } if (isEscape) { waypointInputFocused = false; return true; } }
         if (accountInputFocused) { if (isBackspace && accountInput.length() > 0) { accountInput = accountInput.substring(0, accountInput.length() - 1); return true; } if (isEscape) { accountInputFocused = false; return true; } }
@@ -291,7 +288,12 @@ public class SharedModMenu {
     }
 
     public boolean charTyped(char ch) {
+        if (SharedChatFeatures.isShareModalOpen()) return SharedChatFeatures.charTypedShareModal(ch);
         if (listeningKeyOptId != null) return false;
+        if (modTextInputFocused) {
+            if (ch >= 32 && ch != 127 && modTextBuf.length() < 64) { modTextBuf += ch; commitModTextFieldSilent(); }
+            return true;
+        }
         if (!editingWpField.isEmpty()) {
             if ("name".equals(editingWpField)) {
                 if (ch >= 32 && ch != 127 && wpEditBuf.length() < 24) {
@@ -324,16 +326,12 @@ public class SharedModMenu {
             }
             return true;
         }
-        if (modTextInputFocused) { if (isBackspace && modTextBuf.length() > 0) { modTextBuf = modTextBuf.substring(0, modTextBuf.length() - 1); commitModTextFieldSilent(); return true; } if (isEscape) { modTextInputFocused = false; return true; } }
-        if (SharedChatFeatures.isShareModalOpen()) return SharedChatFeatures.charTypedShareModal(ch);
-        if (modTextInputFocused) { if (ch >= 32 && ch != 127 && modTextBuf.length() < 64) { modTextBuf += ch; commitModTextFieldSilent(); } return true; }
         if (msaInputFocused) { if (ch >= 33 && ch <= 126 && msaInput.length() < 2400) msaInput += ch; return true; }
         if (waypointInputFocused) { if (ch >= 32 && ch != 127 && waypointNameInput.length() < 24) waypointNameInput += ch; return true; }
         if (accountInputFocused) { if (ch >= 33 && ch <= 126 && accountInput.length() < 16) accountInput += ch; return false; }
         if (searchFocused && ch >= 32 && ch != 127 && searchQuery.length() < 32) { searchQuery += ch; resetScroll(); return true; }
         return false;
     }
-
     private void commitModTextFieldSilent() {
         if (modTextFieldKey == null || modTextFieldKey.isEmpty()) return;
         ClientConfig cfg = ClientConfig.get();
