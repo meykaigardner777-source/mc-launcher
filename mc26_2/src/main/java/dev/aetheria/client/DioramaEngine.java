@@ -14,17 +14,17 @@ import java.util.*;
 import java.util.stream.IntStream;
 
 public final class DioramaEngine {
-    public static final int MAT_AIR = 0, MAT_GRASS = 1, MAT_DIRT = 2, MAT_STONE = 3, MAT_DEEPSLATE = 4;
-    public static final int MAT_SAND = 5, MAT_RED_SAND = 6, MAT_TERRACOTTA = 7, MAT_GRAVEL = 8, MAT_CLAY = 9;
-    public static final int MAT_WATER = 10, MAT_LAVA = 11, MAT_SNOW = 12, MAT_ICE = 13;
-    public static final int MAT_OAK_LOG = 14, MAT_OAK_LEAVES = 15, MAT_BIRCH_LOG = 16, MAT_BIRCH_LEAVES = 17;
-    public static final int MAT_SPRUCE_LOG = 18, MAT_SPRUCE_LEAVES = 19, MAT_JUNGLE_LEAVES = 20, MAT_CHERRY_LEAVES = 21;
-    public static final int MAT_DARK_OAK_LEAVES = 22, MAT_ACACIA_LEAVES = 23, MAT_PLANKS = 24, MAT_COBBLE = 25;
-    public static final int MAT_BRICK = 26, MAT_STONE_BRICK = 27, MAT_GLASS = 28, MAT_NETHERRACK = 29;
-    public static final int MAT_CRIMSON_NYLIUM = 30, MAT_WARPED_NYLIUM = 31, MAT_SOUL_SAND = 32, MAT_BASALT = 33;
-    public static final int MAT_END_STONE = 34, MAT_OBSIDIAN = 35, MAT_PURPUR = 36, MAT_PRISMARINE = 37;
-    public static final int MAT_SCULK = 38, MAT_COPPER = 39, MAT_GOLD = 40, MAT_MOSS = 41, MAT_PODZOL = 42;
-    public static final int MAT_PATH = 43, MAT_RED_TERRACOTTA = 44, MAT_ORANGE_TERRACOTTA = 45, MAT_YELLOW_TERRACOTTA = 46, MAT_CACTUS = 47;
+    public static final byte MAT_AIR = 0, MAT_GRASS = 1, MAT_DIRT = 2, MAT_STONE = 3, MAT_DEEPSLATE = 4;
+    public static final byte MAT_SAND = 5, MAT_RED_SAND = 6, MAT_TERRACOTTA = 7, MAT_GRAVEL = 8, MAT_CLAY = 9;
+    public static final byte MAT_WATER = 10, MAT_LAVA = 11, MAT_SNOW = 12, MAT_ICE = 13;
+    public static final byte MAT_OAK_LOG = 14, MAT_OAK_LEAVES = 15, MAT_BIRCH_LOG = 16, MAT_BIRCH_LEAVES = 17;
+    public static final byte MAT_SPRUCE_LOG = 18, MAT_SPRUCE_LEAVES = 19, MAT_JUNGLE_LEAVES = 20, MAT_CHERRY_LEAVES = 21;
+    public static final byte MAT_DARK_OAK_LEAVES = 22, MAT_ACACIA_LEAVES = 23, MAT_PLANKS = 24, MAT_COBBLE = 25;
+    public static final byte MAT_BRICK = 26, MAT_STONE_BRICK = 27, MAT_GLASS = 28, MAT_NETHERRACK = 29;
+    public static final byte MAT_CRIMSON_NYLIUM = 30, MAT_WARPED_NYLIUM = 31, MAT_SOUL_SAND = 32, MAT_BASALT = 33;
+    public static final byte MAT_END_STONE = 34, MAT_OBSIDIAN = 35, MAT_PURPUR = 36, MAT_PRISMARINE = 37;
+    public static final byte MAT_SCULK = 38, MAT_COPPER = 39, MAT_GOLD = 40, MAT_MOSS = 41, MAT_PODZOL = 42;
+    public static final byte MAT_PATH = 43, MAT_RED_TERRACOTTA = 44, MAT_ORANGE_TERRACOTTA = 45, MAT_YELLOW_TERRACOTTA = 46, MAT_CACTUS = 47;
     public static final int MAT_COUNT = 48;
 
     private static final String[] MAT_NAMES = {
