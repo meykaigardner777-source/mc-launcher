@@ -97,7 +97,7 @@ public final class AmbientEffectsEngine {
 
     private static TextureAtlasSprite petalSprite(Minecraft mc) {
         if (cachedPetalSprite == null && mc != null) {
-            try { cachedPetalSprite = mc.getModelManager().getBlockStateModelSet().getParticleMaterial(Blocks.WHITE_WOOL.defaultBlockState()).sprite(); } catch (Throwable ignored) {}
+            try { cachedPetalSprite = mc.getModelManager().getBlockStateModelSet().getParticleMaterial(Blocks.SNOW_BLOCK.defaultBlockState()).sprite(); } catch (Throwable ignored) {}
         }
         return cachedPetalSprite;
     }

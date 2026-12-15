@@ -271,7 +271,7 @@ public final class McBridge {
                 // Clean sky/ground POV backdrop + subtle crosshair
                 g.fill(x, y, x + w, y + h / 2, 0xFF1A2942);
                 g.fill(x, y + h / 2, x + w, y + h, 0xFF1C2B1E);
-                g.drawBorder(x, y, w, h, 0xFF27272A);
+                drawBorder(x, y, w, h, 0xFF27272A);
                 g.fill(x + w / 2 - 3, y + h / 2, x + w / 2 + 4, y + h / 2 + 1, 0xAAFFFFFF);
                 g.fill(x + w / 2, y + h / 2 - 3, x + w / 2 + 1, y + h / 2 + 4, 0xAAFFFFFF);
 
