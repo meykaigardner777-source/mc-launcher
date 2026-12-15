@@ -83,6 +83,63 @@ public final class AmbientParticles {
         }
     }
 
+    public static final class TwigParticle extends SingleQuadParticle {
+        private final float subU0, subU1, subV0, subV1, spin;
+        private boolean bounced = false;
+        private int restTicks = 0;
+
+        public TwigParticle(ClientLevel level, double x, double y, double z,
+                            double windX, double windZ, TextureAtlasSprite sprite, int tintRgb) {
+            super(level, x, y, z, windX * 0.03, -0.04, windZ * 0.03, sprite);
+            this.gravity = 0.45F;
+            this.friction = 0.95F;
+            this.hasPhysics = true;
+            this.lifetime = 110 + this.random.nextInt(50);
+            this.quadSize = 0.055F + this.random.nextFloat() * 0.025F;
+
+            // Narrow twig slice of bark UV
+            float du = sprite.getU1() - sprite.getU0();
+            float dv = sprite.getV1() - sprite.getV0();
+            float ox = this.random.nextFloat() * 0.65F;
+            float oy = this.random.nextFloat() * 0.45F;
+            this.subU0 = sprite.getU0() + du * ox;
+            this.subU1 = this.subU0 + du * 0.14F;
+            this.subV0 = sprite.getV0() + dv * oy;
+            this.subV1 = this.subV0 + dv * 0.48F;
+
+            this.rCol = ((tintRgb >> 16) & 0xFF) / 255.0F;
+            this.gCol = ((tintRgb >> 8) & 0xFF) / 255.0F;
+            this.bCol = (tintRgb & 0xFF) / 255.0F;
+            this.spin = (this.random.nextFloat() - 0.5F) * 0.35F;
+            this.roll = this.random.nextFloat() * 6.28F;
+            this.oRoll = this.roll;
+        }
+
+        @Override protected float getU0() { return subU0; }
+        @Override protected float getU1() { return subU1; }
+        @Override protected float getV0() { return subV0; }
+        @Override protected float getV1() { return subV1; }
+        @Override public SingleQuadParticle.Layer getLayer() { return SingleQuadParticle.Layer.bySprite(this.sprite); }
+
+        @Override public void tick() {
+            this.oRoll = this.roll;
+            if (!this.onGround) this.roll += this.spin;
+            else if (!bounced) {
+                bounced = true;
+                this.yd = 0.065;
+                this.xd = (this.random.nextDouble() - 0.5) * 0.04;
+                this.zd = (this.random.nextDouble() - 0.5) * 0.04;
+            } else {
+                this.restTicks++;
+                if (this.restTicks > 25) {
+                    this.alpha = Math.max(0.0F, 1.0F - (this.restTicks - 25) / 14.0F);
+                    if (this.alpha <= 0.03F) this.remove();
+                }
+            }
+            super.tick();
+        }
+    }
+
     public static final class SplashDropletParticle extends SingleQuadParticle {
         public SplashDropletParticle(ClientLevel level, double x, double y, double z,
                                      double xd, double yd, double zd, TextureAtlasSprite sprite, float size) {
@@ -167,63 +224,6 @@ public final class AmbientParticles {
             this.yd += rise ? 0.0012 : Math.sin(this.age * 0.15 + phase) * 0.001;
             this.move(this.xd, this.yd, this.zd);
             this.xd *= 0.94; this.yd *= 0.96; this.zd *= 0.94;
-        }
-    }
-
-    public static final class MistWispParticle extends SingleQuadParticle {
-        private final float maxAlpha;
-        public MistWispParticle(ClientLevel level, double x, double y, double z, TextureAtlasSprite sprite, int rgb, float size, float maxAlpha, int life) {
-            super(level, x, y, z, (Math.random() - 0.5) * 0.015, 0.004, (Math.random() - 0.5) * 0.015, sprite);
-            this.gravity = 0.0F;
-            this.hasPhysics = false;
-            this.lifetime = life;
-            this.quadSize = size;
-            this.maxAlpha = maxAlpha;
-            this.rCol = ((rgb >> 16) & 0xFF) / 255.0F;
-            this.gCol = ((rgb >> 8) & 0xFF) / 255.0F;
-            this.bCol = (rgb & 0xFF) / 255.0F;
-            this.alpha = 0.02F;
-        }
-        @Override public SingleQuadParticle.Layer getLayer() { return SingleQuadParticle.Layer.bySprite(this.sprite); }
-        @Override public void tick() {
-            this.xo = this.x; this.yo = this.y; this.zo = this.z;
-            if (this.age++ >= this.lifetime) { this.remove(); return; }
-            float t = this.age / (float) Math.max(1, this.lifetime);
-            this.alpha = maxAlpha * (float) Math.sin(t * Math.PI);
-            this.xd += AmbientEffectsEngine.currentWindX() * 0.004;
-            this.zd += AmbientEffectsEngine.currentWindZ() * 0.004;
-            this.move(this.xd, this.yd, this.zd);
-            this.xd *= 0.96; this.zd *= 0.96;
-            this.quadSize += 0.004F;
-        }
-    }
-
-    public static final class FallingDripParticle extends SingleQuadParticle {
-        private final boolean emissive;
-        public FallingDripParticle(ClientLevel level, double x, double y, double z,
-                                   double xd, double yd, double zd, TextureAtlasSprite sprite, int rgb, float size, boolean emissive) {
-            super(level, x, y, z, xd, yd, zd, sprite);
-            this.gravity = 0.65F;
-            this.friction = 0.96F;
-            this.hasPhysics = true;
-            this.lifetime = 36 + this.random.nextInt(18);
-            this.quadSize = size;
-            this.emissive = emissive;
-            this.rCol = ((rgb >> 16) & 0xFF) / 255.0F;
-            this.gCol = ((rgb >> 8) & 0xFF) / 255.0F;
-            this.bCol = (rgb & 0xFF) / 255.0F;
-            this.alpha = 0.92F;
-            this.roll = this.random.nextFloat() * 6.28F;
-            this.oRoll = this.roll;
-        }
-        @Override public SingleQuadParticle.Layer getLayer() { return SingleQuadParticle.Layer.bySprite(this.sprite); }
-        @Override public int getLightCoords(float pt) { return emissive ? 0xF000F0 : super.getLightCoords(pt); }
-        @Override public void tick() {
-            this.oRoll = this.roll;
-            this.roll += 0.18F;
-            super.tick();
-            if (this.onGround && this.age > 6) this.alpha = Math.max(0.0F, this.alpha - 0.12F);
-            if (this.alpha <= 0.03F) this.remove();
         }
     }
 }

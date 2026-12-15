@@ -331,7 +331,7 @@ public class ClientConfig {
         setDefaultOpt("amb_wind_strength", Double.valueOf(1.0)); setDefaultOpt("amb_wind_ribbons", Boolean.TRUE);
         setDefaultOpt("amb_ground_mist", Boolean.TRUE); setDefaultOpt("amb_god_rays", Boolean.TRUE);
         setDefaultOpt("amb_boat_waves", Boolean.TRUE); setDefaultOpt("amb_fireflies", Boolean.TRUE);
-        setDefaultOpt("amb_birds", Boolean.TRUE); setDefaultOpt("amb_fish_bubbles", Boolean.TRUE); setDefaultOpt("amb_cave_bats", Boolean.TRUE);
+        setDefaultOpt("amb_birds", Boolean.TRUE); setDefaultOpt("amb_mob_gaze", Boolean.TRUE); setDefaultOpt("amb_fish_bubbles", Boolean.TRUE); setDefaultOpt("amb_cave_bats", Boolean.TRUE);
         setDefaultOpt("amb_leaf_size", Double.valueOf(1.0)); setDefaultOpt("amb_leaf_flutter", Double.valueOf(1.0));
         setDefaultOpt("amb_leaf_ground_time", Double.valueOf(1.0)); setDefaultOpt("amb_wind_ribbon_density", Double.valueOf(1.0));
         setDefaultOpt("amb_dust_motes", Boolean.TRUE); setDefaultOpt("amb_rain_density", Double.valueOf(1.0));

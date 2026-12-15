@@ -542,10 +542,21 @@ public class SharedModMenu {
 
     private boolean renderWaypointsPage(UiBridge.UiDraw g, int cx, int cy, int cw, int ch, int mx, int my, boolean click, int accent, int accentFg, int menuRad) {
         ClientConfig cfg = ClientConfig.get(); String curW = ClientState.getCurrentWorldKey();
+        boolean globalHide = cfg.getBool("wp_hide_coords", false);
+        String hdrCoords = globalHide ? "***, ***, ***" : (ClientState.getPlayerX() + ", " + ClientState.getPlayerY() + ", " + ClientState.getPlayerZ());
+        String hdrLine = "Waypoints (" + curW + ") \u2022 XYZ: " + hdrCoords;
+        int hdrEyeX = cx + 10 + g.textWidth(hdrLine) + 6, hdrEyeY = cy + 6;
+        boolean hdrEyeHov = mx >= hdrEyeX && mx <= hdrEyeX + 14 && my >= hdrEyeY && my <= hdrEyeY + 11;
         if (!click) {
             g.drawGlassCard(cx, cy, cw, 34, menuRad, 0xFF14141B, accent);
-            g.text("Waypoints (" + curW + ") \u2022 XYZ: " + ClientState.getPlayerX() + ", " + ClientState.getPlayerY() + ", " + ClientState.getPlayerZ(), cx + 10, cy + 8, ClientState.UI_TEXT, false);
+            g.text(hdrLine, cx + 10, cy + 8, ClientState.UI_TEXT, false);
+            drawEyeIcon(g, hdrEyeX, hdrEyeY, globalHide, hdrEyeHov, accent);
+            if (hdrEyeHov) hoveredTooltip = globalHide ? "Show All Waypoint Coordinates" : "Hide All Waypoint Coordinates";
             g.text("Click 'Cfg' on any waypoint to edit roundness, exact color, coords & type", cx + 10, cy + 20, ClientState.UI_TEXT_MUTED, false);
+        } else if (hdrEyeHov) {
+            g.playClickSound();
+            cfg.setOption("wp_hide_coords", Boolean.valueOf(!globalHide));
+            return true;
         }
         int addY = cy + 40, inW = cw - 92; boolean inHov = mx >= cx && mx <= cx + inW && my >= addY && my <= addY + 22;
         if (!click) {
@@ -566,9 +577,6 @@ public class SharedModMenu {
         if (drawBtn(g, "wp_f_death", cx + 222, fy, 102, 18, 5, "AutoDeath: " + (ad ? "ON" : "OFF"), ad ? ClientState.withAlpha(accent, 40) : 0xFF1A1A24, ClientState.UI_TEXT, false, mx, my, click)) { cfg.setOption("wp_auto_death", Boolean.valueOf(!ad)); return true; }
         boolean ns = cfg.getBool("wp_nether_sync", true);
         if (drawBtn(g, "wp_f_nether", cx + 330, fy, 88, 18, 5, "Nether: " + (ns ? "ON" : "OFF"), ns ? ClientState.withAlpha(accent, 40) : 0xFF1A1A24, ClientState.UI_TEXT, false, mx, my, click)) { cfg.setOption("wp_nether_sync", Boolean.valueOf(!ns)); return true; }
-        boolean hc = cfg.getBool("wp_hide_coords", false);
-        if (drawBtn(g, "wp_f_nocds", cx + 424, fy, 84, 18, 5, "NoCds: " + (hc ? "ON" : "OFF"), hc ? 0xFF3B1A1E : 0xFF1A1A24, hc ? 0xFFFCA5A5 : ClientState.UI_TEXT, false, mx, my, click)) { cfg.setOption("wp_hide_coords", Boolean.valueOf(!hc)); return true; }
-
         List<ClientConfig.Waypoint> shown = new ArrayList<ClientConfig.Waypoint>();
         for (int i = 0; i < cfg.waypoints.size(); i++) {
             ClientConfig.Waypoint wp = cfg.waypoints.get(i);
@@ -640,7 +648,7 @@ public class SharedModMenu {
         rows.add(new SettingRow() {
             @Override public int height() { return 36; }
             @Override public boolean renderOrHandle(UiBridge.UiDraw g2, int x, int y, int w, int mx2, int my2, boolean ck, int ac, int afg, int mr) {
-                if (!ck) { g2.drawGlassCard(x, y, w, 36, mr, 0xFF14141B, ClientState.UI_BORDER); g2.text("No-See (Hide Coords)", x + 12, y + 8, ClientState.UI_TEXT, false); g2.text("Hide X, Y, Z coordinates for this waypoint", x + 12, y + 20, ClientState.UI_TEXT_DIM, false); }
+                if (!ck) { g2.drawGlassCard(x, y, w, 36, mr, 0xFF14141B, ClientState.UI_BORDER); g2.text("Hide Coordinates", x + 12, y + 8, ClientState.UI_TEXT, false); g2.text("Hide X, Y, Z coordinates for this waypoint", x + 12, y + 20, ClientState.UI_TEXT_DIM, false); }
                 if (drawSwitch(g2, "wp_hc_" + wp.id, x + w - 48, y + 9, 38, 18, wp.hideCoords, ac, afg, mx2, my2, ck)) { wp.hideCoords = !wp.hideCoords; ClientConfig.get().save(); return true; }
                 return false;
             }
@@ -1654,7 +1662,7 @@ public class SharedModMenu {
             c.setOption("amb_rain_density", Double.valueOf(2.0));
             c.setOption("amb_firefly_density", Double.valueOf(1.8));
             c.setOption("amb_bird_count", Integer.valueOf(22));
-            String[] onKeys = {"amb_leaves","amb_twigs","amb_lily_drift","amb_dust_motes","amb_wind_ribbons","amb_rain_dir","amb_rain_splashes","amb_ground_mist","amb_god_rays","amb_birds","amb_fireflies","amb_fish_bubbles","amb_cave_bats","amb_boat_waves","amb_water_ripples","amb_waterfalls","amb_lava_bubbles","amb_shoreline_waves","amb_footprints","amb_step_puffs","amb_cold_breath","amb_eating_fx","amb_hand_physics","amb_nether_embers","amb_biome_spores","amb_sculk_waves","amb_dripstone","amb_cave_motes"};
+            String[] onKeys = {"amb_leaves","amb_twigs","amb_lily_drift","amb_dust_motes","amb_wind_ribbons","amb_rain_dir","amb_rain_splashes","amb_ground_mist","amb_god_rays","amb_birds","amb_mob_gaze","amb_fireflies","amb_fish_bubbles","amb_cave_bats","amb_boat_waves","amb_water_ripples","amb_waterfalls","amb_lava_bubbles","amb_shoreline_waves","amb_footprints","amb_step_puffs","amb_cold_breath","amb_eating_fx","amb_hand_physics","amb_nether_embers","amb_biome_spores","amb_sculk_waves","amb_dripstone","amb_cave_motes"};
             for (int i = 0; i < onKeys.length; i++) c.setOption(onKeys[i], Boolean.TRUE);
         } else if ("perf".equals(preset)) {
             c.setOption("amb_intensity", Double.valueOf(0.65));
@@ -1665,7 +1673,7 @@ public class SharedModMenu {
             for (int i = 0; i < offKeys.length; i++) c.setOption(offKeys[i], Boolean.FALSE);
         } else if ("minimal".equals(preset)) {
             c.setOption("amb_intensity", Double.valueOf(0.45));
-            String[] allOff = {"amb_twigs","amb_lily_drift","amb_wind_ribbons","amb_rain_dir","amb_rain_splashes","amb_ground_mist","amb_god_rays","amb_birds","amb_fish_bubbles","amb_cave_bats","amb_waterfalls","amb_lava_bubbles","amb_shoreline_waves","amb_footprints","amb_step_puffs","amb_cold_breath","amb_eating_fx","amb_sculk_waves","amb_dripstone","amb_cave_motes"};
+            String[] allOff = {"amb_twigs","amb_lily_drift","amb_wind_ribbons","amb_rain_dir","amb_rain_splashes","amb_ground_mist","amb_god_rays","amb_birds","amb_mob_gaze","amb_fish_bubbles","amb_cave_bats","amb_waterfalls","amb_lava_bubbles","amb_shoreline_waves","amb_footprints","amb_step_puffs","amb_cold_breath","amb_eating_fx","amb_sculk_waves","amb_dripstone","amb_cave_motes"};
             for (int i = 0; i < allOff.length; i++) c.setOption(allOff[i], Boolean.FALSE);
             c.setOption("amb_leaves", Boolean.TRUE); c.setOption("amb_fireflies", Boolean.TRUE); c.setOption("amb_dust_motes", Boolean.TRUE);
         } else {
@@ -1674,7 +1682,7 @@ public class SharedModMenu {
             c.setOption("amb_rain_density", Double.valueOf(1.0));
             c.setOption("amb_firefly_density", Double.valueOf(1.0));
             c.setOption("amb_bird_count", Integer.valueOf(14));
-            String[] defOn = {"amb_leaves","amb_twigs","amb_lily_drift","amb_dust_motes","amb_wind_ribbons","amb_rain_dir","amb_rain_splashes","amb_ground_mist","amb_god_rays","amb_birds","amb_fireflies","amb_fish_bubbles","amb_cave_bats","amb_boat_waves","amb_water_ripples","amb_waterfalls","amb_lava_bubbles","amb_shoreline_waves","amb_footprints","amb_step_puffs","amb_cold_breath","amb_eating_fx","amb_hand_physics","amb_nether_embers","amb_biome_spores","amb_sculk_waves","amb_dripstone","amb_cave_motes"};
+            String[] defOn = {"amb_leaves","amb_twigs","amb_lily_drift","amb_dust_motes","amb_wind_ribbons","amb_rain_dir","amb_rain_splashes","amb_ground_mist","amb_god_rays","amb_birds","amb_mob_gaze","amb_fireflies","amb_fish_bubbles","amb_cave_bats","amb_boat_waves","amb_water_ripples","amb_waterfalls","amb_lava_bubbles","amb_shoreline_waves","amb_footprints","amb_step_puffs","amb_cold_breath","amb_eating_fx","amb_hand_physics","amb_nether_embers","amb_biome_spores","amb_sculk_waves","amb_dripstone","amb_cave_motes"};
             for (int i = 0; i < defOn.length; i++) c.setOption(defOn[i], Boolean.TRUE);
         }
     }
@@ -1744,6 +1752,7 @@ public class SharedModMenu {
             rows.add(boolRow("Nighttime Fireflies", "Glowing wandering fireflies over grass & water at dusk/night", "amb_fireflies", true));
             rows.add(sliderRow("Firefly Density", "Amount of fireflies at night (0.25x - 3.0x)", "amb_firefly_density", 0.25, 3.0, 0.25, false));
             rows.add(sliderRow("Firefly Glow & Size", "Firefly brightness & pulse scale (0.5x - 2.0x)", "amb_firefly_glow", 0.5, 2.0, 0.1, false));
+            rows.add(boolRow("Curious Mob Head-Tracking", "Animals smoothly turn to watch you walk nearby", "amb_mob_gaze", true));
             rows.add(boolRow("Schooling Fish Bubbles", "Rising micro-bubbles behind aquatic mobs", "amb_fish_bubbles", true));
             rows.add(boolRow("Cave Bat Echo Shimmer", "Subtle acoustic echo rings around bats underground", "amb_cave_bats", true));
         } else if ("water".equals(ambientSubTab)) {
@@ -1902,22 +1911,42 @@ public class SharedModMenu {
         };
     }
 
+    private void drawEyeIcon(UiBridge.UiDraw g, int x, int y, boolean hidden, boolean hov, int accent) {
+        int col = hov ? accent : (hidden ? 0xFFFCA5A5 : ClientState.UI_TEXT_MUTED);
+        if (hov) g.drawRoundedRect(x - 1, y - 1, 16, 12, 3, 0x28FFFFFF);
+        g.drawRoundedOutline(x + 1, y + 1, 12, 8, 4, 1, "solid", col, col);
+        g.drawCircleFilled(x + 7, y + 5, 2, hidden ? ClientState.UI_TEXT_DIM : col);
+        if (hidden) g.drawLine(x + 2, y + 8, x + 12, y + 1, 1, 0xFFEF4444);
+    }
+
     private SettingRow waypointRow(final ClientConfig.Waypoint wp) {
         return new SettingRow() {
             @Override public int height() { return 38; }
             @Override public boolean renderOrHandle(UiBridge.UiDraw g, int x, int y, int w, int mx, int my, boolean click, int accent, int accentFg, int menuRad) {
                 int col = ClientState.parseHexColor(wp.color, 0xFF22D3EE);
                 String st = (wp.style == null || wp.style.isEmpty() || "global".equalsIgnoreCase(wp.style)) ? "" : (" [" + wp.style.toUpperCase() + "]");
+                boolean globalHide = ClientConfig.get().getBool("wp_hide_coords", false);
+                boolean hideC = wp.hideCoords || globalHide;
+                String cTxt = hideC ? "***, ***, ***" : (wp.x + ", " + wp.y + ", " + wp.z);
+                String line2 = cTxt + " \u2022 " + wp.dimension.replace("minecraft:", "") + st;
+                int eyeX = x + 30 + g.textWidth(cTxt) + 5;
+                int eyeY = y + 20;
+                boolean eyeHov = mx >= eyeX - 1 && mx <= eyeX + 15 && my >= eyeY - 1 && my <= eyeY + 11;
                 if (!click) {
                     g.drawGlassCard(x, y, w, 38, menuRad, 0xFF14141B, wp.enabled ? col : ClientState.UI_BORDER);
-                    boolean hideC = wp.hideCoords || ClientConfig.get().getBool("wp_hide_coords", false);
-                    String cTxt = hideC ? "***, ***, ***" : (wp.x + ", " + wp.y + ", " + wp.z);
-                    g.text(cTxt + " \u2022 " + wp.dimension.replace("minecraft:", "") + st, x + 30, y + 22, ClientState.UI_TEXT_DIM, false);
+                    g.text(cTxt, x + 30, y + 22, ClientState.UI_TEXT_DIM, false);
+                    drawEyeIcon(g, eyeX, eyeY, hideC, eyeHov, accent);
+                    if (eyeHov) hoveredTooltip = wp.hideCoords ? "Show Coordinates" : "Hide Coordinates";
+                    g.text(" \u2022 " + wp.dimension.replace("minecraft:", "") + st, eyeX + 16, y + 22, ClientState.UI_TEXT_DIM, false);
+                } else if (eyeHov) {
+                    g.playClickSound();
+                    if (globalHide && !wp.hideCoords) ClientConfig.get().setOption("wp_hide_coords", Boolean.FALSE);
+                    else { wp.hideCoords = !wp.hideCoords; ClientConfig.get().save(); }
+                    return true;
                 }
                 if (mx >= x + 6 && mx <= x + 24 && my >= y + 9 && my <= y + 29) { hoveredTooltip = "Cycle Waypoint Color"; if (click) { g.playClickSound(); ClientConfig.get().cycleWaypointColor(wp); return true; } }
                 if (!click) g.drawCircleFilled(x + 15, y + 19, 6, col);
                 if (drawBtn(g, "wpn_" + wp.id, x + 28, y + 5, 88, 15, 4, wp.name, 0xFF1E1E28, ClientState.UI_TEXT, false, mx, my, click)) { int idx = 0; for (int i = 0; i < WP_NAME_PRESETS.length; i++) if (WP_NAME_PRESETS[i].equalsIgnoreCase(wp.name)) idx = (i + 1) % WP_NAME_PRESETS.length; wp.name = WP_NAME_PRESETS[idx]; ClientConfig.get().save(); return true; }
-                if (drawBtn(g, "wpns_" + wp.id, x + w - 172, y + 10, 44, 18, 4, wp.hideCoords ? "Hidden" : "NoSee", wp.hideCoords ? 0xFF3B1A1E : 0xFF191922, wp.hideCoords ? 0xFFFCA5A5 : ClientState.UI_TEXT_MUTED, false, mx, my, click)) { wp.hideCoords = !wp.hideCoords; ClientConfig.get().save(); return true; }
                 if (drawBtn(g, "wpcfg_" + wp.id, x + w - 122, y + 10, 34, 18, 4, "Cfg", 0xFF1E1E28, ClientState.UI_TEXT, false, mx, my, click)) { editingWaypointId = wp.id; editingWpField = ""; wpEditBuf = ""; resetScroll(); return true; }
                 if (drawSwitch(g, "wpt_" + wp.id, x + w - 82, y + 10, 38, 18, wp.enabled, accent, accentFg, mx, my, click)) { wp.enabled = !wp.enabled; ClientConfig.get().save(); return true; }
                 if (drawBtn(g, "wpd_" + wp.id, x + w - 38, y + 10, 28, 18, 4, "Del", 0xFF3B1A1E, 0xFFFFFFFF, false, mx, my, click)) { ClientConfig.get().removeWaypoint(wp.id); return true; }
@@ -1925,7 +1954,6 @@ public class SharedModMenu {
             }
         };
     }
-
     private SettingRow keybindRow(final String label, final String desc, final String optId, final String def) {
         return new SettingRow() {
             @Override public int height() { return 36; }

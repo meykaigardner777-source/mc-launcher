@@ -22,15 +22,46 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(ItemInHandRenderer.class)
 public class ItemInHandRendererMixin {
     @Unique private static boolean aetheria$submitItemSeen = false;
+    @Unique private static float aetheria$prevYaw = 0.0F, aetheria$prevPitch = 0.0F;
+    @Unique private static float aetheria$swayX = 0.0F, aetheria$swayY = 0.0F;
+    @Unique private static long aetheria$lastNs = 0L;
+    @Unique private static boolean aetheria$initAngles = false;
 
     @Unique
     private static void aetheria$applyTransform(PoseStack ps, boolean isMain, ItemStack stack, boolean isBlocking) {
         ClientConfig cfg = ClientConfig.get();
         if (cfg.getBool("amb_enabled", true) && cfg.getBool("amb_hand_physics", true)) {
+            long nowNs = System.nanoTime();
+            Minecraft mc = Minecraft.getInstance();
+            if (mc != null && mc.player != null) {
+                float curYaw = mc.player.getYRot();
+                float curPitch = mc.player.getXRot();
+                if (!aetheria$initAngles) {
+                    aetheria$prevYaw = curYaw;
+                    aetheria$prevPitch = curPitch;
+                    aetheria$lastNs = nowNs;
+                    aetheria$initAngles = true;
+                } else if (nowNs - aetheria$lastNs > 2_000_000L) {
+                    float dt = Math.min(0.05F, (nowNs - aetheria$lastNs) / 1_000_000_000.0F);
+                    aetheria$lastNs = nowNs;
+                    float dy = curYaw - aetheria$prevYaw;
+                    if (dy > 180.0F) dy -= 360.0F;
+                    if (dy < -180.0F) dy += 360.0F;
+                    float dp = curPitch - aetheria$prevPitch;
+                    aetheria$prevYaw = curYaw;
+                    aetheria$prevPitch = curPitch;
+
+                    float targetX = Math.max(-0.075F, Math.min(0.075F, -dy * 0.0022F));
+                    float targetY = Math.max(-0.065F, Math.min(0.065F, dp * 0.0020F));
+                    float k = Math.min(1.0F, dt * 14.0F);
+                    aetheria$swayX += (targetX - aetheria$swayX) * k;
+                    aetheria$swayY += (targetY - aetheria$swayY) * k;
+                }
+            }
             long t = System.currentTimeMillis();
-            double bx = Math.cos(t * 0.0012) * 0.0035;
-            double by = Math.sin(t * 0.0024) * 0.0065;
-            ps.translate(isMain ? bx : -bx, by, 0.0);
+            double bx = Math.cos(t * 0.0012) * 0.0030;
+            double by = Math.sin(t * 0.0024) * 0.0060;
+            ps.translate((isMain ? bx : -bx) + aetheria$swayX, by + aetheria$swayY, 0.0);
         }
         if (cfg.getBool("vm_enabled", false)) {
             double vx = cfg.getDouble(isMain ? "vm_main_x" : "vm_off_x", 0.0);
