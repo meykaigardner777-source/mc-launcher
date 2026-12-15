@@ -21,7 +21,7 @@ public class OptionsScreenMixin {
         Screen parent = null;
         try {
             for (Field f : OptionsScreen.class.getDeclaredFields()) {
-                if (Screen.class.isAssignableFrom(f.getType())) { f.setAccessible(true); Object v = f.get(this); if (v instanceof Screen s && s != this) { parent = s; break; } }
+                if (Screen.class.isAssignableFrom(f.getType())) { f.setAccessible(true); Object v = f.get(this); if (v instanceof Screen s && s != (Object) this) { parent = s; break; } }
             }
         } catch (Throwable ignored) {}
         final Screen p = parent;

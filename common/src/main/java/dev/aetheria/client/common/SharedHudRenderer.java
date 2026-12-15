@@ -206,10 +206,16 @@ public final class SharedHudRenderer {
         } else if ("potions".equals(m.id)) {
             String[] pots = d.activePotions();
             if (!editorPreview && ClientConfig.get().getBool("potions_auto_hide", true) && (pots == null || pots.length == 0 || "No Potions".equals(pots[0]))) return new int[]{0, 0};
-            if (pots == null || pots.length == 0) pots = new String[]{"Potions: Empty"};
-            boolean showIcon = ClientConfig.get().getBool("potions_show_icon", true);
-            int maxW = 60; for (String p : pots) maxW = Math.max(maxW, textWidthSpaced(g, p, m.letterSpacing) + (showIcon ? 12 : 0));
-            w = maxW + px * 2; h = (pots.length - 1) * 14 + 9 + py * 2;
+            if (pots == null || pots.length == 0 || "No Potions".equals(pots[0])) pots = editorPreview ? new String[]{"Speed 1:24", "Strength II 0:45"} : new String[]{"Potions: Empty"};
+            String pStyle = ClientConfig.get().getString("potions_style", "vanilla_timer");
+            if ("vanilla_timer".equalsIgnoreCase(pStyle)) {
+                w = pots.length * 25 - 1 + px * 2;
+                h = 24 + py * 2;
+            } else {
+                boolean showIcon = ClientConfig.get().getBool("potions_show_icon", true);
+                int maxW = 60; for (String p : pots) maxW = Math.max(maxW, textWidthSpaced(g, p, m.letterSpacing) + (showIcon ? 12 : 0));
+                w = maxW + px * 2; h = (pots.length - 1) * 14 + 9 + py * 2;
+            }
         } else if ("pearl_cd".equals(m.id) && !editorPreview && ClientConfig.get().getBool("pearl_auto_hide", true) && ClientState.getPearlCooldownSec() <= 0.0) {
             return new int[]{0, 0};
         } else if ("shield_cd".equals(m.id) && !editorPreview && ClientConfig.get().getBool("shield_auto_hide", true) && ClientState.getShieldCooldownSec() <= 0.0) {
@@ -436,30 +442,55 @@ public final class SharedHudRenderer {
 
         private static void renderPotionHud(UiBridge.UiDraw g, UiBridge.HudData d, int px, int py, int boxW, int textCol, boolean shadow) {
         String[] pots = d.activePotions();
-        if (pots == null || pots.length == 0 || "No Potions".equals(pots[0])) { g.text("Potions: Empty", px, py + 1, ClientState.UI_TEXT_MUTED, shadow); return; }
+        boolean empty = (pots == null || pots.length == 0 || "No Potions".equals(pots[0]));
         ClientConfig cfg = ClientConfig.get();
         String pStyle = cfg.getString("potions_style", "vanilla_timer");
         boolean blink = cfg.getBool("potions_blink", true), showIcon = cfg.getBool("potions_show_icon", true);
-        boolean cards = "cards".equalsIgnoreCase(pStyle);
         boolean vanTimer = "vanilla_timer".equalsIgnoreCase(pStyle);
+
+        if (vanTimer) {
+            if (empty) pots = new String[]{"Speed 1:24", "Strength II 0:45"};
+            for (int i = 0; i < pots.length; i++) {
+                String pot = pots[i];
+                int tx = px + i * 25;
+                boolean flash = blink && (pot.contains(" 0:0") || pot.contains(" 0:00")) && ((System.currentTimeMillis() / 250) % 2 == 0);
+                // Authentic 24x24 vanilla effect box
+                g.drawGlassCard(tx, py, 24, 24, 3, 0xCC1E1E24, flash ? 0xFFEF4444 : 0xFF52525B);
+                if (g.supportsPotionIcons() && !empty) {
+                    g.drawPotionIcon(i, tx + 3, py + 3, 18);
+                } else {
+                    g.drawRoundedRect(tx + 4, py + 4, 16, 16, 3, flash ? 0xFFEF4444 : 0xFF38BDF8);
+                }
+                // Small timer tucked cleanly in the bottom-right corner
+                if (cfg.getBool("potions_timers", true)) {
+                    int sp = pot.lastIndexOf(' ');
+                    String timer = (sp >= 0 && sp + 1 < pot.length()) ? pot.substring(sp + 1) : pot;
+                    int tw = g.textWidth(timer);
+                    float sc = 0.65F;
+                    float drawX = tx + 23.0F - tw * sc;
+                    float drawY = py + 23.0F - 8.0F * sc;
+                    g.pushTransform(drawX, drawY, sc);
+                    try {
+                        g.text(timer, 0, 0, flash ? 0xFFEF4444 : 0xFFFFFFFF, true);
+                    } finally {
+                        g.popTransform();
+                    }
+                }
+            }
+            return;
+        }
+
+        if (empty) { g.text("Potions: Empty", px, py + 1, ClientState.UI_TEXT_MUTED, shadow); return; }
+        boolean cards = "cards".equalsIgnoreCase(pStyle);
         for (int i = 0; i < pots.length; i++) {
             String pot = pots[i]; int lineY = py + i * 14;
             boolean flash = blink && (pot.contains(" 0:0") || pot.contains(" 0:00")) && ((System.currentTimeMillis() / 250) % 2 == 0);
-            if (vanTimer) {
-                g.drawGlassCard(px - 2, lineY - 1, boxW - px * 2 + 4, 13, 3, 0xB80E0E14, flash ? 0xFFEF4444 : 0xFF2E2E38);
-                if (showIcon) {
-                    if (g.supportsPotionIcons()) g.drawPotionIcon(i, px, lineY, 11);
-                    else g.drawRoundedRect(px, lineY + 1, 9, 9, 2, flash ? 0xFFEF4444 : 0xFF52525B);
-                }
-                g.text(pot, showIcon ? px + 14 : px + 2, lineY + 2, flash ? 0xFFEF4444 : textCol, shadow);
-            } else {
-                if (cards) g.drawRoundedRect(px - 2, lineY - 1, boxW - px * 2 + 4, 12, 4, 0x28FFFFFF);
-                if (showIcon && !"vanilla".equalsIgnoreCase(pStyle)) {
-                    if (g.supportsPotionIcons()) g.drawPotionIcon(i, px, lineY, 10);
-                    else g.drawRoundedRect(px, lineY + 1, 8, 8, 2, flash ? 0xFFEF4444 : 0xFFA1A1AA);
-                }
-                g.text(pot, (showIcon && !"vanilla".equalsIgnoreCase(pStyle)) ? px + 13 : px, lineY + 1, flash ? 0xFFEF4444 : textCol, shadow);
+            if (cards) g.drawRoundedRect(px - 2, lineY - 1, boxW - px * 2 + 4, 12, 4, 0x28FFFFFF);
+            if (showIcon && !"vanilla".equalsIgnoreCase(pStyle)) {
+                if (g.supportsPotionIcons()) g.drawPotionIcon(i, px, lineY, 10);
+                else g.drawRoundedRect(px, lineY + 1, 8, 8, 2, flash ? 0xFFEF4444 : 0xFFA1A1AA);
             }
+            g.text(pot, (showIcon && !"vanilla".equalsIgnoreCase(pStyle)) ? px + 13 : px, lineY + 1, flash ? 0xFFEF4444 : textCol, shadow);
         }
     }
 

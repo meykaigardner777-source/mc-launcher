@@ -329,6 +329,14 @@ public class ClientConfig {
         setDefaultOpt("amb_wind_strength", Double.valueOf(1.0)); setDefaultOpt("amb_wind_ribbons", Boolean.TRUE);
         setDefaultOpt("amb_boat_waves", Boolean.TRUE); setDefaultOpt("amb_fireflies", Boolean.TRUE);
         setDefaultOpt("amb_birds", Boolean.TRUE);
+        setDefaultOpt("amb_leaf_size", Double.valueOf(1.0)); setDefaultOpt("amb_leaf_flutter", Double.valueOf(1.0));
+        setDefaultOpt("amb_leaf_ground_time", Double.valueOf(1.0)); setDefaultOpt("amb_wind_ribbon_density", Double.valueOf(1.0));
+        setDefaultOpt("amb_dust_motes", Boolean.TRUE); setDefaultOpt("amb_rain_density", Double.valueOf(1.0));
+        setDefaultOpt("amb_rain_slant", Double.valueOf(1.0)); setDefaultOpt("amb_splash_density", Double.valueOf(1.0));
+        setDefaultOpt("amb_boat_wake_size", Double.valueOf(1.0)); setDefaultOpt("amb_water_ripples", Boolean.TRUE);
+        setDefaultOpt("amb_firefly_density", Double.valueOf(1.0)); setDefaultOpt("amb_firefly_glow", Double.valueOf(1.0));
+        setDefaultOpt("amb_bird_count", Integer.valueOf(14)); setDefaultOpt("amb_nether_embers", Boolean.TRUE);
+        setDefaultOpt("amb_biome_spores", Boolean.TRUE);
         setDefaultOpt("ui_custom_title", Boolean.TRUE); setDefaultOpt("ui_custom_pause", Boolean.TRUE);
         setDefaultOpt("ui_custom_servers", Boolean.TRUE); setDefaultOpt("ui_custom_loading", Boolean.TRUE);
         setDefaultOpt("ui_custom_options", Boolean.TRUE); setDefaultOpt("ui_custom_video", Boolean.TRUE);

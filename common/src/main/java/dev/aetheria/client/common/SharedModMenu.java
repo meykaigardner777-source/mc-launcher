@@ -1646,16 +1646,49 @@ public class SharedModMenu {
         rows.add(sliderRow("Line Width", "Wireframe thickness (1.0 - 4.0)", "bo_line_width", 1.0, 4.0, 0.5, false));
     }
     private void buildAmbientFxRows(List<SettingRow> rows) {
-        rows.add(boolRow("Enable Ambient Effects", "Master toggle for all client-side world ambiance", "amb_enabled", true));
-        rows.add(boolRow("Fluttering Tree Leaves", "Biome-tinted falling leaves with aerodynamic wind flutter", "amb_leaves", true));
-        rows.add(sliderRow("Falling Leaf Density", "Amount of leaves drifting from trees (0.5x - 3.0x)", "amb_leaf_density", 0.5, 3.0, 0.25, false));
-        rows.add(boolRow("Directional Slanted Rain", "Wind-driven slanted rain streaks that respect roofs", "amb_rain_dir", true));
-        rows.add(boolRow("Rain Splashes & Ripples", "Arcing rain droplets and expanding puddle rings", "amb_rain_splashes", true));
-        rows.add(sliderRow("Wind Gust Strength", "Global wind speed affecting rain, leaves & wind streaks", "amb_wind_strength", 0.0, 2.5, 0.1, false));
-        rows.add(boolRow("Visible Wind Ribbons", "Translucent breeze streaks & sunlit pollen motes", "amb_wind_ribbons", true));
-        rows.add(boolRow("Boat Wake Waves", "V-shaped trailing wake waves & bow spray behind boats", "amb_boat_waves", true));
-        rows.add(boolRow("Night Fireflies", "Glowing wandering fireflies over grass, forests & water at night", "amb_fireflies", true));
-        rows.add(boolRow("Soaring Sky Birds", "Animated flocks of birds circling high overhead", "amb_birds", true));
+        rows.add(accordionRow("amb_g", "GLOBAL & WIND PHYSICS"));
+        if (!foldedAccordions.contains("amb_g")) {
+            rows.add(boolRow("Enable Ambient Effects", "Master toggle for all client-side world ambiance", "amb_enabled", true));
+            rows.add(sliderRow("Wind Gust Strength", "Global wind speed driving leaves, rain slant & ribbons", "amb_wind_strength", 0.0, 3.0, 0.1, false));
+            rows.add(boolRow("Visible Wind Ribbons", "Translucent curved breeze streaks across terrain", "amb_wind_ribbons", true));
+            rows.add(sliderRow("Wind Ribbon Frequency", "How often wind gusts appear (0.25x - 2.5x)", "amb_wind_ribbon_density", 0.25, 2.5, 0.25, false));
+            rows.add(boolRow("Sunlit Dust & Pollen Motes", "Delicate drifting air motes catching the breeze", "amb_dust_motes", true));
+        }
+        rows.add(accordionRow("amb_l", "FALLING LEAVES & CANOPY"));
+        if (!foldedAccordions.contains("amb_l")) {
+            rows.add(boolRow("Fluttering Tree Leaves", "Biome-tinted falling leaves from real trees", "amb_leaves", true));
+            rows.add(sliderRow("Leaf Spawn Density", "Rate of falling leaves (0.25x - 4.0x)", "amb_leaf_density", 0.25, 4.0, 0.25, false));
+            rows.add(sliderRow("Leaf Size Scale", "Visual size of falling leaves (0.5x - 2.0x)", "amb_leaf_size", 0.5, 2.0, 0.1, false));
+            rows.add(sliderRow("Aerodynamic Flutter", "Sideways sway & tumbling spin intensity (0.25x - 2.5x)", "amb_leaf_flutter", 0.25, 2.5, 0.25, false));
+            rows.add(sliderRow("Ground Settle Duration", "How long fallen leaves linger before fading (0.0x - 3.0x)", "amb_leaf_ground_time", 0.0, 3.0, 0.25, false));
+        }
+        rows.add(accordionRow("amb_r", "WEATHER, RAIN & SPLASHES"));
+        if (!foldedAccordions.contains("amb_r")) {
+            rows.add(boolRow("Directional Slanted Rain", "Wind-angled 3D rain streaks respecting roofs", "amb_rain_dir", true));
+            rows.add(sliderRow("Rain Streak Density", "Amount of extra slanted rain streaks (0.25x - 3.0x)", "amb_rain_density", 0.25, 3.0, 0.25, false));
+            rows.add(sliderRow("Rain Wind Slant Angle", "How steeply wind tilts rain streaks (0.0x - 2.5x)", "amb_rain_slant", 0.0, 2.5, 0.25, false));
+            rows.add(boolRow("Rain Splashes & Ripple Rings", "Arcing droplets + expanding puddle rings", "amb_rain_splashes", true));
+            rows.add(sliderRow("Splash & Ripple Density", "Frequency of rain splashes & rings (0.25x - 3.0x)", "amb_splash_density", 0.25, 3.0, 0.25, false));
+        }
+        rows.add(accordionRow("amb_w", "WATER & BOAT WAKES"));
+        if (!foldedAccordions.contains("amb_w")) {
+            rows.add(boolRow("Boat Wake Waves & Spray", "V-shaped Kelvin wake waves & bow spray behind boats", "amb_boat_waves", true));
+            rows.add(sliderRow("Wake Width & Trail", "Size and spread of boat wake waves (0.5x - 2.5x)", "amb_boat_wake_size", 0.5, 2.5, 0.25, false));
+            rows.add(boolRow("Player Wading Ripples", "Expanding water rings when walking/swimming in water", "amb_water_ripples", true));
+        }
+        rows.add(accordionRow("amb_f", "FIREFLIES & SKY BIRDS"));
+        if (!foldedAccordions.contains("amb_f")) {
+            rows.add(boolRow("Nighttime Fireflies", "Glowing wandering fireflies over grass & water at dusk/night", "amb_fireflies", true));
+            rows.add(sliderRow("Firefly Density", "Amount of fireflies at night (0.25x - 3.0x)", "amb_firefly_density", 0.25, 3.0, 0.25, false));
+            rows.add(sliderRow("Firefly Glow & Size", "Firefly brightness & pulse scale (0.5x - 2.0x)", "amb_firefly_glow", 0.5, 2.0, 0.1, false));
+            rows.add(boolRow("Soaring Sky Birds", "Animated flocks of birds gliding & banking overhead", "amb_birds", true));
+            rows.add(sliderRow("Bird Flock Count", "Max ambient birds circling in the sky (2 - 28)", "amb_bird_count", 2, 28, 2, true));
+        }
+        rows.add(accordionRow("amb_b", "BIOME & NETHER DETAILS"));
+        if (!foldedAccordions.contains("amb_b")) {
+            rows.add(boolRow("Nether Floating Embers", "Rising glowing embers & ash drift in The Nether", "amb_nether_embers", true));
+            rows.add(boolRow("Biome Spores & Void Sparkles", "Cherry petals, cave dust & End void motes", "amb_biome_spores", true));
+        }
     }
     private void buildWorldEnvRows(List<SettingRow> rows) {
         rows.add(cycleRow("Client Sky Time", "Override sky time locally (Day, Noon, Sunset, Night, Midnight)", "vis_time_mode", TIME_MODES));
@@ -1743,7 +1776,9 @@ public class SharedModMenu {
                 if (click) return false;
                 ClientConfig cfg = ClientConfig.get(); boolean vmOn = cfg.getBool("vm_enabled", false), smTotem = cfg.getBool("pvp_small_totem", false);
                 g.drawGlassCard(x, y, w, 86, menuRad, 0xFF14141B, ClientState.UI_BORDER); g.text("FIRST-PERSON HANDS PREVIEW" + (vmOn ? " (ACTIVE)" : " (VANILLA)"), x + 12, y + 7, ClientState.UI_TEXT_MUTED, false);
-                int px = x + 12, py = y + 20, pw = w - 24, ph = 58; g.drawRoundedRect(px, py, pw, ph, 6, 0xFF0C0D12); g.fill(px + pw / 2 - 1, py + ph / 2 - 1, px + pw / 2 + 1, py + ph / 2 + 1, 0x55FFFFFF);
+                int px = x + 12, py = y + 20, pw = w - 24, ph = 58;
+                if (g.drawFirstPersonPreview("viewmodel", px, py, pw, ph)) return false;
+                g.drawRoundedRect(px, py, pw, ph, 6, 0xFF0C0D12); g.fill(px + pw / 2 - 1, py + ph / 2 - 1, px + pw / 2 + 1, py + ph / 2 + 1, 0x55FFFFFF);
                 int rx = px + pw - 38 + (int) Math.round((vmOn ? cfg.getDouble("vm_main_x", 0.0) : 0.0) * 36.0), ry = py + ph - 26 - (int) Math.round((vmOn ? cfg.getDouble("vm_main_y", 0.0) : 0.0) * 30.0), rsz = Math.max(8, (int) Math.round(18.0 * (vmOn ? cfg.getDouble("vm_main_scale", 1.0) : 1.0)));
                 g.drawRoundedRect(rx, ry, rsz, rsz, 3, 0xFF22D3EE); g.text("MAIN", rx, ry - 9, ClientState.UI_TEXT_DIM, false);
                 double osc = (vmOn ? cfg.getDouble("vm_off_scale", 1.0) : 1.0) * (smTotem ? cfg.getDouble("pvp_small_totem_scale", 0.60) : 1.0), tyOff = smTotem ? cfg.getDouble("pvp_small_totem_y", -0.12) : 0.0;
@@ -1760,6 +1795,7 @@ public class SharedModMenu {
                 ClientConfig cfg = ClientConfig.get(); boolean en = cfg.getBool("pvp_low_shield", false); double sc = en ? cfg.getDouble("pvp_low_shield_scale", 0.85) : 1.0, yOff = en ? cfg.getDouble("pvp_low_shield_y", -0.22) : 0.0, xOff = en ? cfg.getDouble("pvp_low_shield_x", 0.0) : 0.0;
                 g.drawGlassCard(x, y, w, 80, menuRad, 0xFF14141B, ClientState.UI_BORDER); g.text("FIRST-PERSON SHIELD PREVIEW" + (en ? " (LOWERED)" : " (VANILLA)"), x + 12, y + 7, ClientState.UI_TEXT_MUTED, false);
                 int px = x + 12, py = y + 20, pw = w - 24, ph = 52, sw0 = Math.max(12, (int) Math.round(22.0 * sc)), sh0 = Math.max(18, (int) Math.round(36.0 * sc));
+                if (g.drawFirstPersonPreview("low_shield", px, py, pw, ph)) return false;
                 g.drawRoundedRect(px, py, pw, ph, 6, 0xFF0C0D12); g.fill(px + pw / 2 - 1, py + ph / 2 - 1, px + pw / 2 + 1, py + ph / 2 + 1, 0x55FFFFFF);
                 int sx = px + 26 + (int) Math.round(xOff * 42.0), sy = py + ph - sh0 - 4 - (int) Math.round(yOff * 36.0);
                 g.drawGlassCard(sx, sy, sw0, sh0, 3, 2, "solid", 0xFF785234, 0xFFD4D4D8, 0xFFD4D4D8); g.fill(sx + sw0 / 2 - 2, sy + sh0 / 2 - 3, sx + sw0 / 2 + 2, sy + sh0 / 2 + 3, 0xFFD4D4D8);
@@ -1774,7 +1810,9 @@ public class SharedModMenu {
                 if (click) return false;
                 ClientConfig cfg = ClientConfig.get(); double offset = cfg.getDouble("pvp_low_fire_offset", -0.32); boolean en = cfg.getBool("pvp_low_fire", true);
                 g.drawGlassCard(x, y, w, 76, menuRad, 0xFF14141B, ClientState.UI_BORDER); g.text("FIRST-PERSON FIRE PREVIEW" + (en ? " (LOW FIRE)" : " (VANILLA)"), x + 12, y + 7, ClientState.UI_TEXT_MUTED, false);
-                int pw = w - 24, ph = 48, px0 = x + 12, py0 = y + 20; g.drawRoundedRect(px0, py0, pw, ph, 6, 0xFF0C0D12); g.fill(px0 + pw / 2 - 1, py0 + ph / 2 - 1, px0 + pw / 2 + 1, py0 + ph / 2 + 1, 0x55FFFFFF);
+                int pw = w - 24, ph = 48, px0 = x + 12, py0 = y + 20;
+                if (g.drawFirstPersonPreview("low_fire", px0, py0, pw, ph)) return false;
+                g.drawRoundedRect(px0, py0, pw, ph, 6, 0xFF0C0D12); g.fill(px0 + pw / 2 - 1, py0 + ph / 2 - 1, px0 + pw / 2 + 1, py0 + ph / 2 + 1, 0x55FFFFFF);
                 float bob = (float) Math.sin(System.currentTimeMillis() / 130.0) * 2.0F; int baseH = en ? Math.max(4, (int) Math.round(ph * (0.68 + offset))) : Math.round(ph * 0.88F);
                 for (int k = 0; k < 6; k++) { int fx = px0 + (k * pw) / 6, fw = pw / 6 + 2, fh = Math.max(4, baseH + ((k % 2 == 0) ? Math.round(bob) : -Math.round(bob))); g.fill(fx, py0 + ph - fh, fx + fw, py0 + ph, 0xB8EA580C); g.fill(fx + 3, py0 + ph - Math.max(2, fh - 4), fx + fw - 3, py0 + ph, 0xCCFACC15); }
                 g.text("Screen Covered: " + Math.round((baseH / (float) ph) * 100) + "%", px0 + 8, py0 + 8, 0xFFFFFFFF, true); return false;
@@ -2188,8 +2226,7 @@ public class SharedModMenu {
         if ("ui_menu_rounding".equals(key)) return cfg.getDouble("ui_menu_rounding", 10.0);
         if ("ui_card_width".equals(key)) return cfg.getDouble("ui_card_width", 138);
         if ("ui_anim_speed".equals(key)) return cfg.getDouble("ui_anim_speed", 1.0); if ("ui_scroll_blur_strength".equals(key)) return cfg.getDouble("ui_scroll_blur_strength", 0.65); if ("ui_menu_tint_strength".equals(key)) return cfg.getDouble("ui_menu_tint_strength", 0.0); if ("ui_menu_backdrop_dim".equals(key)) return cfg.getDouble("ui_menu_backdrop_dim", 0.42); if ("ui_menu_opacity".equals(key)) return cfg.getDouble("ui_menu_opacity", 0.90); if ("ui_scroll_blur_strength".equals(key)) return cfg.getDouble("ui_scroll_blur_strength", 0.65);
-        if ("amb_leaf_density".equals(key)) return cfg.getDouble("amb_leaf_density", 1.2);
-        if ("amb_wind_strength".equals(key)) return cfg.getDouble("amb_wind_strength", 1.0);
+        if (key.startsWith("amb_")) return cfg.getDouble(key, "amb_bird_count".equals(key) ? 14.0 : ("amb_leaf_density".equals(key) ? 1.2 : 1.0));
         if ("util_fullbright_level".equals(key)) return cfg.getDouble("util_fullbright_level", 12.0);
         if ("xhair_pixel_scale".equals(key)) return cfg.getDouble("pvp_xhair_pixel_scale", 1);
         if ("xhair_size".equals(key)) return cfg.getDouble("pvp_xhair_size", 6);
@@ -2261,7 +2298,8 @@ public class SharedModMenu {
         else if ("ui_menu_rounding".equals(key)) cfg.setOption("ui_menu_rounding", Integer.valueOf((int) Math.round(snapped)));
         else if ("ui_card_width".equals(key)) cfg.setOption("ui_card_width", Integer.valueOf((int) Math.round(snapped)));
         else if ("ui_anim_speed".equals(key)) cfg.setOption("ui_anim_speed", Double.valueOf(Math.round(snapped * 10.0) / 10.0)); else if ("ui_scroll_blur_strength".equals(key) || "ui_menu_tint_strength".equals(key) || "ui_menu_backdrop_dim".equals(key) || "ui_menu_opacity".equals(key)) cfg.setOption(key, Double.valueOf(Math.round(snapped * 100.0) / 100.0)); else if ("ui_scroll_blur_strength".equals(key)) cfg.setOption("ui_scroll_blur_strength", Double.valueOf(Math.round(snapped * 100.0) / 100.0));
-        else if ("amb_leaf_density".equals(key) || "amb_wind_strength".equals(key)) cfg.setOption(key, Double.valueOf(Math.round(snapped * 100.0) / 100.0));
+        else if ("amb_bird_count".equals(key)) cfg.setOption(key, Integer.valueOf((int) Math.round(snapped)));
+        else if (key.startsWith("amb_")) cfg.setOption(key, Double.valueOf(Math.round(snapped * 100.0) / 100.0));
         else if ("util_fullbright_level".equals(key)) cfg.setOption("util_fullbright_level", Double.valueOf(Math.round(snapped * 10.0) / 10.0));
         else if ("xhair_pixel_scale".equals(key)) cfg.setOption("pvp_xhair_pixel_scale", Integer.valueOf((int) Math.round(snapped)));
         else if ("xhair_size".equals(key)) cfg.setOption("pvp_xhair_size", Integer.valueOf((int) Math.round(snapped)));

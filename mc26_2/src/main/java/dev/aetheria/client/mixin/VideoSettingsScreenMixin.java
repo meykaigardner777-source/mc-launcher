@@ -24,7 +24,7 @@ public class VideoSettingsScreenMixin {
         try {
             for (Class<?> c = VideoSettingsScreen.class; c != null; c = c.getSuperclass()) {
                 for (Field f : c.getDeclaredFields()) {
-                    if (Screen.class.isAssignableFrom(f.getType())) { f.setAccessible(true); Object v = f.get(this); if (v instanceof Screen s && s != this) { parent = s; break; } }
+                    if (Screen.class.isAssignableFrom(f.getType())) { f.setAccessible(true); Object v = f.get(this); if (v instanceof Screen s && s != (Object) this) { parent = s; break; } }
                 }
                 if (parent != null) break;
             }

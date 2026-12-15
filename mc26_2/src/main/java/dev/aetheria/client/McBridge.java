@@ -46,6 +46,9 @@ public final class McBridge {
     private static boolean hitboxChecked = false;
     private static Object debugTarget = null;
     private static Object lastBlurredFrameCtx = null;
+    private static final Identifier FIRE_PREVIEW_TEX = Identifier.fromNamespaceAndPath("minecraft", "textures/block/fire_0.png");
+    private static int fireTexW = 16, fireTexH = 512;
+    private static boolean fireTexChecked = false;
 
     private McBridge() {}
 
@@ -262,6 +265,92 @@ public final class McBridge {
             @Override public void pushTransform(float tx, float ty, float scale) { if (g != null) { g.pose().pushMatrix(); g.pose().translate(tx, ty); g.pose().scale(scale, scale); } }
             @Override public void pushTransform(float tx, float ty, float sx, float sy) { if (g != null) { g.pose().pushMatrix(); g.pose().translate(tx, ty); g.pose().scale(sx, sy); } }
             @Override public void popTransform() { if (g != null) g.pose().popMatrix(); }
+            @Override public boolean drawFirstPersonPreview(String kind, int x, int y, int w, int h) {
+                if (g == null || mc == null) return false;
+                ClientConfig cfg = ClientConfig.get();
+                // Clean sky/ground POV backdrop + subtle crosshair
+                g.fill(x, y, x + w, y + h / 2, 0xFF1A2942);
+                g.fill(x, y + h / 2, x + w, y + h, 0xFF1C2B1E);
+                g.drawBorder(x, y, w, h, 0xFF27272A);
+                g.fill(x + w / 2 - 3, y + h / 2, x + w / 2 + 4, y + h / 2 + 1, 0xAAFFFFFF);
+                g.fill(x + w / 2, y + h / 2 - 3, x + w / 2 + 1, y + h / 2 + 4, 0xAAFFFFFF);
+
+                if ("viewmodel".equals(kind)) {
+                    boolean vmOn = cfg.getBool("vm_enabled", false);
+                    boolean smTotem = cfg.getBool("pvp_small_totem", false);
+                    ItemStack mainItem = (mc.player != null && !mc.player.getMainHandItem().isEmpty())
+                        ? mc.player.getMainHandItem() : new ItemStack(Items.DIAMOND_SWORD);
+                    ItemStack offItem = smTotem ? new ItemStack(Items.TOTEM_OF_UNDYING)
+                        : ((mc.player != null && !mc.player.getOffhandItem().isEmpty()) ? mc.player.getOffhandItem() : new ItemStack(Items.SHIELD));
+
+                    float mSc = (float) Math.max(0.25, Math.min(1.80, vmOn ? cfg.getDouble("vm_main_scale", 1.0) : 1.0));
+                    float mx = (float) (x + w - 42 + (vmOn ? cfg.getDouble("vm_main_x", 0.0) : 0.0) * 44.0);
+                    float my = (float) (y + h - 30 - (vmOn ? cfg.getDouble("vm_main_y", 0.0) : 0.0) * 34.0);
+                    g.pose().pushMatrix();
+                    g.pose().translate(mx, my);
+                    g.pose().scale(1.65F * mSc, 1.65F * mSc);
+                    g.item(mainItem, -8, -8);
+                    g.pose().popMatrix();
+
+                    float oSc = (float) Math.max(0.25, Math.min(1.80, (vmOn ? cfg.getDouble("vm_off_scale", 1.0) : 1.0) * (smTotem ? cfg.getDouble("pvp_small_totem_scale", 0.60) : 1.0)));
+                    double tyOff = smTotem ? cfg.getDouble("pvp_small_totem_y", -0.12) : 0.0;
+                    float ox = (float) (x + 42 + (vmOn ? cfg.getDouble("vm_off_x", 0.0) : 0.0) * 44.0);
+                    float oy = (float) (y + h - 28 - ((vmOn ? cfg.getDouble("vm_off_y", 0.0) : 0.0) + tyOff) * 34.0);
+                    g.pose().pushMatrix();
+                    g.pose().translate(ox, oy);
+                    g.pose().scale(1.55F * oSc, 1.55F * oSc);
+                    g.item(offItem, -8, -8);
+                    g.pose().popMatrix();
+                    return true;
+                }
+
+                if ("low_shield".equals(kind)) {
+                    boolean en = cfg.getBool("pvp_low_shield", false);
+                    float sc = (float) (en ? Math.max(0.4, Math.min(1.2, cfg.getDouble("pvp_low_shield_scale", 0.85))) : 1.0);
+                    double yOff = en ? cfg.getDouble("pvp_low_shield_y", -0.22) : 0.0;
+                    double xOff = en ? cfg.getDouble("pvp_low_shield_x", 0.0) : 0.0;
+                    float sx = (float) (x + 46 + xOff * 48.0);
+                    float sy = (float) (y + h - 24 - yOff * 38.0);
+                    g.pose().pushMatrix();
+                    g.pose().translate(sx, sy);
+                    g.pose().scale(1.8F * sc, 1.8F * sc);
+                    g.item(new ItemStack(Items.SHIELD), -8, -8);
+                    g.pose().popMatrix();
+                    String lbl = Math.round(sc * 100) + "%";
+                    text(lbl, x + w - textWidth(lbl) - 8, y + h / 2 - 4, 0xFFD4D4D8, true);
+                    return true;
+                }
+
+                if ("low_fire".equals(kind)) {
+                    if (!fireTexChecked) {
+                        fireTexChecked = true;
+                        try {
+                            var res = mc.getResourceManager().getResource(FIRE_PREVIEW_TEX);
+                            if (res.isPresent()) {
+                                try (var is = res.get().open(); NativeImage ni = NativeImage.read(is)) {
+                                    fireTexW = Math.max(1, ni.getWidth());
+                                    fireTexH = Math.max(fireTexW, ni.getHeight());
+                                }
+                            }
+                        } catch (Throwable ignored) {}
+                    }
+                    boolean en = cfg.getBool("pvp_low_fire", true);
+                    double offset = en ? cfg.getDouble("pvp_low_fire_offset", -0.32) : 0.0;
+                    int fh = Math.max(4, Math.min(h, (int) Math.round(h * (0.72 + offset))));
+                    int frames = Math.max(1, fireTexH / fireTexW);
+                    int frame = (int) ((System.currentTimeMillis() / 65L) % frames);
+                    float v0 = frame * fireTexW;
+                    int tileW = Math.max(24, h);
+                    for (int tx = x; tx < x + w; tx += tileW) {
+                        int dw = Math.min(tileW, (x + w) - tx);
+                        g.blit(RenderPipelines.GUI_TEXTURED, FIRE_PREVIEW_TEX, tx, y + h - fh, 0.0F, v0, dw, fh, fireTexW, fireTexW, fireTexW, fireTexH, 0xE6FFFFFF);
+                    }
+                    String pctTxt = "Covered: " + Math.round((fh / (float) h) * 100) + "%";
+                    text(pctTxt, x + 8, y + 6, 0xFFFFFFFF, true);
+                    return true;
+                }
+                return false;
+            }
             @Override public boolean supportsPotionIcons() { return true; }
             @Override public void drawPotionIcon(int effectIndex, int x, int y, int size) {
                 if (g == null || mc.player == null) return;

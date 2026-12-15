@@ -43,6 +43,7 @@ public final class UiBridge {
 
         default boolean supportsStructureIcons() { return false; }
         default void drawStructureIcon(String type, int x, int y, float scale, boolean dimmed) {}
+        default boolean drawFirstPersonPreview(String kind, int x, int y, int w, int h) { return false; }
         default boolean supportsPotionIcons() { return false; }
         default void drawPotionIcon(int effectIndex, int x, int y, int size) {}
         default boolean supportsModIcons() { return true; }
