@@ -8,6 +8,7 @@ public final class UiBridge {
         void text(String txt, int x, int y, int argb, boolean shadow);
         int textWidth(String txt);
         void pushTransform(float tx, float ty, float scale);
+        default void pushTransform(float tx, float ty, float sx, float sy) { pushTransform(tx, ty, (sx + sy) * 0.5F); }
         void popTransform();
 
         default void playClickSound() {}

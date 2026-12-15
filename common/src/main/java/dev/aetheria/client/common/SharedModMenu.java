@@ -1435,8 +1435,8 @@ public class SharedModMenu {
             rows.add(accordionRow("set_anim", "ANIMATIONS & AUDIO"));
             if (!foldedAccordions.contains("set_anim")) {
                 rows.add(boolRow("UI Animations", "Smooth fade, sidebar jump & spring easing", "ui_animations", true));
-                rows.add(boolRow("Scroll Motion Blur & Zoom", "Subtle blur and zoom-out when scrolling fast", "ui_scroll_blur", true));
-                rows.add(sliderRow("Scroll Blur Strength", "Intensity of scroll blur & zoom", "ui_scroll_blur_strength", 0.0, 1.0, 0.05, false));
+                rows.add(boolRow("Scroll Squish Animation", "Elastic middle-squish & outward bounce when scrolling fast", "ui_scroll_blur", true));
+                rows.add(sliderRow("Scroll Squish Strength", "Intensity of scroll squish animation", "ui_scroll_blur_strength", 0.0, 1.0, 0.05, false));
                 rows.add(boolRow("Sidebar Jump Animation", "Smoothly slide indicator between menu tabs", "ui_sidebar_anim", true));
                 rows.add(sliderRow("Animation Speed", "Transition speed (0.5x-2.5x)", "ui_anim_speed", 0.5, 2.5, 0.1, false));
                 rows.add(cycleRow("Animation Curve", "Smooth vs Snappy easing", "ui_anim_curve", ANIM_CURVES));

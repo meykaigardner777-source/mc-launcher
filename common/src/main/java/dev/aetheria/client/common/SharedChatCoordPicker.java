@@ -52,17 +52,19 @@ public class SharedChatCoordPicker {
 
         int accent = ClientState.getAccentColor(), accentFg = ClientState.getAccentFg();
         if (!expanded && expandT < 0.05F) {
+            boolean savedFlash = System.currentTimeMillis() < savedMsgUntilMs;
             int bw = 104, bh = 18, bx = sw - bw - 8, by = sh - 38;
             boolean hov = mx >= bx && mx <= bx + bw && my >= by && my <= by + bh;
-            g.drawRoundedRect(bx, by, bw, bh, 3, hov ? 0xE81C1C26 : 0xD809090B);
-            g.drawRoundedOutline(bx, by, bw, bh, 3, 1, "solid", hov ? accent : ClientState.UI_BORDER, hov ? accent : ClientState.UI_BORDER);
-            g.text("+ WP from Chat", bx + 8, by + 5, hov ? accent : ClientState.UI_TEXT, false);
+            g.drawRoundedRect(bx, by, bw, bh, 3, savedFlash ? 0xE810B981 : (hov ? 0xE81C1C26 : 0xD809090B));
+            g.drawRoundedOutline(bx, by, bw, bh, 3, 1, "solid", savedFlash ? 0xFF34D399 : (hov ? accent : ClientState.UI_BORDER), savedFlash ? 0xFF34D399 : (hov ? accent : ClientState.UI_BORDER));
+            String lbl = savedFlash ? "WP Saved!" : "+ WP from Chat";
+            g.text(lbl, bx + (bw - g.textWidth(lbl)) / 2, by + 5, savedFlash ? 0xFF042F2E : (hov ? accent : ClientState.UI_TEXT), false);
             return;
         }
 
         int pw = Math.min(370, sw - 16), ph = 108, px = sw - pw - 8, py = sh - ph - 38;
         float sc = 0.94F + 0.06F * expandT;
-        g.pushTransform(px + pw * (1.0F - sc), py + ph * (1.0F - sc), sc);
+        g.pushTransform((px + pw * 0.5F) * (1.0F - sc), (py + ph * 0.5F) * (1.0F - sc), sc);
         try {
             g.drawGlassCard(px, py, pw, ph, 3, 0xEE0D0D14, accent);
             g.text("Chat Coords (" + (entryIdx + 1) + "/" + list.size() + ")", px + 8, py + 7, accent, false);
@@ -182,7 +184,7 @@ public class SharedChatCoordPicker {
             g.playClickSound();
             if (d.hasWorld()) {
                 ClientConfig.get().addWaypointAt(wpName.trim().isEmpty() ? "Chat WP" : wpName.trim(), valX, valY, valZ, d.dimensionId(), d.worldKey());
-                savedMsgUntilMs = System.currentTimeMillis() + 1800L;
+                savedMsgUntilMs = System.currentTimeMillis() + 2000L;
                 expanded = false;
             }
             return true;
@@ -196,7 +198,7 @@ public class SharedChatCoordPicker {
         if (isBackspace && wpName.length() > 0) { wpName = wpName.substring(0, wpName.length() - 1); return true; }
         if (isEnter && d.hasWorld()) {
             ClientConfig.get().addWaypointAt(wpName.trim().isEmpty() ? "Chat WP" : wpName.trim(), valX, valY, valZ, d.dimensionId(), d.worldKey());
-            savedMsgUntilMs = System.currentTimeMillis() + 1800L;
+            savedMsgUntilMs = System.currentTimeMillis() + 2000L;
             nameFocused = false;
             expanded = false;
             return true;

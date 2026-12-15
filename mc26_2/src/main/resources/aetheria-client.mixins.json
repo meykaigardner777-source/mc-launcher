@@ -29,6 +29,7 @@
     "LevelRendererMixin",
     "ParticleEngineMixin",
     "ChatComponentMixin",
+    "ChatComponentAccessor",
     "ChatScreenMixin"
   ],
   "injectors": { "defaultRequire": 1 }

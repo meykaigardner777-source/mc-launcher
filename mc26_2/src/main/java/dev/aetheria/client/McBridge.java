@@ -251,6 +251,8 @@ public final class McBridge {
                 return ClientConfig.get().getBool("ui_clean_font", true) ? AetheriaCleanFont.width(mc, txt) : mc.font.width(txt);
             }
             @Override public void pushTransform(float tx, float ty, float scale) { if (g != null) { g.pose().pushMatrix(); g.pose().translate(tx, ty); g.pose().scale(scale, scale); } }
+            @Override public void pushTransform(float tx, float ty, float sx, float sy) { if (g != null) { g.pose().pushMatrix(); g.pose().translate(tx, ty); g.pose().scale(sx, sy); } }
+            @Override public void drawModIcon(String modId, int x, int y, float scale, int col) { AetheriaIcons.draw(g, mc, modId, x, y, scale, col); }
             @Override public void popTransform() { if (g != null) g.pose().popMatrix(); }
                         @Override public boolean supportsPotionIcons() { return true; }
             @Override public void drawPotionIcon(int effectIndex, int x, int y, int size) {

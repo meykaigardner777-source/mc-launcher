@@ -245,7 +245,7 @@ public class SharedWorldMap {
     public boolean mouseScrolled(double scrollY) {
         if (scrollY == 0) return false;
         double factor = scrollY > 0 ? 0.82 : 1.22;
-        blocksPerPx = Math.max(0.20, Math.min(10.0, blocksPerPx * factor));
+        blocksPerPx = Math.max(0.20, Math.min(32.0, blocksPerPx * factor));
         return true;
     }
 

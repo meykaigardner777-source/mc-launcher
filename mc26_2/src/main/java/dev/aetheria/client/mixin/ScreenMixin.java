@@ -1,6 +1,9 @@
 package dev.aetheria.client.mixin;
 
+import dev.aetheria.client.ChatCoordBridge;
 import dev.aetheria.client.InventoryScaleHelper;
+import net.minecraft.client.gui.screens.ChatScreen;
+import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
@@ -150,5 +153,15 @@ public class ScreenMixin {
     @Inject(method = "mouseMoved", at = @At("RETURN"), require = 0)
     private void aetheria$scrMoveExit(double mx, double my, CallbackInfo ci) {
         if ((Object) this instanceof AbstractContainerScreen<?>) InventoryScaleHelper.exitMove();
+    }
+
+@Inject(method = "charTyped", at = @At("HEAD"), cancellable = true, require = 0)
+    private void aetheria$chatCoordCharTyped(CharacterEvent event, CallbackInfoReturnable<Boolean> cir) {
+        if ((Object) this instanceof ChatScreen && ChatCoordBridge.picker().isInputFocused()) {
+            String s = event.codepointAsString();
+            if (s != null && s.length() == 1 && ChatCoordBridge.picker().charTyped(s.charAt(0))) {
+                cir.setReturnValue(Boolean.TRUE);
+            }
+        }
     }
 }
