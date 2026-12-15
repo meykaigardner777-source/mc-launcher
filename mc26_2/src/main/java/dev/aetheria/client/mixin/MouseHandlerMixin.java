@@ -36,6 +36,13 @@ public class MouseHandlerMixin {
         if (mc.gui.screen() == null && ClientState.isZooming() && ClientConfig.get().getBool("cam_zoom_scroll", true)) {
             ClientState.adjustZoomScroll(vertical);
             ci.cancel();
+            return;
+        }
+        if (mc.gui.screen() == null && !mc.options.getCameraType().isFirstPerson()
+                && ClientConfig.get().getBool("cam_f5_scroll", false)
+                && (InputConstants.isKeyDown(mc.getWindow(), InputConstants.KEY_LCONTROL) || InputConstants.isKeyDown(mc.getWindow(), InputConstants.KEY_RCONTROL))) {
+            ClientState.adjustThirdPersonDist(vertical);
+            ci.cancel();
         }
     }
 }

@@ -41,11 +41,12 @@ public final class SharedHudRenderer {
             renderCrosshair(g, d, sw, sh);
             renderAppleSkinHungerOverlay(g, d, cfg, sw, sh);
             renderPingAboveHotbar(g, d, cfg, sw, sh);
+            renderLowDurabilityBanner(g, sw);
         }
 
         boolean globalShadow = cfg.getBool("hud_shadow", true);
         for (ClientConfig.HudModule m : cfg.hudModules.values()) {
-            if (!m.enabled || "hotbar".equals(m.id) || "low_hp_vignette".equals(m.id)) continue;
+            if (!m.enabled || "hotbar".equals(m.id) || "low_hp_vignette".equals(m.id) || "chat_box".equals(m.id)) continue;
             if (m.hideInF1 && d.isF1Hidden()) continue;
             if (m.hideInChat && d.isChatOpen()) continue;
             if (m.hideInInventory && d.isInventoryOpen()) continue;
@@ -70,6 +71,9 @@ public final class SharedHudRenderer {
         double effFov = Math.max(10.0, d.fovDegrees() / Math.max(1.0F, ClientState.getSmoothedZoomDivisor()));
         double tanHalf = Math.tan(Math.toRadians(effFov) * 0.5), halfH = sh * 0.5;
         String curDim = d.dimensionId();
+        boolean proxFade = cfg.getBool("wp_proximity_fade", true);
+        boolean declutter = cfg.getBool("wp_declutter", true);
+        List<int[]> placedBoxes = declutter ? new ArrayList<int[]>() : null;
 
         for (int i = 0; i < cfg.waypoints.size(); i++) {
             ClientConfig.Waypoint wp = cfg.waypoints.get(i);
@@ -85,7 +89,23 @@ public final class SharedHudRenderer {
             String distStr = showDist ? (Math.round(dist) + "m") : "";
 
             if (camFwd > 0.35) {
+                double fadeAlpha = (proxFade && dist < 5.5) ? Math.max(0.22, (dist - 1.2) / 4.3) : 1.0;
                 double sx = (sw * 0.5) + (camRight / (camFwd * tanHalf)) * halfH, sy = (sh * 0.5) - (camUp / (camFwd * tanHalf)) * halfH;
+                if (placedBoxes != null) {
+                    int isx = (int) Math.round(sx), isy = (int) Math.round(sy);
+                    for (int pass = 0; pass < 5; pass++) {
+                        boolean clash = false;
+                        for (int p = 0; p < placedBoxes.size(); p++) {
+                            int[] pb = placedBoxes.get(p);
+                            if (Math.abs(isx - pb[0]) < 86 && Math.abs(isy - pb[1]) < 17) { clash = true; break; }
+                        }
+                        if (!clash) break;
+                        isy -= 18;
+                    }
+                    sy = isy;
+                    placedBoxes.add(new int[]{isx, isy});
+                }
+                col = ClientState.scaleAlpha(col, fadeAlpha);
                 if (sx >= -30 && sx <= sw + 30 && sy >= -30 && sy <= sh + 30) {
                     float wpScale = (float) Math.max(0.4, Math.min(2.5, wp.scale * cfg.getDouble("wp_scale", 1.0))); g.pushTransform((float) sx, (float) sy, wpScale);
                     try {
@@ -147,6 +167,15 @@ public final class SharedHudRenderer {
         } finally { if (customHb) g.popTransform(); }
     }
 
+    private static void renderLowDurabilityBanner(UiBridge.UiDraw g, int sw) {
+        String msg = ClientState.getLowDurabilityBanner();
+        if (msg == null || msg.isEmpty()) return;
+        int w = g.textWidth(msg) + 20, x = (sw - w) / 2, y = 26;
+        boolean pulse = ((System.currentTimeMillis() / 220L) % 2L) == 0L;
+        g.drawGlassCard(x, y, w, 18, 6, 0xD82A0D12, pulse ? 0xFFEF4444 : 0xFFF59E0B);
+        g.text(msg, x + 10, y + 5, 0xFFFCA5A5, true);
+    }
+
     private static void renderLowHpVignette(UiBridge.UiDraw g, UiBridge.HudData d, ClientConfig cfg, int sw, int sh) {
         ClientConfig.HudModule m = cfg.hudModules.get("low_hp_vignette");
         if (m == null || !m.enabled || !d.hasWorld() || d.health() > 7.0F) return;
@@ -159,6 +188,7 @@ public final class SharedHudRenderer {
     public static int[] getBaseBoxSize(UiBridge.UiDraw g, UiBridge.HudData d, ClientConfig.HudModule m, boolean editorPreview) {
         int px = Math.max(1, Math.min(24, m.paddingX)), py = Math.max(1, Math.min(24, m.paddingY)), w, h;
         if ("hotbar".equals(m.id)) return new int[]{182, 22};
+        if ("chat_box".equals(m.id)) return editorPreview ? new int[]{196, 72} : new int[]{0, 0};
         if ("scoreboard".equals(m.id)) {
             String title = d.scoreboardTitle(); String[] lines = d.scoreboardLines();
             if ((lines == null || lines.length == 0) && !editorPreview) return new int[]{0, 0};
@@ -266,6 +296,7 @@ public final class SharedHudRenderer {
 
         g.pushTransform(bounds[0], bounds[1], scale);
         try {
+            if ("chat_box".equals(m.id)) { if (editorPreview) { g.drawGlassCard(0, 0, boxW, boxH, 5, 2, "solid", 0xB809090B, ClientState.getAccentColor(), ClientState.getAccentColor()); g.text("CHAT BOX (MOVABLE)", 8, 8, 0xFFF4F4F5, true); g.text("[Player]: Hello world!", 8, 28, ClientState.UI_TEXT_MUTED, false); g.text("[Tip]: Drag or scroll to scale", 8, 42, ClientState.UI_TEXT_DIM, false); } return; }
             if ("hotbar".equals(m.id)) {
                 if (editorPreview) {
                     g.drawGlassCard(0, 0, boxW, boxH, 5, 2, "solid", 0xB809090B, ClientState.getAccentColor(), ClientState.getAccentColor());
@@ -506,7 +537,7 @@ public final class SharedHudRenderer {
     }
 
     private static void drawKeyBox(UiBridge.UiDraw g, int x, int y, int w, int h, int rad, String label, boolean pressed, int textCol, boolean shadow) {
-        String k = label + "_" + x + "_" + y;
+        String k = label;
         Float prev = KEY_FADE.get(k);
         float cur = prev != null ? prev.floatValue() : (pressed ? 1.0F : 0.0F);
         cur += ((pressed ? 1.0F : 0.0F) - cur) * 0.35F;
@@ -791,6 +822,9 @@ public final class SharedHudRenderer {
         else if ("zoom_indicator".equals(id)) raw = new String[]{ClientState.isZooming() ? String.format("Zoom: %.1fx", Float.valueOf(ClientState.getSmoothedZoomDivisor())) : "Zoom: 1.0x"};
         else if ("gamma_level".equals(id)) raw = new String[]{"Gamma: " + Math.round(d.gammaPercent()) + "%"};
         else if ("fov_indicator".equals(id)) raw = new String[]{"FOV: " + Math.round(d.fovDegrees())};
+        else if ("speedrun_splits".equals(id)) raw = new String[]{"Split: " + ClientState.getSplitText()};
+        else if ("pickup_feed".equals(id)) raw = ClientState.getRecentPickups();
+        else if ("chat_mentions".equals(id)) raw = ClientState.getChatMentions();
         else if ("watermark".equals(id)) raw = new String[]{m.customText == null || m.customText.isEmpty() ? "Aetheria Client" : m.customText};
         else raw = new String[]{m.label != null ? m.label : id};
         String pre = m.prefix == null ? "" : m.prefix, suf = m.suffix == null ? "" : m.suffix;

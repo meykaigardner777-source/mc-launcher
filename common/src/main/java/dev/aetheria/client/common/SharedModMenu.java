@@ -87,11 +87,11 @@ public class SharedModMenu {
     private static final String[] THEME_MODES = {"midnight", "obsidian", "slate", "cyber", "sakura", "emerald_glass", "crimson_dark"};
     private static final String[][] ACCENTS = {{"white","Obsidian"},{"crimson","Crimson"},{"cyan","Cyan"},{"emerald","Emerald"},{"amethyst","Amethyst"},{"amber","Amber"},{"lime","Lime"},{"rose","Rose"},{"cobalt","Cobalt"},{"mint","Mint"},{"gold","Gold"},{"custom","Custom"}};
 
-    private String activeMenu = "all", editingModId = null, inspectorTab = "settings", settingsSubTab = "themes", ambientSubTab = "general", searchQuery = "", listeningKeyOptId = null;
+    private String activeMenu = "all", editingModId = null, inspectorTab = "settings", settingsSubTab = "themes", ambientSubTab = "general", chatSubTab = "general", searchQuery = "", listeningKeyOptId = null, modTextFieldKey = "", modTextBuf = "";
     private String editingWaypointId = null, editingWpField = "", wpEditBuf = "";
     private String editingTitleWidgetId = null, editingPauseWidgetId = null, titleTextBuf = "";
     private String accountInput = "", msaInput = "", accTagFilter = "All", accStatusMsg = "", waypointNameInput = "", hoveredTooltip = null;
-    private boolean searchFocused = false, accountInputFocused = false, msaInputFocused = false, waypointInputFocused = false, titleTextFocused = false;
+    private boolean searchFocused = false, accountInputFocused = false, msaInputFocused = false, waypointInputFocused = false, titleTextFocused = false, modTextInputFocused = false;
     private boolean onlyEnabledFilter = false, wpShowAllWorlds = false, bgDropdownOpen = false, seedInputFocused = false;
     private String seedInput = "";
     private boolean foldMods = false, foldScreens = false, foldSettings = false, editingTargetPixels = false, pixelMirrorX = true, pixelMirrorY = false;
@@ -99,7 +99,7 @@ public class SharedModMenu {
     private float scrollPx = 0.0F, targetScrollPx = 0.0F, smoothScrollVel = 0.0F;
     private float sideIndY = -1.0F, modTabIndX = -1.0F, modTabIndW = 0.0F, setTabIndX = -1.0F, setTabIndW = 0.0F, pageFadeT = 1.0F;
     private boolean hsBgPanelOpen = false, psCfgPanelOpen = false;
-    private int maxScrollPx = 0, sliderX, sliderW, lastSw = 854, colorSqX, colorSqY, colorSqW, colorSqH, colorHueX, colorHueW, pxGridX, pxGridY;
+    private int maxScrollPx = 0, sliderX, sliderW, scrollTrackY = 0, scrollTrackH = 100, lastSw = 854, colorSqX, colorSqY, colorSqW, colorSqH, colorHueX, colorHueW, pxGridX, pxGridY;
     private double lastMy = 0;
     private final Map<String, Float> colorHueCache = new HashMap<String, Float>();
     private boolean pxPaintVal = true;
@@ -146,6 +146,7 @@ public class SharedModMenu {
         g.fill(0, 0, sw, sh, ClientState.withAlpha(bdCol, Math.round((float) (bDim * 255.0) * ease)));
         if (Math.abs(scale - 1.0F) > 0.002F) { g.pushTransform((sw / 2.0F) * (1.0F - scale), (sh / 2.0F) * (1.0F - scale), scale); handleFrame(g, sw, sh, umx, umy, false, hostActions); g.popTransform(); }
         else handleFrame(g, sw, sh, umx, umy, false, hostActions);
+        if (SharedChatFeatures.isShareModalOpen()) { SharedChatFeatures.renderShareModal(g, null, sw, sh, mx, my); return; }
         if (hoveredTooltip != null && !hoveredTooltip.isEmpty() && cfg.getBool("ui_tooltips", true)) {
             int tw = g.textWidth(hoveredTooltip) + 14, tx = Math.max(6, Math.min(sw - tw - 6, mx + 10)), ty = Math.max(6, Math.min(sh - 22, my + 14));
             g.drawGlassCard(tx, ty, tw, 16, 6, 0xF2121218, ClientState.getThemeBorder()); g.text(hoveredTooltip, tx + 7, ty + 4, ClientState.UI_TEXT, false);
@@ -153,6 +154,7 @@ public class SharedModMenu {
     }
 
     public boolean mouseClicked(UiBridge.UiDraw g, int sw, int sh, double mx, double my, Actions actions) {
+        if (SharedChatFeatures.isShareModalOpen()) return SharedChatFeatures.mouseClickedShareModal(g, null, sw, sh, mx, my, 0);
         this.hostActions = actions; this.uiHostBridge = g; this.lastSw = Math.max(1, sw);
         double ms = Math.max(0.70, Math.min(1.45, ClientConfig.get().getDouble("ui_menu_scale", 1.0)));
         this.dragMenuScale = ms;
@@ -170,6 +172,7 @@ public class SharedModMenu {
         if (activeSliderId.startsWith("hsb_sq:")) { applyColorSquare(activeSliderId.substring(7), umx, (int) Math.round(my)); return true; }
         if (activeSliderId.startsWith("hsb_hue:")) { applyColorHue(activeSliderId.substring(8), umx); return true; }
         if ("px_paint".equals(activeSliderId)) { applyCrosshairPaintDrag(umx, (int) Math.round(my)); return true; }
+        if ("scroll_bar".equals(activeSliderId)) { double pct = Math.max(0.0, Math.min(1.0, (umy - scrollTrackY) / (double) Math.max(1, scrollTrackH))); targetScrollPx = scrollPx = (float) (pct * maxScrollPx); return true; }
         applySliderValue(activeSliderId, umx);
         return true;
     }
@@ -211,19 +214,28 @@ public class SharedModMenu {
                 if (searchFocused) { searchQuery = ClientState.deleteLastWord(searchQuery); resetScroll(); return true; }
                 if (seedInputFocused) { seedInput = ClientState.deleteLastWord(seedInput); return true; }
                 if (accountInputFocused) { accountInput = ClientState.deleteLastWord(accountInput); return true; }
-                if (msaInputFocused) { msaInput = ClientState.deleteLastWord(msaInput); return true; }
+                if (modTextInputFocused) { if (isBackspace && modTextBuf.length() > 0) { modTextBuf = modTextBuf.substring(0, modTextBuf.length() - 1); commitModTextFieldSilent(); return true; } if (isEscape) { modTextInputFocused = false; return true; } }
+        if (SharedChatFeatures.isShareModalOpen()) return SharedChatFeatures.charTypedShareModal(ch);
+        if (modTextInputFocused) { if (ch >= 32 && ch != 127 && modTextBuf.length() < 64) { modTextBuf += ch; commitModTextFieldSilent(); } return true; }
+        if (msaInputFocused) { msaInput = ClientState.deleteLastWord(msaInput); return true; }
                 if (waypointInputFocused) { waypointNameInput = ClientState.deleteLastWord(waypointNameInput); return true; }
                 if (titleTextFocused) { titleTextBuf = ClientState.deleteLastWord(titleTextBuf); return true; }
+                if (modTextInputFocused) { modTextBuf = ClientState.deleteLastWord(modTextBuf); commitModTextFieldSilent(); return true; }
             }
             if (keyCode == 65) {
                 if (searchFocused) { searchQuery = ""; resetScroll(); return true; }
                 if (seedInputFocused) { seedInput = ""; return true; }
                 if (accountInputFocused) { accountInput = ""; return true; }
-                if (msaInputFocused) { msaInput = ""; return true; }
+                if (modTextInputFocused) { if (isBackspace && modTextBuf.length() > 0) { modTextBuf = modTextBuf.substring(0, modTextBuf.length() - 1); commitModTextFieldSilent(); return true; } if (isEscape) { modTextInputFocused = false; return true; } }
+        if (SharedChatFeatures.isShareModalOpen()) return SharedChatFeatures.charTypedShareModal(ch);
+        if (modTextInputFocused) { if (ch >= 32 && ch != 127 && modTextBuf.length() < 64) { modTextBuf += ch; commitModTextFieldSilent(); } return true; }
+        if (msaInputFocused) { msaInput = ""; return true; }
                 if (waypointInputFocused) { waypointNameInput = ""; return true; }
                 if (titleTextFocused) { titleTextBuf = ""; return true; }
+                if (modTextInputFocused) { modTextBuf = ""; commitModTextFieldSilent(); return true; }
             }
         }
+        if (SharedChatFeatures.isShareModalOpen()) return SharedChatFeatures.keyPressedShareModal(keyCode == 259, keyCode == 256, keyCode == 257 || keyCode == 335, uiHostBridge);
         if (listeningKeyOptId != null) {
             if (keyCode == 256) { listeningKeyOptId = null; return true; }
             if (keyCode == 259 || keyCode == 261) { ClientConfig.get().setOption(listeningKeyOptId, "NONE"); listeningKeyOptId = null; return true; }
@@ -232,6 +244,7 @@ public class SharedModMenu {
         if (!editingWpField.isEmpty() && (keyCode == 257 || keyCode == 335)) { commitWpField(); return true; }
         if (seedInputFocused && (keyCode == 257 || keyCode == 335)) { ClientConfig.get().setWorldSeed(ClientState.getCurrentWorldKey(), seedInput.trim()); seedInputFocused = false; return true; }
         if (titleTextFocused && (keyCode == 257 || keyCode == 335)) { titleTextFocused = false; ClientConfig.get().save(); return true; }
+        if (modTextInputFocused && (keyCode == 257 || keyCode == 335)) { commitModTextField(); return true; }
         if (msaInputFocused && (keyCode == 257 || keyCode == 335)) {
             if (!msaInput.trim().isEmpty()) { MicrosoftAuth.loginAsync(msaInput.trim(), uiHostBridge); msaInput = ""; msaInputFocused = false; }
             return true;
@@ -248,6 +261,7 @@ public class SharedModMenu {
     }
 
     public boolean keyPressed(boolean isBackspace, boolean isEscape) {
+        if (SharedChatFeatures.isShareModalOpen()) return SharedChatFeatures.keyPressedShareModal(keyCode == 259, keyCode == 256, keyCode == 257 || keyCode == 335, uiHostBridge);
         if (listeningKeyOptId != null) { if (isEscape) { listeningKeyOptId = null; return true; } if (isBackspace) { ClientConfig.get().setOption(listeningKeyOptId, "NONE"); listeningKeyOptId = null; return true; } }
         if (!editingWpField.isEmpty()) {
             if (isBackspace && wpEditBuf.length() > 0) { wpEditBuf = wpEditBuf.substring(0, wpEditBuf.length() - 1); return true; }
@@ -266,6 +280,9 @@ public class SharedModMenu {
             }
             if (isEscape) { titleTextFocused = false; return true; }
         }
+        if (modTextInputFocused) { if (isBackspace && modTextBuf.length() > 0) { modTextBuf = modTextBuf.substring(0, modTextBuf.length() - 1); commitModTextFieldSilent(); return true; } if (isEscape) { modTextInputFocused = false; return true; } }
+        if (SharedChatFeatures.isShareModalOpen()) return SharedChatFeatures.charTypedShareModal(ch);
+        if (modTextInputFocused) { if (ch >= 32 && ch != 127 && modTextBuf.length() < 64) { modTextBuf += ch; commitModTextFieldSilent(); } return true; }
         if (msaInputFocused) { if (isBackspace && msaInput.length() > 0) { msaInput = msaInput.substring(0, msaInput.length() - 1); return true; } if (isEscape) { msaInputFocused = false; return true; } }
         if (waypointInputFocused) { if (isBackspace && waypointNameInput.length() > 0) { waypointNameInput = waypointNameInput.substring(0, waypointNameInput.length() - 1); return true; } if (isEscape) { waypointInputFocused = false; return true; } }
         if (accountInputFocused) { if (isBackspace && accountInput.length() > 0) { accountInput = accountInput.substring(0, accountInput.length() - 1); return true; } if (isEscape) { accountInputFocused = false; return true; } }
@@ -307,6 +324,9 @@ public class SharedModMenu {
             }
             return true;
         }
+        if (modTextInputFocused) { if (isBackspace && modTextBuf.length() > 0) { modTextBuf = modTextBuf.substring(0, modTextBuf.length() - 1); commitModTextFieldSilent(); return true; } if (isEscape) { modTextInputFocused = false; return true; } }
+        if (SharedChatFeatures.isShareModalOpen()) return SharedChatFeatures.charTypedShareModal(ch);
+        if (modTextInputFocused) { if (ch >= 32 && ch != 127 && modTextBuf.length() < 64) { modTextBuf += ch; commitModTextFieldSilent(); } return true; }
         if (msaInputFocused) { if (ch >= 33 && ch <= 126 && msaInput.length() < 2400) msaInput += ch; return true; }
         if (waypointInputFocused) { if (ch >= 32 && ch != 127 && waypointNameInput.length() < 24) waypointNameInput += ch; return true; }
         if (accountInputFocused) { if (ch >= 33 && ch <= 126 && accountInput.length() < 16) accountInput += ch; return false; }
@@ -314,9 +334,66 @@ public class SharedModMenu {
         return false;
     }
 
+    private void commitModTextFieldSilent() {
+        if (modTextFieldKey == null || modTextFieldKey.isEmpty()) return;
+        ClientConfig cfg = ClientConfig.get();
+        if (modTextFieldKey.startsWith("opt:")) {
+            cfg.options.put(modTextFieldKey.substring(4), new com.google.gson.JsonPrimitive(modTextBuf));
+            cfg.save();
+        } else if (modTextFieldKey.contains(":")) {
+            int col = modTextFieldKey.indexOf(':');
+            String fld = modTextFieldKey.substring(0, col), mId = modTextFieldKey.substring(col + 1);
+            ClientConfig.HudModule m = cfg.hudModules.get(mId);
+            if (m != null) {
+                if ("customText".equals(fld)) m.customText = modTextBuf;
+                else if ("prefix".equals(fld)) m.prefix = modTextBuf;
+                else if ("suffix".equals(fld)) m.suffix = modTextBuf;
+                cfg.save();
+            }
+        }
+    }
+    private void commitModTextField() { commitModTextFieldSilent(); modTextInputFocused = false; }
+    private String readModTextValue(String key) {
+        ClientConfig cfg = ClientConfig.get();
+        if (key.startsWith("opt:")) return cfg.getString(key.substring(4), "");
+        int col = key.indexOf(':');
+        if (col > 0) {
+            ClientConfig.HudModule m = cfg.hudModules.get(key.substring(col + 1));
+            if (m != null) {
+                String fld = key.substring(0, col);
+                if ("customText".equals(fld)) return m.customText == null ? "" : m.customText;
+                if ("prefix".equals(fld)) return m.prefix == null ? "" : m.prefix;
+                if ("suffix".equals(fld)) return m.suffix == null ? "" : m.suffix;
+            }
+        }
+        return "";
+    }
+    private SettingRow modTextInputRow(final String label, final String desc, final String key, final String placeholder) {
+        return new SettingRow() {
+            @Override public int height() { return 36; }
+            @Override public boolean renderOrHandle(UiBridge.UiDraw g, int x, int y, int w, int mx, int my, boolean click, int accent, int accentFg, int menuRad) {
+                boolean foc = modTextInputFocused && key.equals(modTextFieldKey);
+                String cur = foc ? modTextBuf : readModTextValue(key);
+                int bx = x + w - 196, bw = 184;
+                if (!click) {
+                    g.drawGlassCard(x, y, w, 36, menuRad, ClientState.getThemeCardBg(), foc ? accent : ClientState.getThemeBorder());
+                    g.text(label, x + 12, y + 8, ClientState.UI_TEXT, false);
+                    g.text(desc, x + 12, y + 20, ClientState.UI_TEXT_DIM, false);
+                    g.drawGlassCard(bx, y + 7, bw, 22, 5, ClientState.UI_INPUT, foc ? accent : ClientState.UI_BORDER_HOV);
+                    String disp = cur.isEmpty() ? (foc ? "_" : placeholder) : trimToWidth(g, cur + (foc ? "_" : ""), bw - 14);
+                    g.text(disp, bx + 7, y + 14, cur.isEmpty() && !foc ? ClientState.UI_TEXT_DIM : ClientState.UI_TEXT, false);
+                } else if (mx >= bx && mx <= bx + bw && my >= y + 7 && my <= y + 29) {
+                    g.playClickSound(); modTextInputFocused = true; modTextFieldKey = key; modTextBuf = readModTextValue(key);
+                    searchFocused = false; accountInputFocused = false; msaInputFocused = false; waypointInputFocused = false; titleTextFocused = false;
+                    return true;
+                }
+                return false;
+            }
+        };
+    }
     private void clearSubEdits() {
         editingModId = null; editingWaypointId = null; editingWpField = ""; wpEditBuf = "";
-        editingTitleWidgetId = null; editingPauseWidgetId = null; titleTextFocused = false; bgDropdownOpen = false; seedInputFocused = false;
+        editingTitleWidgetId = null; editingPauseWidgetId = null; titleTextFocused = false; modTextInputFocused = false; modTextFieldKey = ""; bgDropdownOpen = false; seedInputFocused = false;
         listeningKeyOptId = null; searchFocused = false; accountInputFocused = false; msaInputFocused = false; waypointInputFocused = false;
     }
 
@@ -602,6 +679,7 @@ public class SharedModMenu {
             commitWpField(); editingWaypointId = null; resetScroll(); return true;
         }
         if (!click) g.text("Waypoint: " + wp.name, cx + 64, cy + 6, ClientState.UI_TEXT, false);
+        if (drawBtn(g, "wp_shr_edit", cx + cw - 164, cy, 52, 20, Math.max(2, menuRad / 2), "Share", accent, accentFg, true, mx, my, click)) { SharedChatFeatures.openShareModal(wp); return true; }
         if (drawBtn(g, "wp_del_edit", cx + cw - 106, cy, 52, 20, Math.max(2, menuRad / 2), "Delete", 0xFF3B1A1E, 0xFFFFFFFF, false, mx, my, click)) {
             ClientConfig.get().removeWaypoint(wp.id); editingWaypointId = null; editingWpField = ""; resetScroll(); return true;
         }
@@ -1196,6 +1274,7 @@ public class SharedModMenu {
         float scrollSy = 1.0F - squishNorm * 0.115F;
         float pageSlide = !click && ClientConfig.get().getBool("ui_animations", true) ? (1.0F - pageFadeT) * 10.0F : 0.0F;
         boolean pushedZoom = !click && (squishNorm > 0.004F || pageSlide > 0.2F);
+        if (!click) g.enableScissor(cx - 2, cy, cx + cw, cy + ch);
         if (pushedZoom) g.pushTransform((cx + cw * 0.5F) * (1.0F - scrollSx), (cy + ch * 0.5F) * (1.0F - scrollSy) + pageSlide, scrollSx, scrollSy);
         int cols = Math.max(2, Math.min(4, (cw - 6) / Math.max(105, (int) Math.round(ClientConfig.get().getDouble("ui_card_width", 138)))));
         int gap = 6, cardW = (cw - 6 - gap * (cols - 1)) / cols, cardH = 122;
@@ -1265,7 +1344,8 @@ public class SharedModMenu {
         }
 
         if (pushedZoom) g.popTransform();
-        if (!click && maxScrollPx > 0) drawScrollbar(g, cx + cw - 4, cy, ch, totalH, curScroll, accent);
+        if (!click) g.disableScissor();
+        if (maxScrollPx > 0) { if (click && mx >= cx + cw - 10 && mx <= cx + cw + 4 && my >= cy && my <= cy + ch) { scrollTrackY = cy; scrollTrackH = ch; activeSliderId = "scroll_bar"; double pct = Math.max(0.0, Math.min(1.0, (my - cy) / (double) Math.max(1, ch))); targetScrollPx = scrollPx = (float)(pct * maxScrollPx); return true; } if (!click) drawScrollbar(g, cx + cw - 4, cy, ch, totalH, curScroll, accent); }
         return false;
     }
     private boolean renderModSettingsPage(UiBridge.UiDraw g, int cx, int cy, int cw, int ch, int mx, int my, boolean click, int accent, int accentFg, int menuRad) {
@@ -1331,6 +1411,8 @@ public class SharedModMenu {
                 rows.add(sliderRow("Global Waypoint Size", "Multiplier for all waypoints (0.40x-2.50x)", "wp_scale", 0.40, 2.50, 0.05, false));
                 rows.add(cycleRow("Waypoint Style", "Pill Card, Block Highlighter, Dot, or Tall Beacon", "wp_style", WP_STYLES));
                 rows.add(boolRow("Auto Death Waypoint", "Automatically mark where you died", "wp_auto_death", true));
+                rows.add(boolRow("Proximity Fade (<5m)", "Gently fade waypoints when standing close", "wp_proximity_fade", true));
+                rows.add(boolRow("Overlap Declutter", "Nudge stacked waypoint pills apart vertically", "wp_declutter", true));
                 rows.add(boolRow("Auto-Clear Death WP (6m)", "Remove death marker when you walk back within 6m", "wp_auto_clear_death", false));
                 rows.add(boolRow("World Markers", "Show floating markers / block highlights in world", "wp_world_markers", true));
                 rows.add(boolRow("Vertical Beacon Beams", "Draw translucent beam above marker", "wp_beam_beacon", true));
@@ -1427,7 +1509,8 @@ public class SharedModMenu {
                 rows.add(boolRow("Blink Low Duration", "Flash under 10s left", "potions_blink", true));
             }
             if ("armor".equals(m.id)) { rows.add(cycleRow("Armor Display Style", "Icons, Durability Bar, Horizontal, or Text", "armor_style", ARMOR_STYLES)); rows.add(boolRow("Show Durability Text", "Show % or uses", "armor_show_text", true)); rows.add(boolRow("Percentage Mode", "Durability % vs uses", "armor_percent", true)); rows.add(boolRow("Hide Full (100%)", "Only show damaged armor pieces", "armor_hide_full", false));
-                rows.add(boolRow("Low Armor Alert (<15%)", "Flash red warning on low durability armor", "armor_low_alert", true)); }
+                rows.add(boolRow("Low Armor Alert (<15%)", "Flash red warning on low durability armor", "armor_low_alert", true));
+                rows.add(boolRow("Break Warning Chime (<10%)", "Play alert sound & center banner before Elytra/armor breaks", "armor_break_alert", true)); }
             if ("togglesprint".equals(m.id)) { rows.add(boolRow("Hide HUD Badge", "Keep active without box", "togglesprint_hide_hud", false)); rows.add(boolRow("ToggleSneak", "Tap Sneak to lock crouch", "pvp_togglesneak", false)); }
             if ("pearl_cd".equals(m.id)) rows.add(boolRow("Auto-Hide When Ready", "Hide when ready", "pearl_auto_hide", true));
             if ("shield_cd".equals(m.id)) rows.add(boolRow("Auto-Hide When Ready", "Hide when shield is ready", "shield_auto_hide", true));
@@ -1438,6 +1521,9 @@ public class SharedModMenu {
             if ("clock".equals(m.id)) { rows.add(boolRow("24-Hour Format", "24h vs AM/PM", "clock_24h", false)); rows.add(boolRow("Show Seconds", "Display :SS", "clock_seconds", false)); }
             if ("speedometer".equals(m.id)) rows.add(cycleRow("Speed Unit", "b/s, km/h, or mph", "speed_unit", SPEED_UNITS));
             if ("keystrokes".equals(m.id)) { rows.add(boolRow("Show CPS", "LMB/RMB counters", "keystrokes_cps", true)); rows.add(boolRow("Show Spacebar", "Space key", "keystrokes_space", true)); rows.add(boolRow("Show Shift/Ctrl", "Modifier keys", "keystrokes_mods", false)); }
+            if ("watermark".equals(m.id)) rows.add(modTextInputRow("Watermark Text", "Custom text displayed on HUD", "customText:" + m.id, "Aetheria Client"));
+            rows.add(modTextInputRow("Prefix", "Optional text prepended to module", "prefix:" + m.id, "None..."));
+            rows.add(modTextInputRow("Suffix", "Optional text appended to module", "suffix:" + m.id, "None..."));
             rows.add(colorRow("Text / Icon Color", "mod:" + m.id));
             rows.add(sliderRow("Text Opacity", "Foreground alpha (10-100%)", "mod_topac:" + m.id, 0.1, 1.0, 0.05, false));
             rows.add(modBoolRow("Text Shadow", "Drop shadow behind text", m.id, "shadow"));
@@ -1512,6 +1598,11 @@ public class SharedModMenu {
                 rows.add(keybindRow("Profile Cycle Keybind", "Cycle active HUD profile preset", "ctl_profile_key", "F6"));
                 rows.add(keybindRow("Zoom Keybind", "Hold to activate Optical Zoom", "cam_zoom_key", "C"));
                 rows.add(keybindRow("FreeLook Keybind", "Hold for 360-degree camera rotation", "util_freelook_key", "LALT"));
+                rows.add(keybindRow("Stopwatch Toggle Key", "Start/Pause Stopwatch HUD", "ctl_stopwatch_key", "NONE"));
+                rows.add(keybindRow("Countdown 60s Key", "Start 60-second Countdown HUD", "ctl_countdown_key", "NONE"));
+                rows.add(keybindRow("Speedrun Split Key", "Advance Speedrun Split phase", "ctl_split_key", "NONE"));
+                rows.add(keybindRow("Light Overlay Key", "Toggle Mob Spawn Light-Level X grid", "ctl_light_key", "NONE"));
+                rows.add(keybindRow("Chunk Borders Key", "Toggle 3D Chunk Borders", "ctl_chunk_key", "NONE"));
             }
         } else if ("reset".equals(settingsSubTab)) {
             rows.add(actionRow("Reset All HUD Positions", "Restore default HUD module layout & sizes", "reset_layout"));
@@ -1578,18 +1669,20 @@ public class SharedModMenu {
         float scrollSy = 1.0F - squishNorm * 0.105F;
         float pageSlide = !click && ClientConfig.get().getBool("ui_animations", true) ? (1.0F - pageFadeT) * 8.0F : 0.0F;
         boolean pushedZoom = !click && (squishNorm > 0.004F || pageSlide > 0.2F);
+        if (!click) g.enableScissor(cx - 2, listY, cx + rw + 2, listY + listH);
         if (pushedZoom) g.pushTransform((cx + rw * 0.5F) * (1.0F - scrollSx), (listY + listH * 0.5F) * (1.0F - scrollSy) + pageSlide, scrollSx, scrollSy);
         int curScroll = Math.round(scrollPx), ry = listY - curScroll;
         for (int i = 0; i < rows.size(); i++) {
             SettingRow row = rows.get(i); int rh = row.height();
-            if (ry >= listY && ry + rh <= listY + listH && row.renderOrHandle(g, cx, ry, rw, mx, my, click, accent, accentFg, menuRad)) {
+            if (ry + rh >= listY && ry <= listY + listH && (!click || (my >= listY && my <= listY + listH)) && row.renderOrHandle(g, cx, ry, rw, mx, my, click, accent, accentFg, menuRad)) {
                 if (pushedZoom) g.popTransform();
                 return true;
             }
             ry += rh + 6;
         }
         if (pushedZoom) g.popTransform();
-        if (!click && maxScrollPx > 0) drawScrollbar(g, cx + cw - 4, listY, listH, totalH, curScroll, accent);
+        if (!click) g.disableScissor();
+        if (maxScrollPx > 0) { if (click && mx >= cx + cw - 10 && mx <= cx + cw + 4 && my >= listY && my <= listY + listH) { scrollTrackY = listY; scrollTrackH = listH; activeSliderId = "scroll_bar"; double pct = Math.max(0.0, Math.min(1.0, (my - listY) / (double) Math.max(1, listH))); targetScrollPx = scrollPx = (float)(pct * maxScrollPx); return true; } if (!click) drawScrollbar(g, cx + cw - 4, listY, listH, totalH, curScroll, accent); }
         return false;
     }
     private void buildCrosshairRows(List<SettingRow> rows) {
@@ -1616,7 +1709,7 @@ public class SharedModMenu {
         }
     }
     private void buildZoomRows(List<SettingRow> rows) { rows.add(sliderRow("Zoom Magnification", "Base zoom (2x-12x)", "zoom_fac", 2, 12, 1, true)); rows.add(boolRow("Scroll Wheel Zoom", "Scroll while zooming to adjust", "cam_zoom_scroll", true)); rows.add(boolRow("Reset Scroll on Release", "Reset when released", "cam_zoom_reset_scroll", true)); rows.add(boolRow("Smooth Zoom Easing", "Smooth FOV transitions", "cam_zoom_ease", true)); rows.add(boolRow("Slow Mouse While Zoomed", "Precision aiming", "cam_zoom_slow", true)); rows.add(keybindRow("Zoom Keybind", "Click and press ANY key", "cam_zoom_key", "C")); }
-    private void buildFreeLookRows(List<SettingRow> rows) { rows.add(boolRow("Enable FreeLook 360", "Rotate camera freely 360 degrees", "util_freelook", true)); rows.add(keybindRow("FreeLook Keybind", "Click and press ANY key", "util_freelook_key", "LALT")); }
+    private void buildFreeLookRows(List<SettingRow> rows) { rows.add(boolRow("Enable FreeLook 360", "Rotate camera freely 360 degrees", "util_freelook", true)); rows.add(boolRow("Smooth Snap-Back", "Smoothly ease camera back when releasing FreeLook", "util_freelook_smooth", true)); rows.add(boolRow("F5 Ctrl+Scroll Distance", "Hold LCTRL + Scroll in 3rd-person to zoom camera out", "cam_f5_scroll", false)); rows.add(keybindRow("FreeLook Keybind", "Click and press ANY key", "util_freelook_key", "LALT")); }
     private void buildFullbrightRows(List<SettingRow> rows) { rows.add(boolRow("Fullbright", "Max in-world brightness", "util_fullbright", false)); rows.add(sliderRow("Brightness Level", "Gamma multiplier", "util_fullbright_level", 2.0, 15.0, 1.0, false)); rows.add(keybindRow("Fullbright Toggle Key", "Quick-toggle Fullbright in-game", "ctl_fullbright_key", "F7")); }
     private void buildFovRows(List<SettingRow> rows) { rows.add(boolRow("Dynamic FOV", "Shift FOV on sprint/bow", "cam_fov_dynamic", true)); rows.add(sliderRow("FOV Effect Intensity", "0.0x static to 1.5x", "cam_fov_factor", 0.0, 1.5, 0.05, false)); rows.add(boolRow("Sprint FOV Shift", "Zoom out when sprinting", "cam_fov_sprint", true)); rows.add(boolRow("Bow Drawing FOV Zoom", "Zoom in when drawing bow", "cam_fov_bow", true)); }
     private void buildHurtCamRows(List<SettingRow> rows) { rows.add(boolRow("No Hurt Cam", "Disable damage screen shake", "pvp_no_hurtcam", false)); rows.add(sliderRow("Hurt Cam Shake Strength", "0% none to 100% vanilla", "pvp_hurtcam_factor", 0.0, 1.0, 0.05, false)); }
@@ -1790,6 +1883,13 @@ public class SharedModMenu {
         rows.add(boolRow("No Spyglass Overlay", "Hide dark spyglass frame", "vis_no_spyglass", false));
         rows.add(boolRow("No Portal Overlay", "Hide purple Nether portal swirl", "vis_no_portal_overlay", false));
         rows.add(boolRow("No Vignette", "Remove dark screen edge vignette", "vis_no_vignette", false));
+        rows.add(boolRow("Mob Spawn Light Overlay", "Show red/yellow X on blocks where mobs can spawn", "vis_light_overlay", false));
+        rows.add(boolRow("3D Chunk Borders", "Clean chunk perimeter lines without F3 debug", "vis_chunk_borders", false));
+        rows.add(boolRow("TNT & Creeper Fuse Timer", "Floating countdown badge above primed TNT & creepers", "vis_tnt_timer", false));
+        rows.add(boolRow("Custom Clean Nametags", "Sleek glass nametag pills with HP & ping", "vis_nametags", false));
+        rows.add(boolRow("Show Own Nametag (F5)", "Display your nametag in third-person view", "vis_nametags_self", false));
+        rows.add(boolRow("Nametag Health Readout", "Show HP hearts inside custom nametags", "vis_nametags_hp", true));
+        rows.add(boolRow("Nametag Ping Badge", "Show player ms ping inside custom nametags", "vis_nametags_ping", true));
     }
     private void buildParticlesRows(List<SettingRow> rows) {
         rows.add(sliderRow("Crit Particle Multiplier", "Multiply melee hit crit particles (1x - 5x)", "part_crit_mult", 1, 5, 1, true));
@@ -1797,12 +1897,55 @@ public class SharedModMenu {
         rows.add(boolRow("Hide Portal Particles", "Remove portal particle clutter", "part_hide_portal", false));
         rows.add(boolRow("Hide Block Dust", "Remove block-breaking & falling dust particles", "part_hide_dust", false));
     }
+    private SettingRow chatTabsRow() {
+        return new SettingRow() {
+            @Override public int height() { return 24; }
+            @Override public boolean renderOrHandle(UiBridge.UiDraw g, int x, int y, int w, int mx, int my, boolean click, int accent, int accentFg, int menuRad) {
+                String[][] tabs = {{"general","General"},{"buttons","3 Keybind Buttons"},{"layout","Move Chat"},{"emojis","Emojis & GG"}};
+                int tx = x;
+                for (int i = 0; i < tabs.length; i++) {
+                    int tw = g.textWidth(tabs[i][1]) + 14;
+                    boolean sel = chatSubTab.equals(tabs[i][0]);
+                    if (drawBtn(g, "chtab_" + tabs[i][0], tx, y + 1, tw, 20, Math.max(2, menuRad / 2), tabs[i][1], sel ? ClientState.withAlpha(accent, 44) : 0xFF16161E, sel ? accent : ClientState.UI_TEXT_MUTED, false, mx, my, click)) {
+                        chatSubTab = tabs[i][0]; resetScroll(); return true;
+                    }
+                    tx += tw + 4;
+                }
+                return false;
+            }
+        };
+    }
+
     private void buildChatModRows(List<SettingRow> rows) {
-        rows.add(boolRow("Chat Coordinate Picker", "Show '+ WP from Chat' button to assign X/Y/Z from chat numbers", "chat_coord_picker", true));
-        rows.add(boolRow("Compact Duplicate Chat", "Collapse repeated chat lines into [x2], [x3]", "chat_compact", true));
-        rows.add(boolRow("Chat Timestamps", "Prepend [HH:mm] to incoming messages", "chat_timestamps", false));
-        rows.add(boolRow("Highlight Mentions", "Highlight messages containing your username", "chat_mention_highlight", true));
-        rows.add(boolRow("Mention Ping Sound", "Play subtle audio chime when mentioned", "chat_mention_sound", true));
+        rows.add(chatTabsRow());
+        if ("buttons".equals(chatSubTab)) {
+            rows.add(boolRow("Show Buttons Above Chatbox", "Display your 3 custom buttons on top of the chat bar", "chat_buttons_enabled", true));
+            for (int i = 1; i <= 3; i++) {
+                rows.add(accordionRow("cbtn_" + i, "CHAT BUTTON #" + i));
+                if (!foldedAccordions.contains("cbtn_" + i)) {
+                    rows.add(boolRow("Enable Button #" + i, "Show Button #" + i + " above chatbox", "chat_btn" + i + "_en", true));
+                    rows.add(modTextInputRow("Button #" + i + " Label", "Short label shown on chat button", "opt:chat_btn" + i + "_label", "Btn" + i));
+                    rows.add(modTextInputRow("Command / Message", "Runs immediately (end with space to paste into input)", "opt:chat_btn" + i + "_cmd", "/home"));
+                    rows.add(keybindRow("Button #" + i + " Hotkey", "Optional in-game keybind to trigger Button #" + i, "chat_btn" + i + "_key", "NONE"));
+                }
+            }
+        } else if ("layout".equals(chatSubTab)) {
+            rows.add(boolRow("Enable Movable Chatbox", "Move & scale chat via sliders, HUD Editor, or Chat 'Move' button", "hud_chat_box", true));
+            rows.add(sliderRow("Chat X Position", "Horizontal chat anchor (0%-85%)", "mod_x:chat_box", 0.0, 0.85, 0.005, false));
+            rows.add(sliderRow("Chat Y Position", "Vertical chat anchor (15%-95%)", "mod_y:chat_box", 0.15, 0.95, 0.005, false));
+            rows.add(sliderRow("Chat Scale", "Scale chat text size (0.40x-2.00x)", "mod_scale:chat_box", 0.40, 2.00, 0.05, false));
+            rows.add(actionRow("Reset Chat Position", "Snap chatbox back to default bottom-left", "chat_pos_reset"));
+        } else if ("emojis".equals(chatSubTab)) {
+            rows.add(boolRow("Emoji Picker & Shortcodes", "Show Emoji button above chatbox & expand :heart:, :fire:, :star:, etc.", "chat_emojis", true));
+            rows.add(boolRow("Auto-GG on Match End", "Automatically send GG when a minigame ends", "chat_autogg", false));
+            rows.add(modTextInputRow("Auto-GG Message", "Text sent automatically by Auto-GG", "opt:chat_autogg_msg", "gg"));
+        } else {
+            rows.add(boolRow("Chat Coordinate Picker", "Show '+ WP from Chat' button to assign X/Y/Z from chat numbers", "chat_coord_picker", true));
+            rows.add(boolRow("Compact Duplicate Chat", "Collapse repeated chat lines into [x2], [x3]", "chat_compact", true));
+            rows.add(boolRow("Chat Timestamps", "Prepend [HH:mm] to incoming messages", "chat_timestamps", false));
+            rows.add(boolRow("Highlight Mentions", "Highlight messages containing your username", "chat_mention_highlight", true));
+            rows.add(boolRow("Mention Ping Sound", "Play subtle audio chime when mentioned", "chat_mention_sound", true));
+        }
     }
     private void buildBlockBreakRows(List<SettingRow> rows) { rows.add(blockBreakPreviewRow()); rows.add(boolRow("Enable Block Break FX", "Render custom 3D animation while mining", "bb_enabled", false)); rows.add(cycleRow("Animation Style (5x)", "Shrink, Expand, Rise, Slide Down, or Pulse", "bb_style", BB_STYLES)); rows.add(boolRow("Progress Color Gradient", "Shift Green -> Yellow -> Red as block breaks", "bb_progress_color", true)); rows.add(colorRow("Static Accent Color", "opt:bb_color")); rows.add(sliderRow("Fill Opacity", "Inner block highlight alpha (0% - 60%)", "bb_fill_alpha", 0.0, 0.60, 0.05, false)); rows.add(sliderRow("Outline Width", "Wireframe thickness (1.0 - 4.0)", "bb_line_width", 1.0, 4.0, 0.5, false)); rows.add(boolRow("Hide Vanilla Cracks", "Disable default crack texture when enabled", "bb_hide_vanilla", false)); }
 
@@ -1947,6 +2090,7 @@ public class SharedModMenu {
                 if (mx >= x + 6 && mx <= x + 24 && my >= y + 9 && my <= y + 29) { hoveredTooltip = "Cycle Waypoint Color"; if (click) { g.playClickSound(); ClientConfig.get().cycleWaypointColor(wp); return true; } }
                 if (!click) g.drawCircleFilled(x + 15, y + 19, 6, col);
                 if (drawBtn(g, "wpn_" + wp.id, x + 28, y + 5, 88, 15, 4, wp.name, 0xFF1E1E28, ClientState.UI_TEXT, false, mx, my, click)) { int idx = 0; for (int i = 0; i < WP_NAME_PRESETS.length; i++) if (WP_NAME_PRESETS[i].equalsIgnoreCase(wp.name)) idx = (i + 1) % WP_NAME_PRESETS.length; wp.name = WP_NAME_PRESETS[idx]; ClientConfig.get().save(); return true; }
+                if (drawBtn(g, "wpshr_" + wp.id, x + w - 160, y + 10, 34, 18, 4, "Shr", ClientState.withAlpha(accent, 42), accent, false, mx, my, click)) { SharedChatFeatures.openShareModal(wp); return true; }
                 if (drawBtn(g, "wpcfg_" + wp.id, x + w - 122, y + 10, 34, 18, 4, "Cfg", 0xFF1E1E28, ClientState.UI_TEXT, false, mx, my, click)) { editingWaypointId = wp.id; editingWpField = ""; wpEditBuf = ""; resetScroll(); return true; }
                 if (drawSwitch(g, "wpt_" + wp.id, x + w - 82, y + 10, 38, 18, wp.enabled, accent, accentFg, mx, my, click)) { wp.enabled = !wp.enabled; ClientConfig.get().save(); return true; }
                 if (drawBtn(g, "wpd_" + wp.id, x + w - 38, y + 10, 28, 18, 4, "Del", 0xFF3B1A1E, 0xFFFFFFFF, false, mx, my, click)) { ClientConfig.get().removeWaypoint(wp.id); return true; }
@@ -2300,6 +2444,7 @@ public class SharedModMenu {
                     else if ("sw_toggle".equals(actId)) ClientState.toggleStopwatch();
                     else if ("sw_reset".equals(actId)) ClientState.resetStopwatch();
                     else if ("cd_60".equals(actId)) ClientState.startCountdown(60);
+                    else if ("chat_pos_reset".equals(actId)) ClientConfig.get().resetModule("chat_box");
                     return true;
                 }
                 return false;

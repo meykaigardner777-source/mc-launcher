@@ -1,6 +1,7 @@
 package dev.aetheria.client.mixin;
 
 import dev.aetheria.client.ChatCoordBridge;
+import dev.aetheria.client.common.SharedChatFeatures;
 import dev.aetheria.client.InventoryScaleHelper;
 import net.minecraft.client.gui.screens.ChatScreen;
 import net.minecraft.client.input.CharacterEvent;
@@ -88,8 +89,16 @@ public class ScreenMixin {
     private MouseButtonEvent aetheria$scrRelease(MouseButtonEvent ev) {
         return ((Object) this instanceof AbstractContainerScreen<?>) ? InventoryScaleHelper.unscaleRelease(ev, (Screen) (Object) this) : ev;
     }
+    @Inject(method = "mouseDragged", at = @At("HEAD"), cancellable = true, order = 1100, require = 0)
+    private void aetheria$chatDragMove(MouseButtonEvent ev, double dx, double dy, CallbackInfoReturnable<Boolean> cir) {
+        if ((Object) this instanceof ChatScreen) {
+            Screen s = (Screen) (Object) this;
+            if (SharedChatFeatures.mouseDraggedChatScreenOverlay(s.width, s.height, ev.x(), ev.y())) cir.setReturnValue(Boolean.TRUE);
+        }
+    }
     @Inject(method = "mouseReleased", at = @At("HEAD"), order = 1100, require = 0)
     private void aetheria$scrReleaseEnter(MouseButtonEvent ev, CallbackInfoReturnable<Boolean> cir) {
+        if ((Object) this instanceof ChatScreen) SharedChatFeatures.mouseReleasedChatScreenOverlay();
         if ((Object) this instanceof AbstractContainerScreen<?>) InventoryScaleHelper.enterRelease();
     }
     @Inject(method = "mouseReleased", at = @At("RETURN"), require = 0)

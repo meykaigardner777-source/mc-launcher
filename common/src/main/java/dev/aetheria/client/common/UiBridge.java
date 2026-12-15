@@ -12,6 +12,9 @@ public final class UiBridge {
         void popTransform();
 
         default void blurBackground() {}
+        default void enableScissor(int x1, int y1, int x2, int y2) {}
+        default void disableScissor() {}
+        default void sendChatMessage(String text) {}
         default void playClickSound() {}
         default String currentUsername() { return "Player"; }
         default String currentUuid() { return ""; }
@@ -29,6 +32,7 @@ public final class UiBridge {
 
         default boolean supports3dDiorama() { return false; }
         default boolean drawWorldDiorama(int x, int y, int w, int h, double targetX, double targetY, double targetZ, double yawDeg, double pitchDeg, double distance, double fovDeg, int lightMode, boolean moving) { return false; }
+        default boolean drawWorldDiorama(int x, int y, int w, int h, double targetX, double targetY, double targetZ, double yawDeg, double pitchDeg, double distance, double fovDeg, int lightMode, boolean moving, int cutawayY) { return drawWorldDiorama(x, y, w, h, targetX, targetY, targetZ, yawDeg, pitchDeg, distance, fovDeg, lightMode, moving); }
         default int[] pickDioramaBlock(int sw, int sh, int mx, int my, double targetX, double targetY, double targetZ, double yawDeg, double pitchDeg, double distance, double fovDeg) { return null; }
         default String getDioramaBlockName(int wx, int wy, int wz) { return ""; }
         default int getSurfaceYAt(int wx, int wz, int fallbackY) { return fallbackY; }
@@ -267,6 +271,7 @@ public final class UiBridge {
         default int foodLevel() { return 20; } default float saturation() { return 5.0F; } default float exhaustion() { return 0.0F; }
         default int airSupply() { return 300; } default int maxAirSupply() { return 300; }
         default int onlinePlayers() { return 1; } default int maxPlayers() { return 20; }
+        default String[] onlinePlayerNames() { return new String[0]; }
         default int renderedEntities() { return 0; } default int totalEntities() { return 0; }
         default String lookingAtBlock() { return "Air"; } default String lookingAtEntity() { return "None"; }
         default String targetName() { return ""; } default float targetHealth() { return 0.0F; } default float targetMaxHealth() { return 20.0F; } default double targetDistance() { return 0.0; }

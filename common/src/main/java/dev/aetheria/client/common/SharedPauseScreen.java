@@ -29,6 +29,8 @@ public class SharedPauseScreen {
     private static final SimpleDateFormat DATE_FMT = new SimpleDateFormat("MMM dd, yyyy");
 
     private final boolean editorMode;
+    private final Deque<Map<String, double[]>> undoStack = new ArrayDeque<Map<String, double[]>>();
+    private final Deque<Map<String, double[]>> redoStack = new ArrayDeque<Map<String, double[]>>();
     private boolean catalogOpen = false;
     private String selectedId = "resume", draggingId = null, resizingId = null;
     private double dragStartMx = 0, dragStartMy = 0, dragOrigX = 0, dragOrigY = 0, resizeStartScale = 1.0, resizeStartX = 0;
@@ -140,7 +142,7 @@ public class SharedPauseScreen {
                     g.playClickSound(); sel.enabled = false; cfg.save(); return true;
                 }
                 if (Math.hypot(umx - (b[0] + b[2] + 1), umy - (b[1] + b[3] + 1)) <= 8.0) {
-                    resizingId = sel.id; dragStartMx = umx; resizeStartX = umx; resizeStartScale = sel.scale; return true;
+                    pushUndo(); resizingId = sel.id; dragStartMx = umx; resizeStartX = umx; resizeStartScale = sel.scale; return true;
                 }
             }
             List<ClientConfig.TitleWidget> list = new ArrayList<ClientConfig.TitleWidget>(cfg.pauseWidgets.values());
@@ -148,7 +150,7 @@ public class SharedPauseScreen {
                 ClientConfig.TitleWidget pw = list.get(i); if (!pw.enabled) continue;
                 int[] b = getWidgetBounds(pw, sw, sh);
                 if (umx >= b[0] - 2 && umx <= b[0] + b[2] + 4 && umy >= b[1] - 2 && umy <= b[1] + b[3] + 4) {
-                    selectedId = pw.id; draggingId = pw.id; dragStartMx = umx; dragStartMy = umy; dragOrigX = pw.x; dragOrigY = pw.y; return true;
+                    selectedId = pw.id; pushUndo(); draggingId = pw.id; dragStartMx = umx; dragStartMy = umy; dragOrigX = pw.x; dragOrigY = pw.y; return true;
                 }
             }
             return false;
@@ -358,14 +360,40 @@ public class SharedPauseScreen {
         return pw.label;
     }
 
+    private void pushUndo() {
+        Map<String, double[]> snap = new LinkedHashMap<String, double[]>();
+        for (ClientConfig.TitleWidget tw : ClientConfig.get().pauseWidgets.values()) snap.put(tw.id, new double[]{tw.x, tw.y, tw.scale, tw.enabled ? 1.0 : 0.0});
+        undoStack.push(snap); while (undoStack.size() > 25) undoStack.removeLast(); redoStack.clear();
+    }
+    private void applySnap(Map<String, double[]> snap) {
+        for (Map.Entry<String, double[]> e : snap.entrySet()) {
+            ClientConfig.TitleWidget tw = ClientConfig.get().pauseWidgets.get(e.getKey());
+            if (tw != null) { tw.x = e.getValue()[0]; tw.y = e.getValue()[1]; tw.scale = e.getValue()[2]; tw.enabled = e.getValue()[3] > 0.5; }
+        }
+        ClientConfig.get().save();
+    }
+    private void undo() {
+        if (undoStack.isEmpty()) return;
+        Map<String, double[]> cur = new LinkedHashMap<String, double[]>();
+        for (ClientConfig.TitleWidget tw : ClientConfig.get().pauseWidgets.values()) cur.put(tw.id, new double[]{tw.x, tw.y, tw.scale, tw.enabled ? 1.0 : 0.0});
+        redoStack.push(cur); applySnap(undoStack.pop());
+    }
+    private void redo() {
+        if (redoStack.isEmpty()) return;
+        Map<String, double[]> cur = new LinkedHashMap<String, double[]>();
+        for (ClientConfig.TitleWidget tw : ClientConfig.get().pauseWidgets.values()) cur.put(tw.id, new double[]{tw.x, tw.y, tw.scale, tw.enabled ? 1.0 : 0.0});
+        undoStack.push(cur); applySnap(redoStack.pop());
+    }
     private boolean drawEditorToolbar(UiBridge.UiDraw g, int sw, int mx, int my, boolean click, HostActions actions, int accent, int accentFg) {
-        int barW = 248, bx = sw / 2 - barW / 2, by = 6, bh = 20;
+        int barW = 326, bx = sw / 2 - barW / 2, by = 6, bh = 20;
         if (click && (mx < bx || mx > bx + barW || my < by || my > by + bh)) return false;
         if (!click) g.drawRoundedRect(bx, by, barW, bh, 5, 0xDC09090B);
         int active = 0; for (ClientConfig.TitleWidget pw : ClientConfig.get().pauseWidgets.values()) if (pw.enabled) active++;
         if (miniBtn(g, bx + 4, by + 2, 92, 16, "Widgets (" + active + "/" + ClientConfig.get().pauseWidgets.size() + ")", 0xFF181822, ClientState.UI_TEXT, mx, my, click)) { catalogOpen = !catalogOpen; return true; }
-        if (miniBtn(g, bx + 100, by + 2, 54, 16, "Reset", 0xFF28181B, ClientState.UI_TEXT_MUTED, mx, my, click)) { ClientConfig.get().resetPauseLayout(); ClientConfig.get().save(); return true; }
-        if (miniBtn(g, bx + 158, by + 2, 86, 16, "Done Editing", accent, accentFg, mx, my, click)) { ClientConfig.get().save(); catalogOpen = false; if (actions != null) actions.exitEditor(); return true; }
+        if (miniBtn(g, bx + 100, by + 2, 36, 16, "Undo", 0xFF181822, undoStack.isEmpty() ? ClientState.UI_TEXT_DIM : ClientState.UI_TEXT, mx, my, click)) { undo(); return true; }
+        if (miniBtn(g, bx + 139, by + 2, 36, 16, "Redo", 0xFF181822, redoStack.isEmpty() ? ClientState.UI_TEXT_DIM : ClientState.UI_TEXT, mx, my, click)) { redo(); return true; }
+        if (miniBtn(g, bx + 178, by + 2, 54, 16, "Reset", 0xFF28181B, ClientState.UI_TEXT_MUTED, mx, my, click)) { pushUndo(); ClientConfig.get().resetPauseLayout(); ClientConfig.get().save(); return true; }
+        if (miniBtn(g, bx + 236, by + 2, 86, 16, "Done Editing", accent, accentFg, mx, my, click)) { ClientConfig.get().save(); catalogOpen = false; if (actions != null) actions.exitEditor(); return true; }
         return false;
     }
 

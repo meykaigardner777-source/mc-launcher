@@ -314,8 +314,12 @@ public class ClientConfig {
         add("fov_indicator", "FOV Indicator", "visuals", "hud_fov", false, 0.560, 0.070, "top-left", "Current FOV readout");
         add("watermark", "Watermark Text", "visuals", "hud_watermark", false, 0.015, 0.005, "top-left", "Custom client text");
         add("low_hp_vignette", "Low-HP Pulse", "visuals", "hud_low_hp", false, 0.500, 0.500, "center", "Red screen edge pulse at low HP");
+        add("speedrun_splits", "Speedrun Splits", "world", "hud_splits", false, 0.985, 0.300, "top-right", "Phase timer & speedrun split tracker");
+        add("pickup_feed", "Pickup Feed", "world", "hud_pickups", false, 0.985, 0.720, "bottom-right", "Recent picked-up items feed");
+        add("chat_mentions", "Chat Mentions", "server", "hud_mentions", false, 0.015, 0.340, "mid-left", "Recent messages mentioning your name");
+        add("chat_box", "Chat Box", "server", "hud_chat_box", true, 0.008, 0.915, "bottom-left", "Movable & scalable in-game chat box");
 
-        HudModule hb = hudModules.get("hotbar"); if (hb != null) { hb.bg = false; hb.border = false; }
+        HudModule hb = hudModules.get("hotbar"); if (hb != null) { hb.bg = false; hb.border = false; }`n        HudModule cb = hudModules.get("chat_box"); if (cb != null) { cb.bg = false; cb.border = false; }
         for (HudModule m : hudModules.values()) if (m.optId != null) setDefaultOpt(m.optId, Boolean.valueOf(m.enabled));
 
         setDefaultOpt("global_hud_rounding", Integer.valueOf(-1)); setDefaultOpt("global_hud_opacity", Double.valueOf(-1.0));
@@ -424,6 +428,21 @@ public class ClientConfig {
         setDefaultOpt("util_fullbright", Boolean.FALSE); setDefaultOpt("util_fullbright_level", Double.valueOf(12.0));
         setDefaultOpt("util_freelook", Boolean.TRUE); setDefaultOpt("util_freelook_key", "LALT");
         setDefaultOpt("ctl_menu_key", "RSHIFT"); setDefaultOpt("ctl_waypoints_key", "B"); setDefaultOpt("ctl_fullbright_key", "F7"); setDefaultOpt("ctl_profile_key", "F6"); setDefaultOpt("ctl_worldmap_key", "M");
+        setDefaultOpt("ctl_stopwatch_key", "NONE"); setDefaultOpt("ctl_countdown_key", "NONE"); setDefaultOpt("ctl_split_key", "NONE");
+        setDefaultOpt("ctl_light_key", "NONE"); setDefaultOpt("ctl_chunk_key", "NONE");
+        setDefaultOpt("chat_buttons_enabled", Boolean.TRUE);
+        setDefaultOpt("chat_btn1_en", Boolean.TRUE); setDefaultOpt("chat_btn1_label", "Home"); setDefaultOpt("chat_btn1_cmd", "/home"); setDefaultOpt("chat_btn1_key", "NONE");
+        setDefaultOpt("chat_btn2_en", Boolean.TRUE); setDefaultOpt("chat_btn2_label", "Spawn"); setDefaultOpt("chat_btn2_cmd", "/spawn"); setDefaultOpt("chat_btn2_key", "NONE");
+        setDefaultOpt("chat_btn3_en", Boolean.TRUE); setDefaultOpt("chat_btn3_label", "GG"); setDefaultOpt("chat_btn3_cmd", "gg"); setDefaultOpt("chat_btn3_key", "NONE");
+        setDefaultOpt("chat_emojis", Boolean.TRUE); setDefaultOpt("chat_autogg", Boolean.FALSE); setDefaultOpt("chat_autogg_msg", "gg");
+        setDefaultOpt("vis_light_overlay", Boolean.FALSE); setDefaultOpt("vis_chunk_borders", Boolean.FALSE);
+        setDefaultOpt("vis_tnt_timer", Boolean.FALSE);
+        setDefaultOpt("vis_nametags", Boolean.FALSE); setDefaultOpt("vis_nametags_self", Boolean.FALSE);
+        setDefaultOpt("vis_nametags_hp", Boolean.TRUE); setDefaultOpt("vis_nametags_ping", Boolean.TRUE);
+        setDefaultOpt("armor_break_alert", Boolean.TRUE);
+        setDefaultOpt("cam_f5_scroll", Boolean.FALSE); setDefaultOpt("cam_f5_dist", Double.valueOf(4.0));
+        setDefaultOpt("util_freelook_smooth", Boolean.TRUE);
+        setDefaultOpt("wp_proximity_fade", Boolean.TRUE); setDefaultOpt("wp_declutter", Boolean.TRUE);
         setDefaultOpt("pvp_togglesprint", Boolean.TRUE); setDefaultOpt("pvp_togglesneak", Boolean.FALSE);
         setDefaultOpt("fps_show_label", Boolean.TRUE); setDefaultOpt("fps_detailed", Boolean.FALSE);
         setDefaultOpt("coords_facing", Boolean.TRUE); setDefaultOpt("coords_compact", Boolean.FALSE); setDefaultOpt("coords_nether", Boolean.TRUE);

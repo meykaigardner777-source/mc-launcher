@@ -30,7 +30,7 @@ public final class DioramaEngine {
     private static float[] depthBuf = new float[0];
 
     private static double lastTx = 1e9, lastTy = 1e9, lastTz = 1e9, lastYaw = 999, lastPitch = 999, lastDist = -1;
-    private static int lastLightMode = -1, lastRenderW = 0, lastRenderH = 0;
+    private static int lastLightMode = -1, lastRenderW = 0, lastRenderH = 0, lastCutawayY = Integer.MAX_VALUE;
     private static long lastRenderMs = 0L;
     private static volatile boolean dirtyFlag = true;
 
@@ -236,7 +236,8 @@ public final class DioramaEngine {
         return buildChunkMesh(ch, cx, cz, null, null, null, null);
     }
 
-    public static ChunkMesh buildChunkMesh(Chunk3D ch, int cx, int cz, Chunk3D chN, Chunk3D chS, Chunk3D chW, Chunk3D chE) {
+    public static ChunkMesh buildChunkMesh(Chunk3D ch, int cx, int cz, Chunk3D chN, Chunk3D chS, Chunk3D chW, Chunk3D chE) { return buildChunkMesh(ch, cx, cz, chN, chS, chW, chE, Integer.MAX_VALUE); }
+    public static ChunkMesh buildChunkMesh(Chunk3D ch, int cx, int cz, Chunk3D chN, Chunk3D chS, Chunk3D chW, Chunk3D chE, int cutawayY) {
         int baseX = cx << 4, baseZ = cz << 4;
         int cap = 1600;
         float[] verts = new float[cap * 12];
@@ -252,7 +253,7 @@ public final class DioramaEngine {
 
                 for (int li = 0; li < cnt; li++) {
                     int off = idx * MAX_LAYERS + li;
-                    int tY = ch.topY[off];
+                    int tY = Math.min(ch.topY[off], cutawayY);
                     int bY = ch.botY[off];
                     short mId = ch.matId[off];
                     if (mId <= 0 || tY < bY) continue;
@@ -267,14 +268,14 @@ public final class DioramaEngine {
                     }
 
                     // Watertight neighbor lookups across chunk borders
-                    int nN = (lz > 0) ? ch.occludingTopAt(((lz - 1) << 4) | lx, tY)
-                                      : (chN != null ? chN.occludingTopAt((15 << 4) | lx, tY) : Integer.MIN_VALUE);
-                    int nS = (lz < 15) ? ch.occludingTopAt(((lz + 1) << 4) | lx, tY)
-                                       : (chS != null ? chS.occludingTopAt(lx, tY) : Integer.MIN_VALUE);
-                    int nW = (lx > 0) ? ch.occludingTopAt((lz << 4) | (lx - 1), tY)
-                                      : (chW != null ? chW.occludingTopAt((lz << 4) | 15, tY) : Integer.MIN_VALUE);
-                    int nE = (lx < 15) ? ch.occludingTopAt((lz << 4) | (lx + 1), tY)
-                                       : (chE != null ? chE.occludingTopAt(lz << 4, tY) : Integer.MIN_VALUE);
+                    int nN = (lz > 0) ? Math.min(cutawayY, ch.occludingTopAt(((lz - 1) << 4) | lx, tY))
+                                      : (chN != null ? Math.min(cutawayY, chN.occludingTopAt((15 << 4) | lx, tY)) : Integer.MIN_VALUE);
+                    int nS = (lz < 15) ? Math.min(cutawayY, ch.occludingTopAt(((lz + 1) << 4) | lx, tY))
+                                       : (chS != null ? Math.min(cutawayY, chS.occludingTopAt(lx, tY)) : Integer.MIN_VALUE);
+                    int nW = (lx > 0) ? Math.min(cutawayY, ch.occludingTopAt((lz << 4) | (lx - 1), tY))
+                                      : (chW != null ? Math.min(cutawayY, chW.occludingTopAt((lz << 4) | 15, tY)) : Integer.MIN_VALUE);
+                    int nE = (lx < 15) ? Math.min(cutawayY, ch.occludingTopAt((lz << 4) | (lx + 1), tY))
+                                       : (chE != null ? Math.min(cutawayY, chE.occludingTopAt(lz << 4, tY)) : Integer.MIN_VALUE);
 
                     if (nN < tY) {
                         int yb = Math.max(bY, nN == Integer.MIN_VALUE ? bY : (nN + 1));
@@ -307,7 +308,7 @@ public final class DioramaEngine {
                 }
 
                 int wy = ch.waterTopY[idx];
-                if (wy > Short.MIN_VALUE) {
+                if (wy > Short.MIN_VALUE && wy <= cutawayY) {
                     if (q >= cap) { cap *= 2; verts = Arrays.copyOf(verts, cap * 12); meta = Arrays.copyOf(meta, cap * 4); }
                     short wMat = MapEngine.waterMatId();
                     putQuad(verts, meta, q++, wx, wy + 0.88F, wz + 1, wx + 1, wy + 0.88F, wz + 1, wx + 1, wy + 0.88F, wz, wx, wy + 0.88F, wz, wMat, 6, tint, ch.waterDepth[idx] & 0xFF);
@@ -353,10 +354,13 @@ public final class DioramaEngine {
         dirtyFlag = true;
     }
 
+    public static boolean draw(GuiGraphicsExtractor g, Minecraft mc, int x, int y, int w, int h, double targetX, double targetY, double targetZ, double yawDeg, double pitchDeg, double distance, double fovDeg, int lightMode, boolean moving) {
+        return draw(g, mc, x, y, w, h, targetX, targetY, targetZ, yawDeg, pitchDeg, distance, fovDeg, lightMode, moving, Integer.MAX_VALUE);
+    }
     public static boolean draw(GuiGraphicsExtractor g, Minecraft mc, int x, int y, int w, int h,
                                double targetX, double targetY, double targetZ,
                                double yawDeg, double pitchDeg, double distance, double fovDeg,
-                               int lightMode, boolean moving) {
+                               int lightMode, boolean moving, int cutawayY) {
         if (g == null || mc == null || mc.level == null) return false;
         ensureTex(mc, w, h);
 
@@ -365,17 +369,17 @@ public final class DioramaEngine {
                 || Math.abs(targetX - lastTx) > 0.03 || Math.abs(targetY - lastTy) > 0.03
                 || Math.abs(targetZ - lastTz) > 0.03 || Math.abs(yawDeg - lastYaw) > 0.05
                 || Math.abs(pitchDeg - lastPitch) > 0.05 || Math.abs(distance - lastDist) > 0.04
-                || lightMode != lastLightMode || texW != lastRenderW || texH != lastRenderH;
+                || lightMode != lastLightMode || cutawayY != lastCutawayY || texW != lastRenderW || texH != lastRenderH;
 
         if (camChanged && (now - lastRenderMs >= 14L)) {
             dirtyFlag = false;
             lastTx = targetX; lastTy = targetY; lastTz = targetZ;
             lastYaw = yawDeg; lastPitch = pitchDeg; lastDist = distance;
-            lastLightMode = lightMode;
+            lastLightMode = lightMode; boolean sliceChanged = (cutawayY != lastCutawayY); lastCutawayY = cutawayY;
             lastRenderW = texW; lastRenderH = texH;
             lastRenderMs = now;
 
-            renderRasterized(mc, texW, texH, targetX, targetY, targetZ, yawDeg, pitchDeg, distance, fovDeg, lightMode);
+            renderRasterized(mc, texW, texH, targetX, targetY, targetZ, yawDeg, pitchDeg, distance, fovDeg, lightMode, cutawayY, sliceChanged);
             NativeImage ni = dynTex.getPixels();
             if (ni != null) {
                 for (int py = 0; py < texH; py++) {
@@ -396,7 +400,7 @@ public final class DioramaEngine {
 
     private static void renderRasterized(Minecraft mc, int rw, int rh,
                                          double targetX, double targetY, double targetZ,
-                                         double yawDeg, double pitchDeg, double distance, double fovDeg, int lightMode) {
+                                         double yawDeg, double pitchDeg, double distance, double fovDeg, int lightMode, int cutawayY, boolean sliceChanged) {
         String dim = mc.level.dimension().identifier().toString();
         boolean isNether = "minecraft:the_nether".equals(dim);
         boolean isEnd = "minecraft:the_end".equals(dim);
@@ -451,12 +455,12 @@ public final class DioramaEngine {
                 Chunk3D ch = MapEngine.getChunk3D(mc, cx, cz);
                 if (ch == null) continue;
                 ChunkMesh m = ch.mesh;
-                if (m == null) {
+                if (m == null || sliceChanged) {
                     m = buildChunkMesh(ch, cx, cz,
                         MapEngine.peekChunk3D(cx, cz - 1),
                         MapEngine.peekChunk3D(cx, cz + 1),
                         MapEngine.peekChunk3D(cx - 1, cz),
-                        MapEngine.peekChunk3D(cx + 1, cz));
+                        MapEngine.peekChunk3D(cx + 1, cz), cutawayY);
                     ch.mesh = m;
                 }
                 if (m.quadCount > 0) { meshes.add(m); totalQuads += m.quadCount; }
@@ -713,13 +717,13 @@ public final class DioramaEngine {
         boolean camChanged = dirtyFlag || Math.abs(targetX - lastTx) > 0.02 || Math.abs(targetY - lastTy) > 0.02
                 || Math.abs(targetZ - lastTz) > 0.02 || Math.abs(yawDeg - lastYaw) > 0.04
                 || Math.abs(pitchDeg - lastPitch) > 0.04 || Math.abs(distance - lastDist) > 0.04
-                || lightMode != lastLightMode || texW != lastRenderW || texH != lastRenderH;
+                || lightMode != lastLightMode || cutawayY != lastCutawayY || texW != lastRenderW || texH != lastRenderH;
 
         if (camChanged && (now - lastRenderMs >= 16L)) {
             dirtyFlag = false;
             lastTx = targetX; lastTy = targetY; lastTz = targetZ;
             lastYaw = yawDeg; lastPitch = pitchDeg; lastDist = distance;
-            lastLightMode = lightMode; lastRenderW = texW; lastRenderH = texH;
+            lastLightMode = lightMode; boolean sliceChanged = (cutawayY != lastCutawayY); lastCutawayY = cutawayY; lastRenderW = texW; lastRenderH = texH;
             lastRenderMs = now;
 
             List<BlockVisual> pal = (scenePalette != null && !scenePalette.isEmpty()) ? scenePalette : PALETTE;

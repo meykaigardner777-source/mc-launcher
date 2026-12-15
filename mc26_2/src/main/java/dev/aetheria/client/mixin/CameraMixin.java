@@ -14,12 +14,17 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 public class CameraMixin {
     @ModifyVariable(method = "setRotation", at = @At("HEAD"), ordinal = 0, argsOnly = true, require = 0)
     private float aetheria$freeLookYaw(float yRot) {
-        return ClientState.isFreeLook() ? ClientState.getFreeLookYaw() : yRot;
+        return ClientState.isFreeLookActiveOrReturning() ? ClientState.getFreeLookYaw() : yRot;
     }
 
     @ModifyVariable(method = "setRotation", at = @At("HEAD"), ordinal = 1, argsOnly = true, require = 0)
     private float aetheria$freeLookPitch(float xRot) {
-        return ClientState.isFreeLook() ? ClientState.getFreeLookPitch() : xRot;
+        return ClientState.isFreeLookActiveOrReturning() ? ClientState.getFreeLookPitch() : xRot;
+    }
+
+    @ModifyVariable(method = "getMaxZoom", at = @At("HEAD"), ordinal = 0, argsOnly = true, require = 0)
+    private float aetheria$f5Dist(float maxZoom) {
+        return ClientConfig.get().getBool("cam_f5_scroll", false) ? ClientState.getThirdPersonDist() : maxZoom;
     }
 
     @Inject(method = "calculateFov", at = @At("RETURN"), cancellable = true, require = 0)

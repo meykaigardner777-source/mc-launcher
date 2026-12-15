@@ -8,7 +8,11 @@ import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
+import java.util.*;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
@@ -22,11 +26,25 @@ public class AetheriaClientMod implements ClientModInitializer {
     }
     private static CameraType savedFreeLookCam = null;
     private static boolean prevMenuDown = false, prevWpDown = false, prevFbDown = false, prevProfDown = false, prevMapDown = false, prevSneakDown = false, prevShieldCd = false;
+    private static boolean prevSwDown = false, prevCdDown = false, prevSplitDown = false, prevLightDown = false, prevChunkDown = false;
+    private static final boolean[] prevChatBtnDown = new boolean[4];
+    private static final Map<String, Integer> PREV_INV_COUNTS = new HashMap<String, Integer>();
+    private static long lastLowArmorChimeMs = 0L;
 
     @Override
     public void onInitializeClient() {
         ClientConfig.get().init(FabricLoader.getInstance().getConfigDir());
-        try { MicrosoftAuth.syncFromLauncher(); } catch (Throwable ignored) {}
+        try {
+            MicrosoftAuth.syncFromLauncher();
+            long now = System.currentTimeMillis();
+            for (ClientConfig.AccountEntry a : ClientConfig.get().accounts) {
+                if ("msa".equalsIgnoreCase(a.type) && a.refreshToken != null && !a.refreshToken.isEmpty()
+                        && a.expiresAt > 0L && (a.expiresAt - now) < 600_000L) {
+                    MicrosoftAuth.refreshOrVerifyAsync(a, null);
+                    break;
+                }
+            }
+        } catch (Throwable ignored) {}
     }
 
     private static boolean isKeyHeld(Minecraft mc, String optName, int fallback) {
@@ -59,6 +77,37 @@ public class AetheriaClientMod implements ClientModInitializer {
         if (profDown && !prevProfDown && mc.gui.screen() == null) cfg.cycleProfilePreset();
         prevProfDown = profDown;
 
+        boolean swDown = mc.isWindowActive() && isKeyHeld(mc, cfg.getString("ctl_stopwatch_key", "NONE"), -1);
+        if (swDown && !prevSwDown && mc.gui.screen() == null) ClientState.toggleStopwatch();
+        prevSwDown = swDown;
+
+        boolean cdDown = mc.isWindowActive() && isKeyHeld(mc, cfg.getString("ctl_countdown_key", "NONE"), -1);
+        if (cdDown && !prevCdDown && mc.gui.screen() == null) ClientState.startCountdown(60);
+        prevCdDown = cdDown;
+
+        boolean spDown = mc.isWindowActive() && isKeyHeld(mc, cfg.getString("ctl_split_key", "NONE"), -1);
+        if (spDown && !prevSplitDown && mc.gui.screen() == null) ClientState.advanceSplit();
+        prevSplitDown = spDown;
+
+        boolean ltDown = mc.isWindowActive() && isKeyHeld(mc, cfg.getString("ctl_light_key", "NONE"), -1);
+        if (ltDown && !prevLightDown && mc.gui.screen() == null) cfg.setOption("vis_light_overlay", Boolean.valueOf(!cfg.getBool("vis_light_overlay", false)));
+        prevLightDown = ltDown;
+
+        boolean chDown = mc.isWindowActive() && isKeyHeld(mc, cfg.getString("ctl_chunk_key", "NONE"), -1);
+        if (chDown && !prevChunkDown && mc.gui.screen() == null) cfg.setOption("vis_chunk_borders", Boolean.valueOf(!cfg.getBool("vis_chunk_borders", false)));
+        prevChunkDown = chDown;
+
+        if (mc.player != null && mc.gui.screen() == null && mc.isWindowActive()) {
+            for (int bi = 1; bi <= 3; bi++) {
+                boolean bd = cfg.getBool("chat_btn" + bi + "_en", true) && isKeyHeld(mc, cfg.getString("chat_btn" + bi + "_key", "NONE"), -1);
+                if (bd && !prevChatBtnDown[bi]) {
+                    String cmd = cfg.getString("chat_btn" + bi + "_cmd", "");
+                    if (!cmd.trim().isEmpty()) McBridge.draw(null, mc).sendChatMessage(ClientState.expandChatEmojis(cmd.trim()));
+                }
+                prevChatBtnDown[bi] = bd;
+            }
+        }
+
         ClientState.setZooming(activeInWorld && cfg.getBool("cam_zoom", true) && isKeyHeld(mc, cfg.getString("cam_zoom_key", "C"), InputConstants.KEY_C));
 
         boolean fl = activeInWorld && cfg.getBool("util_freelook", true) && isKeyHeld(mc, cfg.getString("util_freelook_key", "LALT"), InputConstants.KEY_LALT);
@@ -68,11 +117,20 @@ public class AetheriaClientMod implements ClientModInitializer {
             if (mc.options.getCameraType().isFirstPerson()) {
                 mc.options.setCameraType(CameraType.THIRD_PERSON_BACK);
             }
-        } else if (!fl && savedFreeLookCam != null) {
+        } else if (!fl && ClientState.isFreeLook() && cfg.getBool("util_freelook_smooth", true)) {
+            ClientState.beginFreeLookReturn();
+        }
+        ClientState.setFreeLook(fl);
+        if (!fl && ClientState.isFreeLookActiveOrReturning() && mc.player != null) {
+            ClientState.stepFreeLookReturn(mc.player.getYRot(), mc.player.getXRot());
+            if (!ClientState.isFreeLookActiveOrReturning() && savedFreeLookCam != null) {
+                mc.options.setCameraType(savedFreeLookCam);
+                savedFreeLookCam = null;
+            }
+        } else if (!fl && !ClientState.isFreeLookActiveOrReturning() && savedFreeLookCam != null) {
             mc.options.setCameraType(savedFreeLookCam);
             savedFreeLookCam = null;
         }
-        ClientState.setFreeLook(fl);
 
         if (mc.player != null && activeInWorld) {
             if (cfg.getBool("pvp_togglesprint", true) && mc.options.keyUp.isDown() && !mc.player.isShiftKeyDown() && !mc.player.horizontalCollision
@@ -120,6 +178,44 @@ public class AetheriaClientMod implements ClientModInitializer {
                 }
                 if (changed) cfg.save();
             }
+            // Item Pickup Feed diff
+            Map<String, Integer> curCounts = new HashMap<String, Integer>();
+            for (int si = 0; si < 36; si++) {
+                ItemStack st = mc.player.getInventory().getItem(si);
+                if (!st.isEmpty()) {
+                    String nm = st.getHoverName().getString();
+                    curCounts.put(nm, Integer.valueOf(curCounts.getOrDefault(nm, Integer.valueOf(0)).intValue() + st.getCount()));
+                }
+            }
+            if (!PREV_INV_COUNTS.isEmpty()) {
+                for (Map.Entry<String, Integer> en : curCounts.entrySet()) {
+                    int diff = en.getValue().intValue() - PREV_INV_COUNTS.getOrDefault(en.getKey(), Integer.valueOf(0)).intValue();
+                    if (diff > 0) ClientState.pushPickup("+" + diff + " " + en.getKey());
+                }
+            }
+            PREV_INV_COUNTS.clear();
+            PREV_INV_COUNTS.putAll(curCounts);
+
+            // Low Armor / Elytra <10% Break Warning
+            if (cfg.getBool("armor_break_alert", true)) {
+                long nowMs = System.currentTimeMillis();
+                for (EquipmentSlot es : new EquipmentSlot[]{EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET}) {
+                    ItemStack arm = mc.player.getItemBySlot(es);
+                    if (!arm.isEmpty() && arm.isDamageableItem() && arm.getMaxDamage() > 0) {
+                        int rem = arm.getMaxDamage() - arm.getDamageValue();
+                        double pct = (rem * 100.0) / arm.getMaxDamage();
+                        if (pct > 0 && pct <= 10.0) {
+                            ClientState.triggerLowDurabilityAlert("\u26A0 " + arm.getHoverName().getString().toUpperCase() + " LOW (" + Math.round(pct) + "%)");
+                            if (nowMs - lastLowArmorChimeMs > 6000L) {
+                                lastLowArmorChimeMs = nowMs;
+                                try { mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.NOTE_BLOCK_PLING.value(), 0.75F)); } catch (Throwable ignored) {}
+                            }
+                            break;
+                        }
+                    }
+                }
+            }
+
             MapEngine.tick(mc);
             AmbientEffectsEngine.tick(mc);
             if (!cfg.getBool("perf_unfocused_fps", true) || mc.isWindowActive()) McBridge.emitWorldGizmos(mc);

@@ -112,6 +112,7 @@ public final class AmbientEffectsEngine {
     private static double prevPlayerX = 0, prevPlayerZ = 0, lastFootX = 0, lastFootZ = 0;
     private static boolean footSideLeft = true, wasInAir = false;
     private static int playerRippleTick = 0, breathTick = 0, tickCounter = 0;
+    private static String lastAmbientDim = "";
     private static TextureAtlasSprite cachedWaterSprite = null, cachedGlowSprite = null, cachedOakSprite = null, cachedSpruceSprite = null, cachedBirchSprite = null;
     private static boolean itemOptChecked = false;
     private static Constructor<?> itemOptCtor = null;
@@ -219,6 +220,7 @@ public final class AmbientEffectsEngine {
 
         double px = mc.player.getX(), py = mc.player.getY(), pz = mc.player.getZ();
         String dim = mc.level.dimension().identifier().toString();
+        if (!dim.equals(lastAmbientDim)) { lastAmbientDim = dim; PREV_BOAT_POS.clear(); FOOTPRINTS.clear(); SHORE_WAVES.clear(); }
         boolean overworld = "minecraft:overworld".equals(dim);
         boolean raining = mc.level.isRaining();
         long tod = mc.level.getOverworldClockTime() % 24000L;

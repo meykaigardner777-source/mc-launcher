@@ -295,6 +295,7 @@ public class SharedServerList {
         float sSquish = doSBlur ? Math.min(1.0F, smoothScrollVel / 85.0F) * (float) cfg.getDouble("ui_scroll_blur_strength", 0.65) : 0.0F;
         float sSx = 1.0F + sSquish * 0.036F;
         float sSy = 1.0F - sSquish * 0.105F;
+        if (!click) g.enableScissor(px + 10, listTop, px + pw - 12, listTop + listH);
         boolean pushedSZoom = !click && sSquish > 0.004F;
         if (pushedSZoom) g.pushTransform((px + pw * 0.5F) * (1.0F - sSx), (listTop + listH * 0.5F) * (1.0F - sSy), sSx, sSy);
 
@@ -401,6 +402,7 @@ public class SharedServerList {
         }
 
         if (pushedSZoom) g.popTransform();
+        if (!click) g.disableScissor();
 
         if (!click && maxScrollPx > 0) {
             int sbBarX = px + pw - 10, sbBarH = listH;

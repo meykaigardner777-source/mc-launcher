@@ -12,7 +12,10 @@ public final class ClientState {
 
     private static final Deque<Long> LEFT_CLICKS = new ArrayDeque<Long>(), RIGHT_CLICKS = new ArrayDeque<Long>();
     private static volatile boolean leftDown = false, rightDown = false, zooming = false, freeLook = false, toggleSneaking = false;
-    private static volatile float currentZoomDivisor = 1.0f, scrollZoomOffset = 0.0f, freeLookYaw = 0.0f, freeLookPitch = 0.0f;
+    private static volatile float currentZoomDivisor = 1.0f, scrollZoomOffset = 0.0f, freeLookYaw = 0.0f, freeLookPitch = 0.0f, thirdPersonDist = 4.0f;
+    private static volatile boolean freeLookReturning = false;
+    private static volatile String lowDurabilityBanner = "";
+    private static volatile long lowDurabilityUntilMs = 0L;
     private static long lastZoomFrameNs = 0L, lastHitTimeMs = 0L;
     private static int comboCount = 0, swingsTotal = 0, swingsLanded = 0, killCount = 0, deathCount = 0, lastAttackedEntityId = -1;
     private static long lastAttackedEntityMs = 0L;
@@ -327,7 +330,35 @@ public final class ClientState {
     public static void initFreeLook(float yaw, float pitch) { freeLookYaw = yaw; freeLookPitch = Math.max(-90.0f, Math.min(90.0f, pitch)); }
     public static void addFreeLookDelta(float dYaw, float dPitch) { freeLookYaw += dYaw; freeLookPitch = Math.max(-90.0f, Math.min(90.0f, freeLookPitch + dPitch)); }
     public static float getFreeLookYaw() { return freeLookYaw; } public static float getFreeLookPitch() { return freeLookPitch; }
-    public static void setFreeLook(boolean active) { freeLook = active; } public static boolean isFreeLook() { return freeLook; }
+    public static void setFreeLook(boolean active) { if (active) freeLookReturning = false; freeLook = active; } public static boolean isFreeLook() { return freeLook; }
+    public static float getThirdPersonDist() { return thirdPersonDist; }
+    public static void adjustThirdPersonDist(double delta) { thirdPersonDist = (float) Math.max(2.0, Math.min(12.0, thirdPersonDist - delta * 0.5)); }
+    public static void setThirdPersonDist(float d) { thirdPersonDist = Math.max(2.0f, Math.min(12.0f, d)); }
+    public static void triggerLowDurabilityAlert(String text) { lowDurabilityBanner = text; lowDurabilityUntilMs = System.currentTimeMillis() + 3600L; }
+    public static String getLowDurabilityBanner() { return System.currentTimeMillis() <= lowDurabilityUntilMs ? lowDurabilityBanner : ""; }
+    public static void beginFreeLookReturn() { freeLookReturning = true; }
+    public static boolean isFreeLookActiveOrReturning() { return freeLook || freeLookReturning; }
+    public static void stepFreeLookReturn(float realYaw, float realPitch) {
+        if (!freeLookReturning || freeLook) return;
+        float dy = ((realYaw - freeLookYaw) % 360.0f + 540.0f) % 360.0f - 180.0f;
+        float dp = realPitch - freeLookPitch;
+        freeLookYaw += dy * 0.35f;
+        freeLookPitch += dp * 0.35f;
+        if (Math.abs(dy) < 0.8f && Math.abs(dp) < 0.8f) { freeLookYaw = realYaw; freeLookPitch = realPitch; freeLookReturning = false; }
+    }
+    private static final String[][] EMOJI_MAP = {
+        {":heart:","\u2764"}, {":fire:","\uD83D\uDD25"}, {":star:","\u2605"}, {":sword:","\u2694"},
+        {":crown:","\uD83D\uDC51"}, {":skull:","\uD83D\uDC80"}, {":check:","\u2714"}, {":x:","\u2718"},
+        {":gem:","\uD83D\uDC8E"}, {":diamond:","\uD83D\uDC8E"}, {":sparkle:","\u2728"}, {":smile:","\u263A"},
+        {":100:","\uD83D\uDCAF"}, {":shield:","\uD83D\uDEE1"}, {":lightning:","\u26A1"}, {":sun:","\u2600"},
+        {":moon:","\uD83C\uDF19"}, {":wave:","\uD83D\uDC4B"}, {":thumbsup:","\uD83D\uDC4D"}, {":gg:","\u2605 GG \u2605"}
+    };
+    public static String expandChatEmojis(String s) {
+        if (s == null || s.indexOf(':') < 0) return s;
+        String out = s;
+        for (int i = 0; i < EMOJI_MAP.length; i++) out = out.replace(EMOJI_MAP[i][0], EMOJI_MAP[i][1]);
+        return out;
+    }
 
     public static boolean isToggleSneaking() { return toggleSneaking; }
     public static void setToggleSneaking(boolean active) { toggleSneaking = active; }

@@ -21,7 +21,9 @@ public class SharedWorldMap {
     private long bgSavedFlashUntilMs = 0L;
     private String bgSavedFlashText = "";
     private int dragBtn = -1; // 0=pan (Virtual Grab), 1=orbit yaw, 2=tilt pitch
-    private boolean showWaypoints = true;
+    private boolean showWaypoints = true, cutawayEnabled = false;
+    private int cutawayY = 72;
+    private String selectedWpId = null;
     private int dioramaPolicy = 0; // 0=Auto, 1=Force 3D, 2=Force 2D
     private int lightMode = 0;     // 0=Auto, 1=Day, 2=Sunset, 3=Night
     private String quickWpName = "", seedInputBuf = "";
@@ -131,7 +133,7 @@ public class SharedWorldMap {
                 || Math.abs(centerX - smoothCx) > 0.25 || Math.abs(centerZ - smoothCz) > 0.25
                 || Math.abs(camYaw - smoothCamYaw) > 0.3 || Math.abs(camPitch - smoothCamPitch) > 0.2 || Math.abs(camDist - smoothCamDist) > 0.3;
 
-        if (!render3d || !g.drawWorldDiorama(0, 0, sw, sh, smoothCx, smoothTargetY, smoothCz, smoothCamYaw, effPitch, effDist, DIORAMA_FOV, lightMode, movingCam)) {
+        if (!render3d || !g.drawWorldDiorama(0, 0, sw, sh, smoothCx, smoothTargetY, smoothCz, smoothCamYaw, effPitch, effDist, DIORAMA_FOV, lightMode, movingCam, cutawayEnabled ? cutawayY : Integer.MAX_VALUE)) {
             render3d = false;
             g.drawWorldMapTiles(0, 0, sw, sh, smoothCx, smoothCz, smoothBpp);
         }
@@ -237,6 +239,7 @@ public class SharedWorldMap {
 
         drawOrHandleTopBar(g, d, sw, sh, mx, my, false, null, accent, accentFg, render3d, hoveredBlock);
         if (wpPopupOpen) drawOrHandleQuickWpBar(g, d, sw, mx, my, false, accent, accentFg);
+        if (selectedWpId != null) drawOrHandleSelectedWpBar(g, sw, mx, my, false, accent, accentFg);
         if (seedPopupOpen) drawOrHandleSeedBar(g, d, sw, mx, my, false, accent, accentFg);
         if (bgSlotPopupOpen) drawOrHandleBgSlotModal(g, d, sw, sh, mx, my, false, accent, accentFg);
 
@@ -270,7 +273,8 @@ public class SharedWorldMap {
         btn(g, sw - 48, sby, 18, 18, "+", 0xFF161622, ClientState.UI_TEXT, mx, my, false);
         btn(g, sw - 26, sby, 18, 18, "-", 0xFF161622, ClientState.UI_TEXT, mx, my, false);
 
-        if (hoverTooltip != null) {
+        if (SharedChatFeatures.isShareModalOpen()) SharedChatFeatures.renderShareModal(g, d, sw, sh, mx, my);
+        else if (hoverTooltip != null) {
             int tw = g.textWidth(hoverTooltip) + 14;
             int tx = Math.max(8, Math.min(sw - tw - 8, mx + 12));
             int ty = Math.max(36, Math.min(sh - 28, my - 12));
@@ -325,6 +329,9 @@ public class SharedWorldMap {
     }
 
     public boolean mouseClicked(UiBridge.UiDraw g, UiBridge.HudData d, int sw, int sh, double mx, double my, int btn, Actions actions) {
+        if (SharedChatFeatures.isShareModalOpen()) {
+            return SharedChatFeatures.mouseClickedShareModal(g, d, sw, sh, mx, my, btn);
+        }
         this.lastSw = Math.max(1, sw);
         this.lastSh = Math.max(1, sh);
         boolean render3d = g.supports3dDiorama() && dioramaBlend > 0.03F;
@@ -343,9 +350,8 @@ public class SharedWorldMap {
         if (btn == 0 && seedPopupOpen && drawOrHandleSeedBar(g, d, sw, (int) mx, (int) my, true, ClientState.getAccentColor(), ClientState.getAccentFg())) {
             return true;
         }
-        if (btn == 0 && bgSlotPopupOpen && drawOrHandleBgSlotModal(g, d, sw, sh, (int) mx, (int) my, true, ClientState.getAccentColor(), ClientState.getAccentFg())) {
-            return true;
-        }
+        if (btn == 0 && bgSlotPopupOpen && drawOrHandleBgSlotModal(g, d, sw, sh, (int) mx, (int) my, true, ClientState.getAccentColor(), ClientState.getAccentFg())) { return true; }
+        if (btn == 0 && selectedWpId != null && drawOrHandleSelectedWpBar(g, sw, (int) mx, (int) my, true, ClientState.getAccentColor(), ClientState.getAccentFg())) { return true; }
 
         ClientConfig cfg = ClientConfig.get();
         if (cfg.getBool("minimap_structures", true) && (btn == 0 || btn == 1)) {
@@ -372,6 +378,21 @@ public class SharedWorldMap {
             }
         }
 
+        if (showWaypoints && btn == 0) {
+            boolean sync = cfg.getBool("wp_nether_sync", true);
+            for (int i = cfg.waypoints.size() - 1; i >= 0; i--) {
+                ClientConfig.Waypoint wp = cfg.waypoints.get(i);
+                double[] pos = ClientState.resolveWaypointCoords(wp, d.dimensionId(), sync);
+                if (pos == null) continue;
+                int[] sc = projectWorldPoint(g, pos[0] + 0.5, pos[1] + 1.5, pos[2] + 0.5, sw, sh, render3d, effPitch, smoothCamDist);
+                if (sc != null && Math.abs(mx - sc[0]) <= 10 && Math.abs(my - sc[1]) <= 10) {
+                    g.playClickSound();
+                    selectedWpId = wp.id;
+                    return true;
+                }
+            }
+        }
+        selectedWpId = null;
         wpPopupOpen = false;
         seedPopupOpen = false;
         bgSlotPopupOpen = false;
@@ -508,6 +529,7 @@ public class SharedWorldMap {
     }
 
     public boolean keyPressed(boolean isBackspace, boolean isEscape, boolean isEnter, UiBridge.HudData d) {
+        if (SharedChatFeatures.isShareModalOpen()) return SharedChatFeatures.keyPressedShareModal(isBackspace, isEscape, isEnter, null);
         if (seedPopupOpen) {
             if (isEscape) { seedPopupOpen = false; return true; }
             if (isBackspace && seedInputBuf.length() > 0) { seedInputBuf = seedInputBuf.substring(0, seedInputBuf.length() - 1); return true; }
@@ -529,12 +551,37 @@ public class SharedWorldMap {
     }
 
     public boolean charTyped(char ch) {
+        if (SharedChatFeatures.isShareModalOpen()) return SharedChatFeatures.charTypedShareModal(ch);
         if (seedPopupOpen) {
             if (ch >= 32 && ch != 127 && seedInputBuf.length() < 32) seedInputBuf += ch;
             return true;
         }
         if (!wpPopupOpen) return false;
         if (ch >= 32 && ch != 127 && quickWpName.length() < 24) quickWpName += ch;
+        return true;
+    }
+
+    private boolean drawOrHandleSelectedWpBar(UiBridge.UiDraw g, int sw, int mx, int my, boolean click, int accent, int accentFg) {
+        ClientConfig cfg = ClientConfig.get();
+        ClientConfig.Waypoint wp = null;
+        for (int i = 0; i < cfg.waypoints.size(); i++) if (selectedWpId.equals(cfg.waypoints.get(i).id)) { wp = cfg.waypoints.get(i); break; }
+        if (wp == null) { selectedWpId = null; return false; }
+        int pw = Math.min(390, sw - 20), px = (sw - pw) / 2, py = 36, ph = 30;
+        if (click && (mx < px || mx > px + pw || my < py || my > py + ph)) return false;
+        int col = ClientState.parseHexColor(wp.color, accent);
+        if (!click) {
+            g.drawGlassCard(px, py, pw, ph, 7, 0xEE10121A, col);
+            g.drawCircleFilled(px + 14, py + 15, 4, col);
+            g.text(trimText(g, wp.name + " (" + wp.x + "," + wp.y + "," + wp.z + ")", pw - 196), px + 24, py + 11, ClientState.UI_TEXT, false);
+        }
+        int rx = px + pw - 8;
+        if (btn(g, rx - 30, py + 6, 30, 18, "Del", 0xFF3B1A1E, 0xFFFFFFFF, mx, my, click)) { cfg.removeWaypoint(wp.id); selectedWpId = null; return true; }
+        rx -= 34;
+        if (btn(g, rx - 38, py + 6, 38, 18, "Color", 0xFF1E2232, ClientState.UI_TEXT, mx, my, click)) { cfg.cycleWaypointColor(wp); return true; }
+        rx -= 42;
+        if (btn(g, rx - 46, py + 6, 46, 18, "Share", accent, accentFg, mx, my, click)) { SharedChatFeatures.openShareModal(wp); return true; }
+        rx -= 50;
+        if (btn(g, rx - 42, py + 6, 42, 18, wp.enabled ? "Hide" : "Show", 0xFF1E2232, ClientState.UI_TEXT_MUTED, mx, my, click)) { wp.enabled = !wp.enabled; cfg.save(); return true; }
         return true;
     }
 
@@ -703,6 +750,19 @@ public class SharedWorldMap {
                     return true;
                 }
                 rx -= 61;
+                if (cutawayEnabled) {
+                    if (btn(g, rx - 18, y0, 18, 16, "+", 0xFF1C2333, ClientState.UI_TEXT, mx, my, click)) { cutawayY = Math.min(256, cutawayY + 4); return true; }
+                    rx -= 20;
+                    if (btn(g, rx - 18, y0, 18, 16, "-", 0xFF1C2333, ClientState.UI_TEXT, mx, my, click)) { cutawayY = Math.max(-64, cutawayY - 4); return true; }
+                    rx -= 20;
+                }
+                String cutLbl = cutawayEnabled ? ("Y:" + cutawayY) : "Slice";
+                if (btn(g, rx - 42, y0, 42, 16, cutLbl, cutawayEnabled ? accent : 0xFF1C2333, cutawayEnabled ? accentFg : ClientState.UI_TEXT, mx, my, click)) {
+                    cutawayEnabled = !cutawayEnabled;
+                    if (cutawayEnabled && d.hasWorld()) cutawayY = d.y() + 8;
+                    return true;
+                }
+                rx -= 45;
                 if (btn(g, rx - 48, y0, 48, 16, LIGHT_LABELS[lightMode], 0xFF1C2333, ClientState.UI_TEXT, mx, my, click)) {
                     lightMode = (lightMode + 1) % LIGHT_LABELS.length;
                     return true;

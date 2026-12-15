@@ -150,6 +150,7 @@ public final class McBridge {
     public static void emitWorldGizmos(Minecraft mc) {
         if (mc.player == null || mc.level == null) return;
         AmbientEffectsEngine.emitGizmos(mc);
+        WorldOverlaysEngine.emitGizmos(mc);
         ClientConfig cfg = ClientConfig.get();
         String curDim = mc.level.dimension().identifier().toString();
 
@@ -230,7 +231,11 @@ public final class McBridge {
     public static void renderInGame(GuiGraphicsExtractor g) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null || mc.gui.hud.isHidden() || mc.gui.screen() instanceof HudEditorScreen) return;
-        SharedHudRenderer.renderInGame(draw(g, mc), data(mc), mc.getWindow().getGuiScaledWidth(), mc.getWindow().getGuiScaledHeight());
+        int sw = mc.getWindow().getGuiScaledWidth(), sh = mc.getWindow().getGuiScaledHeight();
+        UiBridge.UiDraw u = draw(g, mc);
+        UiBridge.HudData hd = data(mc);
+        WorldOverlaysEngine.renderHudOverlays(u, hd, mc, sw, sh);
+        SharedHudRenderer.renderInGame(u, hd, sw, sh);
     }
 
     private static boolean targetInView(Minecraft mc, double range, boolean playersOnly) {
@@ -398,6 +403,14 @@ public final class McBridge {
             @Override public boolean supportsItemIcons() { return true; }
             @Override public boolean supportsModIcons() { return true; }
             @Override public void drawModIcon(String modId, int x, int y, float scale, int col) { AetheriaIcons.draw(g, mc, modId, x, y, scale, col); }
+            @Override public void enableScissor(int x1, int y1, int x2, int y2) { if (g != null && x2 > x1 && y2 > y1) g.enableScissor(x1, y1, x2, y2); }
+            @Override public void disableScissor() { if (g != null) g.disableScissor(); }
+            @Override public void sendChatMessage(String text) {
+                if (mc == null || mc.player == null || mc.player.connection == null || text == null || text.trim().isEmpty()) return;
+                String msg = text.trim();
+                if (msg.startsWith("/")) mc.player.connection.sendCommand(msg.substring(1));
+                else mc.player.connection.sendChat(msg);
+            }
             @Override public void blurBackground() { if (g != null && mc.level != null && lastBlurredFrameCtx != g) { lastBlurredFrameCtx = g; try { g.blurBeforeThisStratum(); } catch (Throwable ignored) {} } }
             @Override public boolean renderServerIcon(String address, int x, int y, int size) { return ServerListBridge.drawServerIcon(g, mc, address, x, y, size); }
             @Override public String getLiveServerMotd(String address) { return ServerListBridge.getLiveMotd(address); }
@@ -488,6 +501,9 @@ public final class McBridge {
             @Override public boolean supports3dDiorama() { return true; }
             @Override public boolean drawWorldDiorama(int x, int y, int w, int h, double targetX, double targetY, double targetZ, double yawDeg, double pitchDeg, double distance, double fovDeg, int lightMode, boolean moving) {
                 return DioramaEngine.draw(g, mc, x, y, w, h, targetX, targetY, targetZ, yawDeg, pitchDeg, distance, fovDeg, lightMode, moving);
+            }
+            @Override public boolean drawWorldDiorama(int x, int y, int w, int h, double targetX, double targetY, double targetZ, double yawDeg, double pitchDeg, double distance, double fovDeg, int lightMode, boolean moving, int cutawayY) {
+                return DioramaEngine.draw(g, mc, x, y, w, h, targetX, targetY, targetZ, yawDeg, pitchDeg, distance, fovDeg, lightMode, moving, cutawayY);
             }
             @Override public int[] pickDioramaBlock(int sw, int sh, int mx, int my, double targetX, double targetY, double targetZ, double yawDeg, double pitchDeg, double distance, double fovDeg) {
                 return DioramaEngine.pickBlock(mc, sw, sh, mx, my, targetX, targetY, targetZ, yawDeg, pitchDeg, distance, fovDeg);
@@ -740,6 +756,14 @@ public final class McBridge {
             @Override public int foodLevel() { return mc.player.getFoodData().getFoodLevel(); } @Override public float saturation() { return mc.player.getFoodData().getSaturationLevel(); }
             @Override public int airSupply() { return mc.player.getAirSupply(); } @Override public int maxAirSupply() { return mc.player.getMaxAirSupply(); }
             @Override public int onlinePlayers() { return mc.getConnection() != null ? mc.getConnection().getOnlinePlayers().size() : 1; }
+            @Override public String[] onlinePlayerNames() {
+                if (mc.getConnection() == null) return new String[0];
+                List<String> out = new ArrayList<String>();
+                for (PlayerInfo pi : mc.getConnection().getOnlinePlayers()) {
+                    try { if (pi.getProfile() != null && pi.getProfile().name() != null) out.add(pi.getProfile().name()); } catch (Throwable ignored) {}
+                }
+                return out.toArray(new String[0]);
+            }
             @Override public int renderedEntities() { int c = 0; for (Entity ignored : mc.level.entitiesForRendering()) c++; return c; }
             @Override public int totalEntities() { return renderedEntities(); }
             @Override public String lookingAtBlock() { return mc.hitResult instanceof BlockHitResult bhr ? mc.level.getBlockState(bhr.getBlockPos()).getBlock().getName().getString() : "Air"; }
