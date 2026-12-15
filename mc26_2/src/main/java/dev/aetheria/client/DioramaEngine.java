@@ -1,6 +1,8 @@
 package dev.aetheria.client;
 
 import com.mojang.blaze3d.platform.NativeImage;
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.textures.FilterMode;
 import dev.aetheria.client.common.ClientState;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -10,6 +12,7 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.resources.Resource;
 
 import java.io.InputStream;
+import java.lang.reflect.Field;
 import java.util.*;
 import java.util.stream.IntStream;
 
@@ -43,7 +46,7 @@ public final class DioramaEngine {
 
     private static final int[][] TOP_TEX = new int[MAT_COUNT][256];
     private static final int[][] SIDE_TEX = new int[MAT_COUNT][256];
-    private static final int[] TINT_MODE = new int[MAT_COUNT]; // 0=none, 1=top-biome, 2=all-biome
+    private static final int[] TINT_MODE = new int[MAT_COUNT];
     private static boolean spritesLoaded = false;
 
     private static double lastTx = 1e9, lastTy = 1e9, lastTz = 1e9, lastYaw = 999, lastPitch = 999, lastDist = -1;
@@ -74,10 +77,28 @@ public final class DioramaEngine {
 
     public static void markDirty() { pendingHqRefine = true; lastRenderMs = 0L; }
 
-    private static void ensureTex(Minecraft mc, int targetW, int targetH) {
+    private static void enableNearestFilter(DynamicTexture tex) {
+        try {
+            Object cache = RenderSystem.getSamplerCache();
+            Object nearest = cache.getClass().getMethod("getClampToEdge", FilterMode.class).invoke(cache, FilterMode.NEAREST);
+            for (Class<?> c = tex.getClass(); c != null; c = c.getSuperclass()) {
+                for (Field f : c.getDeclaredFields()) {
+                    if (f.getType().isAssignableFrom(nearest.getClass())) {
+                        f.setAccessible(true);
+                        f.set(tex, nearest);
+                        return;
+                    }
+                }
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    private static void ensureTex(Minecraft mc, int guiW, int guiH) {
         if (mc == null) return;
-        int w = Math.max(320, Math.min(1280, targetW));
-        int h = Math.max(180, Math.min(720, targetH));
+        int fbW = mc.getWindow() != null ? mc.getWindow().getWidth() : guiW;
+        int fbH = mc.getWindow() != null ? mc.getWindow().getHeight() : guiH;
+        int w = Math.max(guiW, Math.min(1920, fbW));
+        int h = Math.max(guiH, Math.min(1080, fbH));
         if (dynTex != null && texW == w && texH == h) return;
 
         if (dynTex != null) {
@@ -86,10 +107,12 @@ public final class DioramaEngine {
         texW = w;
         texH = h;
         bufHq = new int[w * h];
-        bufFast = new int[Math.max(1, w / 2) * Math.max(1, h / 2)];
+        int fw = Math.max(Math.min(w, 640), (w * 2) / 3);
+        int fh = Math.max(Math.min(h, 360), (h * 2) / 3);
+        bufFast = new int[fw * fh];
         NativeImage ni = new NativeImage(NativeImage.Format.RGBA, w, h, true);
-        // Keep default FilterMode.NEAREST so blocks & 16x16 texels stay razor-sharp
         dynTex = new DynamicTexture(() -> "aetheria_diorama_3d_hq", ni);
+        enableNearestFilter(dynTex);
         mc.getTextureManager().register(TEX_ID, dynTex);
         pendingHqRefine = true;
         lastRenderMs = 0L;
@@ -272,9 +295,9 @@ public final class DioramaEngine {
             pendingHqRefine = true;
         }
 
-        boolean useFast = moving || (now - lastMoveMs < 65L);
-        int rw = useFast ? Math.max(160, texW / 2) : texW;
-        int rh = useFast ? Math.max(90, texH / 2) : texH;
+        boolean useFast = moving || (now - lastMoveMs < 40L);
+        int rw = useFast ? Math.max(Math.min(texW, 640), (texW * 2) / 3) : texW;
+        int rh = useFast ? Math.max(Math.min(texH, 360), (texH * 2) / 3) : texH;
         boolean needRender = camChanged || (pendingHqRefine && !useFast) || (rw != lastRenderW) || (rh != lastRenderH) || (now - lastRenderMs > 300L);
 
         if (needRender && (!useFast || now - lastRenderMs >= 16L)) {
@@ -315,6 +338,32 @@ public final class DioramaEngine {
         dynTex.upload();
     }
 
+    private static final class ChunkGrid {
+        final int minCx, minCz, size;
+        final Chunk3D[] chunks;
+        ChunkGrid(Minecraft mc, int centerCx, int centerCz, int rad) {
+            this.minCx = centerCx - rad;
+            this.minCz = centerCz - rad;
+            this.size = rad * 2 + 1;
+            this.chunks = new Chunk3D[size * size];
+            for (int dz = 0; dz < size; dz++) {
+                for (int dx = 0; dx < size; dx++) {
+                    chunks[dz * size + dx] = MapEngine.getChunk3D(mc, minCx + dx, minCz + dz);
+                }
+            }
+        }
+        Chunk3D get(int cx, int cz) {
+            int dx = cx - minCx, dz = cz - minCz;
+            return (dx >= 0 && dx < size && dz >= 0 && dz < size) ? chunks[dz * size + dx] : null;
+        }
+        int topYFast(int wx, int wz) {
+            Chunk3D ch = get(wx >> 4, wz >> 4);
+            if (ch == null) return Integer.MIN_VALUE;
+            int idx = ((wz & 15) << 4) | (wx & 15);
+            return Math.max(ch.waterY[idx], ch.topY[idx]);
+        }
+    }
+
     private static void renderFrame(Minecraft mc, int[] buf, int rw, int rh,
                                     double targetX, double targetY, double targetZ,
                                     double yawDeg, double pitchDeg, double distance, double fovDeg, int lightMode) {
@@ -324,8 +373,9 @@ public final class DioramaEngine {
 
         int tcx = ((int) Math.floor(targetX)) >> 4;
         int tcz = ((int) Math.floor(targetZ)) >> 4;
-        int preRad = Math.max(5, Math.min(12, (int) Math.ceil(distance / 12.0) + 3));
-        MapEngine.prefetchDioramaArea(mc, tcx, tcz, preRad);
+        int gridRad = Math.max(10, Math.min(20, (int) Math.ceil(distance / 10.0) + 6));
+        MapEngine.prefetchDioramaArea(mc, tcx, tcz, Math.min(12, gridRad - 1));
+        final ChunkGrid grid = new ChunkGrid(mc, tcx, tcz, gridRad);
 
         int effLight = lightMode;
         if (effLight == 0) {
@@ -396,7 +446,7 @@ public final class DioramaEngine {
                 dx *= invL; dy *= invL; dz *= invL;
 
                 int sky = sampleSky(dx, dy, dz, fSunX, fSunY, fSunZ, fSkyTop, fSkyHor, fEffLight, isNether, isEnd);
-                buf[row + px] = traceRay(mc, camX, camY, camZ, dx, dy, dz, maxDist, sky, fSunX, fSunY, fSunZ, fSunBri, fAmbBri, fEffLight);
+                buf[row + px] = traceRay(grid, camX, camY, camZ, dx, dy, dz, maxDist, sky, fSunX, fSunY, fSunZ, fSunBri, fAmbBri, fEffLight);
             }
         });
     }
@@ -419,7 +469,7 @@ public final class DioramaEngine {
         return 0xFF000000 | (clamp255(r) << 16) | (clamp255(g) << 8) | clamp255(b);
     }
 
-    private static int traceRay(Minecraft mc, double ox, double oy, double oz, double dx, double dy, double dz,
+    private static int traceRay(ChunkGrid grid, double ox, double oy, double oz, double dx, double dy, double dz,
                                 double maxDist, int skyCol,
                                 double sunX, double sunY, double sunZ, double sunBri, double ambBri, int effLight) {
         int wx = (int) Math.floor(ox), wz = (int) Math.floor(oz);
@@ -430,7 +480,7 @@ public final class DioramaEngine {
         double tMaxZ = dz >= 0 ? ((wz + 1.0 - oz) * tDeltaZ) : ((oz - wz) * tDeltaZ);
 
         double curT = 0.0;
-        int enterFace = 0; // 0=top, 1=X-side, 2=Z-side
+        int enterFace = 0;
         boolean hitWater = false;
         double waterHitT = 0.0;
         int waterDepthAtHit = 0, waterTint = 0xFF3F76E4, waterFace = 0;
@@ -446,7 +496,7 @@ public final class DioramaEngine {
             int cx = wx >> 4, cz = wz >> 4;
             if (cx != cachedCx || cz != cachedCz) {
                 cachedCx = cx; cachedCz = cz;
-                cachedChunk = MapEngine.getChunk3D(mc, cx, cz);
+                cachedChunk = grid.get(cx, cz);
             }
 
             if (cachedChunk != null) {
@@ -492,7 +542,7 @@ public final class DioramaEngine {
                             hitT = curT; face = enterFace; hitY = Math.min(topY, (int) Math.floor(yEnter));
                         }
                         if (hitT >= 0.0) {
-                            int solidCol = shadeHit(mc, wx, hitY, topY, wz, topMat, face, ox + dx * hitT, oy + dy * hitT, oz + dz * hitT,
+                            int solidCol = shadeHit(grid, wx, hitY, topY, wz, topMat, face, ox + dx * hitT, oy + dy * hitT, oz + dz * hitT,
                                     hitT, cachedChunk.biomeTint[idx], cachedChunk.blockLight[idx] & 0xFF, sunX, sunY, sunZ, sunBri, ambBri, effLight);
                             return blendWaterNoFog(solidCol, hitWater, waterHitT < hitT, waterDepthAtHit, waterFace, waterHx, waterHy, waterHz, waterTint, sunBri);
                         }
@@ -512,7 +562,7 @@ public final class DioramaEngine {
                         hitT = curT; face = enterFace; hitY = Math.min(undY, (int) Math.floor(yEnter));
                     }
                     if (hitT >= 0.0) {
-                        int solidCol = shadeHit(mc, wx, hitY, undY, wz, undMat, face, ox + dx * hitT, oy + dy * hitT, oz + dz * hitT,
+                        int solidCol = shadeHit(grid, wx, hitY, undY, wz, undMat, face, ox + dx * hitT, oy + dy * hitT, oz + dz * hitT,
                                 hitT, cachedChunk.biomeTint[idx], cachedChunk.blockLight[idx] & 0xFF, sunX, sunY, sunZ, sunBri, ambBri, effLight);
                         return blendWaterNoFog(solidCol, hitWater, waterHitT < hitT, waterDepthAtHit, waterFace, waterHx, waterHy, waterHz, waterTint, sunBri);
                     }
@@ -532,7 +582,7 @@ public final class DioramaEngine {
         return skyCol;
     }
 
-    private static int shadeHit(Minecraft mc, int wx, int wy, int colTopY, int wz, int mat, int face,
+    private static int shadeHit(ChunkGrid grid, int wx, int wy, int colTopY, int wz, int mat, int face,
                                 double hx, double hy, double hz, double hitT,
                                 int biomeTint, int blockLight,
                                 double sunX, double sunY, double sunZ, double sunBri, double ambBri, int effLight) {
@@ -570,7 +620,7 @@ public final class DioramaEngine {
             for (int s = 2; s <= 12; s += 2) {
                 int sx = (int) Math.floor(wx + 0.5 + sunX * s);
                 int sz = (int) Math.floor(wz + 0.5 + sunZ * s);
-                int sy = MapEngine.getTopYFast(mc, sx, sz);
+                int sy = grid.topYFast(sx, sz);
                 if (sy > wy + sunY * s + 0.8) {
                     shadow = 0.58;
                     break;
@@ -581,10 +631,10 @@ public final class DioramaEngine {
         double ao = 1.0;
         if (face == 0 && hitT < 150.0) {
             int occ = 0;
-            if (MapEngine.getTopYFast(mc, wx + 1, wz) > wy) occ++;
-            if (MapEngine.getTopYFast(mc, wx - 1, wz) > wy) occ++;
-            if (MapEngine.getTopYFast(mc, wx, wz + 1) > wy) occ++;
-            if (MapEngine.getTopYFast(mc, wx, wz - 1) > wy) occ++;
+            if (grid.topYFast(wx + 1, wz) > wy) occ++;
+            if (grid.topYFast(wx - 1, wz) > wy) occ++;
+            if (grid.topYFast(wx, wz + 1) > wy) occ++;
+            if (grid.topYFast(wx, wz - 1) > wy) occ++;
             ao = 1.0 - occ * 0.06;
         } else if (face != 0) {
             ao = 0.90;
