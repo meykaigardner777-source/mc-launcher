@@ -124,8 +124,8 @@ public class SharedModMenu {
         float mult = (float) (Math.max(0.5, cfg.getDouble("ui_anim_speed", 1.0)) * ("snappy".equalsIgnoreCase(cfg.getString("ui_anim_curve", "smooth")) ? 1.5 : 1.0));
         float prevScroll = scrollPx;
         if (anim) scrollPx += (targetScrollPx - scrollPx) * Math.min(1.0F, frameDt * 18.0F * mult); else scrollPx = targetScrollPx;
-        float instVel = Math.abs(targetScrollPx - scrollPx) + Math.abs(scrollPx - prevScroll) * 2.5F;
-        smoothScrollVel += (instVel - smoothScrollVel) * Math.min(1.0F, frameDt * 14.0F);
+        float instVel = Math.abs(targetScrollPx - scrollPx) * 0.75F + Math.abs(scrollPx - prevScroll) * 3.0F;
+        smoothScrollVel += (instVel - smoothScrollVel) * Math.min(1.0F, frameDt * 18.0F);
         if (anim && pageFadeT < 1.0F) pageFadeT = Math.min(1.0F, pageFadeT + frameDt * 7.0F * mult); else if (!anim) pageFadeT = 1.0F;
         float openT = anim ? Math.min(1.0F, ((now - openedNs) / 150_000_000.0F) * mult) : 1.0F;
         float ease = 1.0F - (float) Math.pow(1.0F - openT, 3);
@@ -1135,11 +1135,12 @@ public class SharedModMenu {
             return false;
         }
         boolean doScrollFx = !click && ClientConfig.get().getBool("ui_scroll_blur", true);
-        float blurNorm = doScrollFx ? Math.min(1.0F, smoothScrollVel / 95.0F) * (float) ClientConfig.get().getDouble("ui_scroll_blur_strength", 0.65) : 0.0F;
-        float scrollZoom = 1.0F - blurNorm * 0.032F;
+        float squishNorm = doScrollFx ? Math.min(1.0F, smoothScrollVel / 85.0F) * (float) ClientConfig.get().getDouble("ui_scroll_blur_strength", 0.65) : 0.0F;
+        float scrollSx = 1.0F + squishNorm * 0.042F;
+        float scrollSy = 1.0F - squishNorm * 0.115F;
         float pageSlide = !click && ClientConfig.get().getBool("ui_animations", true) ? (1.0F - pageFadeT) * 10.0F : 0.0F;
-        boolean pushedZoom = !click && (Math.abs(scrollZoom - 1.0F) > 0.001F || pageSlide > 0.2F);
-        if (pushedZoom) g.pushTransform(cx + cw * 0.5F * (1.0F - scrollZoom), cy + ch * 0.5F * (1.0F - scrollZoom) + pageSlide, scrollZoom);
+        boolean pushedZoom = !click && (squishNorm > 0.004F || pageSlide > 0.2F);
+        if (pushedZoom) g.pushTransform((cx + cw * 0.5F) * (1.0F - scrollSx), (cy + ch * 0.5F) * (1.0F - scrollSy) + pageSlide, scrollSx, scrollSy);
         int cols = Math.max(2, Math.min(4, (cw - 6) / Math.max(105, (int) Math.round(ClientConfig.get().getDouble("ui_card_width", 138)))));
         int gap = 6, cardW = (cw - 6 - gap * (cols - 1)) / cols, cardH = 122;
         int modsRows = (int) Math.ceil(list.size() / (double) cols);
@@ -1162,9 +1163,9 @@ public class SharedModMenu {
                 g.drawGlassCard(bx, topVis, cardW, botVis - topVis, menuRad, ClientState.lerpColor(ClientState.getThemeCardBg(), ClientState.getThemeCardHoverBg(), animHover("card_" + m.id, hov)), enabled ? accent : ClientState.getThemeBorder());
                 if (by + 7 >= cy && by + 31 <= cy + ch) {
                     g.drawCircleFilled(bx + 9, by + 12, 3, enabled ? accent : ClientState.UI_TEXT_DIM);
-                    int icoBoxX = bx + (cardW - 22) / 2;
-                    g.drawRoundedRect(icoBoxX, by + 6, 22, 22, 6, ClientState.withAlpha(enabled ? accent : 0xFF71717A, 26));
-                    g.drawModIcon(m.id, icoBoxX + 3, by + 9, 1.0F, enabled ? accent : 0xFFD4D4D8);
+                    int icoBoxX = bx + (cardW - 24) / 2;
+                    g.drawRoundedRect(icoBoxX, by + 5, 24, 24, 6, ClientState.withAlpha(enabled ? accent : 0xFF71717A, 28));
+                    g.drawModIcon(m.id, icoBoxX + 4, by + 9, 1.0F, enabled ? accent : 0xFFD4D4D8);
                 }
                 if (by + 32 >= cy && by + 44 <= cy + ch) {
                     String titleTxt = trimToWidth(g, m.name, cardW - 12);
@@ -1208,12 +1209,6 @@ public class SharedModMenu {
         }
 
         if (pushedZoom) g.popTransform();
-        if (!click && blurNorm > 0.04F) {
-            int bAlpha = Math.min(95, Math.round(blurNorm * 95.0F));
-            g.fill(cx, cy, cx + cw, cy + ch, ClientState.withAlpha(ClientState.getThemePanelRgb(), bAlpha));
-            g.fill(cx, cy, cx + cw, cy + 12, ClientState.withAlpha(ClientState.getThemePanelRgb(), bAlpha));
-            g.fill(cx, cy + ch - 12, cx + cw, cy + ch, ClientState.withAlpha(ClientState.getThemePanelRgb(), bAlpha));
-        }
         if (!click && maxScrollPx > 0) drawScrollbar(g, cx + cw - 4, cy, ch, totalH, curScroll, accent);
         return false;
     }
@@ -1512,11 +1507,12 @@ public class SharedModMenu {
         int totalH = 0; for (int i = 0; i < rows.size(); i++) totalH += rows.get(i).height() + 6;
         maxScrollPx = Math.max(0, totalH - listH); if (targetScrollPx > maxScrollPx) targetScrollPx = maxScrollPx;
         boolean doScrollFx = !click && ClientConfig.get().getBool("ui_scroll_blur", true);
-        float blurNorm = doScrollFx ? Math.min(1.0F, smoothScrollVel / 95.0F) * (float) ClientConfig.get().getDouble("ui_scroll_blur_strength", 0.65) : 0.0F;
-        float scrollZoom = 1.0F - blurNorm * 0.028F;
+        float squishNorm = doScrollFx ? Math.min(1.0F, smoothScrollVel / 85.0F) * (float) ClientConfig.get().getDouble("ui_scroll_blur_strength", 0.65) : 0.0F;
+        float scrollSx = 1.0F + squishNorm * 0.036F;
+        float scrollSy = 1.0F - squishNorm * 0.105F;
         float pageSlide = !click && ClientConfig.get().getBool("ui_animations", true) ? (1.0F - pageFadeT) * 8.0F : 0.0F;
-        boolean pushedZoom = !click && (Math.abs(scrollZoom - 1.0F) > 0.001F || pageSlide > 0.2F);
-        if (pushedZoom) g.pushTransform(cx + rw * 0.5F * (1.0F - scrollZoom), listY + listH * 0.5F * (1.0F - scrollZoom) + pageSlide, scrollZoom);
+        boolean pushedZoom = !click && (squishNorm > 0.004F || pageSlide > 0.2F);
+        if (pushedZoom) g.pushTransform((cx + rw * 0.5F) * (1.0F - scrollSx), (listY + listH * 0.5F) * (1.0F - scrollSy) + pageSlide, scrollSx, scrollSy);
         int curScroll = Math.round(scrollPx), ry = listY - curScroll;
         for (int i = 0; i < rows.size(); i++) {
             SettingRow row = rows.get(i); int rh = row.height();
@@ -1527,9 +1523,6 @@ public class SharedModMenu {
             ry += rh + 6;
         }
         if (pushedZoom) g.popTransform();
-        if (!click && blurNorm > 0.04F) {
-            g.fill(cx, listY, cx + rw, listY + listH, ClientState.withAlpha(ClientState.getThemePanelRgb(), Math.min(90, Math.round(blurNorm * 90.0F))));
-        }
         if (!click && maxScrollPx > 0) drawScrollbar(g, cx + cw - 4, listY, listH, totalH, curScroll, accent);
         return false;
     }

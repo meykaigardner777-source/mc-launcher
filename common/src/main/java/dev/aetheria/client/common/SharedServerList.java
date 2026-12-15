@@ -292,10 +292,11 @@ public class SharedServerList {
         int curScroll = Math.round(scrollPx);
 
         boolean doSBlur = !click && cfg.getBool("ui_scroll_blur", true);
-        float sBlurNorm = doSBlur ? Math.min(1.0F, smoothScrollVel / 95.0F) * (float) cfg.getDouble("ui_scroll_blur_strength", 0.65) : 0.0F;
-        float sZoom = 1.0F - sBlurNorm * 0.028F;
-        boolean pushedSZoom = !click && Math.abs(sZoom - 1.0F) > 0.001F;
-        if (pushedSZoom) g.pushTransform(px + pw * 0.5F * (1.0F - sZoom), listTop + listH * 0.5F * (1.0F - sZoom), sZoom);
+        float sSquish = doSBlur ? Math.min(1.0F, smoothScrollVel / 85.0F) * (float) cfg.getDouble("ui_scroll_blur_strength", 0.65) : 0.0F;
+        float sSx = 1.0F + sSquish * 0.036F;
+        float sSy = 1.0F - sSquish * 0.105F;
+        boolean pushedSZoom = !click && sSquish > 0.004F;
+        if (pushedSZoom) g.pushTransform((px + pw * 0.5F) * (1.0F - sSx), (listTop + listH * 0.5F) * (1.0F - sSy), sSx, sSy);
 
         if (!click && shown.isEmpty()) {
             g.text("No saved servers. Click '+ Server' or 'Direct' above!", px + 18, listTop + 20, ClientState.UI_TEXT_MUTED, false);
@@ -397,9 +398,6 @@ public class SharedServerList {
         }
 
         if (pushedSZoom) g.popTransform();
-        if (!click && sBlurNorm > 0.04F) {
-            g.fill(px + 6, listTop, px + pw - 6, listTop + listH, ClientState.withAlpha(ClientState.getThemePanelRgb(), Math.min(85, Math.round(sBlurNorm * 85.0F))));
-        }
 
         if (!click && maxScrollPx > 0) {
             int sbBarX = px + pw - 10, sbBarH = listH;

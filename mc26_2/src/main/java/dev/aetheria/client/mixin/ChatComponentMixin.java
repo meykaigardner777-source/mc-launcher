@@ -5,11 +5,8 @@ import dev.aetheria.client.common.ClientState;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.ChatComponent;
 import net.minecraft.client.multiplayer.chat.GuiMessage;
-import net.minecraft.client.multiplayer.chat.GuiMessageSource;
-import net.minecraft.client.multiplayer.chat.GuiMessageTag;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.network.chat.Component;
-import net.minecraft.network.chat.MessageSignature;
 import net.minecraft.sounds.SoundEvents;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
@@ -36,7 +33,7 @@ public abstract class ChatComponentMixin {
         method = "addMessage(Lnet/minecraft/network/chat/Component;Lnet/minecraft/network/chat/MessageSignature;Lnet/minecraft/client/multiplayer/chat/GuiMessageSource;Lnet/minecraft/client/multiplayer/chat/GuiMessageTag;)V",
         at = @At("HEAD"), ordinal = 0, argsOnly = true, require = 0
     )
-    private Component aetheria$enhanceChatMessage(Component contents, Component unusedOrig, MessageSignature sig, GuiMessageSource source, GuiMessageTag tag) {
+    private Component aetheria$enhanceChatMessage(Component contents) {
         if (contents == null) return null;
         ClientConfig cfg = ClientConfig.get();
         Minecraft mc = Minecraft.getInstance();

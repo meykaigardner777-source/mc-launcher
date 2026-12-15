@@ -17,9 +17,9 @@ public final class ChatCoordBridge {
     public static SharedChatCoordPicker picker() { return PICKER; }
 
     public static void syncFromChatComponent(Minecraft mc) {
-        if (mc == null || mc.gui == null) return;
+        if (mc == null || mc.gui == null || mc.gui.hud == null) return;
         try {
-            Object chat = mc.gui.getChat();
+            Object chat = mc.gui.hud.getChat();
             if (chat instanceof ChatComponentAccessor acc) {
                 List<GuiMessage> msgs = acc.aetheria$getAllMessages();
                 if (msgs == null || msgs.size() == lastSyncedCount) return;

@@ -99,8 +99,6 @@ public final class McBridge {
         return id;
     }
 
-    
-
     private static boolean checkDebugOverlayVisible(Minecraft mc) {
         if (!debugChecked && mc != null) {
             debugChecked = true;
@@ -252,11 +250,8 @@ public final class McBridge {
             }
             @Override public void pushTransform(float tx, float ty, float scale) { if (g != null) { g.pose().pushMatrix(); g.pose().translate(tx, ty); g.pose().scale(scale, scale); } }
             @Override public void pushTransform(float tx, float ty, float sx, float sy) { if (g != null) { g.pose().pushMatrix(); g.pose().translate(tx, ty); g.pose().scale(sx, sy); } }
-            @Override public void drawModIcon(String modId, int x, int y, float scale, int col) { AetheriaIcons.draw(g, mc, modId, x, y, scale, col); }
-            @Override public void pushTransform(float tx, float ty, float sx, float sy) { if (g != null) { g.pose().pushMatrix(); g.pose().translate(tx, ty); g.pose().scale(sx, sy); } }
-            @Override public void drawModIcon(String modId, int x, int y, float scale, int col) { AetheriaIcons.draw(g, mc, modId, x, y, scale, col); }
             @Override public void popTransform() { if (g != null) g.pose().popMatrix(); }
-                        @Override public boolean supportsPotionIcons() { return true; }
+            @Override public boolean supportsPotionIcons() { return true; }
             @Override public void drawPotionIcon(int effectIndex, int x, int y, int size) {
                 if (g == null || mc.player == null) return;
                 int idx = 0;
@@ -302,7 +297,7 @@ public final class McBridge {
             }
             @Override public boolean supportsItemIcons() { return true; }
             @Override public boolean supportsModIcons() { return true; }
-            
+            @Override public void drawModIcon(String modId, int x, int y, float scale, int col) { AetheriaIcons.draw(g, mc, modId, x, y, scale, col); }
             @Override public boolean drawTitleBackground(String style, int sw, int sh, float parX, float parY, int accent, double speed, double blur, double dim, String panoPreset) {
                 return TitleBgEngine.draw(g, mc, style, sw, sh, parX, parY, accent, speed, blur, dim, panoPreset);
             }

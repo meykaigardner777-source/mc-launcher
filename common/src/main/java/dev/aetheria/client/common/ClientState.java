@@ -52,15 +52,21 @@ public final class ClientState {
         }
     }
     private static final List<ChatCoordEntry> CHAT_COORD_ENTRIES = new ArrayList<ChatCoordEntry>();
-    private static final Pattern NUM_PATTERN = Pattern.compile("(?<![\\w.])(-?\\d{1,7})(?![\\w.])");
+    private static final Pattern TIME_PATTERN = Pattern.compile("\\b\\d{1,2}:\\d{2}(?::\\d{2})?\\b");
+    private static final Pattern NUM_PATTERN = Pattern.compile("(?<![\\w.])(-?\\d{1,7})(?:\\.\\d+)?(?![\\w.])");
     private static volatile long lastMentionPingMs = 0L;
 
     public static synchronized boolean processIncomingChat(String rawText, String selfName) {
+        return processIncomingChat(rawText, selfName, false);
+    }
+
+    public static synchronized boolean processIncomingChat(String rawText, String selfName, boolean historySyncOnly) {
         if (rawText == null || rawText.isEmpty()) return false;
         String clean = rawText.replaceAll("\\u00a7.", "").trim();
         if (clean.isEmpty()) return false;
         String forNums = clean.replaceFirst("^\\[\\d{1,2}:\\d{2}(:\\d{2})?\\]\\s*", "");
-        Matcher m = NUM_PATTERN.matcher(forNums);
+        String scrubbed = TIME_PATTERN.matcher(forNums).replaceAll(" ");
+        Matcher m = NUM_PATTERN.matcher(scrubbed);
         List<Integer> found = new ArrayList<Integer>();
         while (m.find() && found.size() < 8) {
             try { found.add(Integer.valueOf(Integer.parseInt(m.group(1)))); } catch (Exception ignored) {}
@@ -69,10 +75,21 @@ public final class ClientState {
             int[] arr = new int[found.size()];
             for (int i = 0; i < found.size(); i++) arr[i] = found.get(i).intValue();
             String shortTxt = forNums.length() > 44 ? (forNums.substring(0, 42) + "..") : forNums;
-            CHAT_COORD_ENTRIES.add(0, new ChatCoordEntry(shortTxt, arr));
-            if (CHAT_COORD_ENTRIES.size() > 15) CHAT_COORD_ENTRIES.remove(CHAT_COORD_ENTRIES.size() - 1);
+            boolean already = false;
+            for (int i = 0; i < CHAT_COORD_ENTRIES.size(); i++) {
+                ChatCoordEntry ex = CHAT_COORD_ENTRIES.get(i);
+                if (ex.preview.equals(shortTxt) && Arrays.equals(ex.numbers, arr)) {
+                    already = true;
+                    break;
+                }
+            }
+            if (!already) {
+                if (historySyncOnly) CHAT_COORD_ENTRIES.add(new ChatCoordEntry(shortTxt, arr));
+                else CHAT_COORD_ENTRIES.add(0, new ChatCoordEntry(shortTxt, arr));
+                while (CHAT_COORD_ENTRIES.size() > 15) CHAT_COORD_ENTRIES.remove(CHAT_COORD_ENTRIES.size() - 1);
+            }
         }
-        if (selfName != null && !selfName.isEmpty() && clean.toLowerCase().contains(selfName.toLowerCase())) {
+        if (!historySyncOnly && selfName != null && !selfName.isEmpty() && clean.toLowerCase().contains(selfName.toLowerCase())) {
             String shortM = clean.length() > 48 ? (clean.substring(0, 46) + "..") : clean;
             CHAT_MENTIONS.addFirst(shortM);
             while (CHAT_MENTIONS.size() > 5) CHAT_MENTIONS.removeLast();
@@ -227,7 +244,7 @@ public final class ClientState {
         if ("sakura".equals(th)) return 0xFF18101C;
         if ("emerald_glass".equals(th)) return 0xFF091612;
         if ("crimson_dark".equals(th)) return 0xFF180C10;
-        return 0xFF0E1019; // midnight
+        return 0xFF0E1019;
     }
     public static int getThemeSidebarBg() {
         String th = ClientConfig.get().getString("ui_theme", "midnight");
