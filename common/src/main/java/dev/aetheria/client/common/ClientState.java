@@ -14,7 +14,8 @@ public final class ClientState {
     private static volatile boolean leftDown = false, rightDown = false, zooming = false, freeLook = false, toggleSneaking = false;
     private static volatile float currentZoomDivisor = 1.0f, scrollZoomOffset = 0.0f, freeLookYaw = 0.0f, freeLookPitch = 0.0f;
     private static long lastZoomFrameNs = 0L, lastHitTimeMs = 0L;
-    private static int comboCount = 0, swingsTotal = 0, swingsLanded = 0, killCount = 0, deathCount = 0;
+    private static int comboCount = 0, swingsTotal = 0, swingsLanded = 0, killCount = 0, deathCount = 0, lastAttackedEntityId = -1;
+    private static long lastAttackedEntityMs = 0L;
     private static double lastReachBlocks = 0.0;
     private static volatile String stickyTargetName = "";
     private static volatile float stickyTargetHp = 0.0F, stickyTargetMaxHp = 20.0F, stickyTargetAbs = 0.0F;
@@ -382,6 +383,9 @@ public final class ClientState {
     public static double getSpeedBps() { return speedBps; } public static double getSpeed3dBps() { return speed3dBps; }
     public static float getMouseVelX() { return mouseVelX; } public static float getMouseVelY() { return mouseVelY; }
     public static int getKills() { return killCount; } public static int getDeaths() { return deathCount; }
+    public static void setLastAttackedEntity(int id) { lastAttackedEntityId = id; lastAttackedEntityMs = System.currentTimeMillis(); }
+    public static int getLastAttackedEntityId() { return (System.currentTimeMillis() - lastAttackedEntityMs < 10000L) ? lastAttackedEntityId : -1; }
+    public static void clearLastAttackedEntity() { lastAttackedEntityId = -1; }
     public static void recordKill() { killCount++; } public static void resetKd() { killCount = 0; deathCount = 0; }
     public static boolean hasDeathLocation() { return hasDeathLoc; }
     public static String getLastDeathCoords(int curX, int curZ) { return !hasDeathLoc ? "No Deaths" : (lastDeathX + "," + lastDeathY + "," + lastDeathZ + " (" + Math.round(Math.hypot(curX - lastDeathX, curZ - lastDeathZ)) + "m)"); }
@@ -454,6 +458,17 @@ public final class ClientState {
         try { return 0xFF000000 | Integer.parseInt(hex.startsWith("#") ? hex.substring(1) : hex, 16); } catch (Exception e) { return fallback; }
     }
     public static String toHexColor(int argb) { return String.format("#%06x", Integer.valueOf(argb & 0x00FFFFFF)); }
+    public static float[] rgbToHsb(int argb) {
+        float r = ((argb >>> 16) & 0xFF) / 255.0F, g = ((argb >>> 8) & 0xFF) / 255.0F, b = (argb & 0xFF) / 255.0F;
+        float max = Math.max(r, Math.max(g, b)), min = Math.min(r, Math.min(g, b)), d = max - min;
+        float h = 0.0F, s = max == 0.0F ? 0.0F : (d / max);
+        if (d != 0.0F) {
+            if (max == r) h = ((g - b) / d + (g < b ? 6.0F : 0.0F)) / 6.0F;
+            else if (max == g) h = ((b - r) / d + 2.0F) / 6.0F;
+            else h = ((r - g) / d + 4.0F) / 6.0F;
+        }
+        return new float[]{h, s, max};
+    }
     public static int hsbToRgb(float hue, float sat, float bri) {
         float h = (hue - (float) Math.floor(hue)) * 6.0f, f = h - (float) Math.floor(h), p = bri * (1.0f - sat), q = bri * (1.0f - sat * f), t = bri * (1.0f - sat * (1.0f - f));
         float r, g, b; int s = (int) h;

@@ -14,6 +14,7 @@ public final class ServerPinger {
         public volatile int online = 0, max = 0;
         public volatile String motd = "Pinging...";
         public volatile String version = "";
+        public volatile String faviconBase64 = "";
         public volatile boolean onlineFlag = false;
         public volatile boolean pinging = false;
         public volatile long updatedAtMs = 0L;
@@ -46,9 +47,7 @@ public final class ServerPinger {
 
     public static void pingAll(List<ClientConfig.ServerEntry> list, boolean force) {
         if (list == null) return;
-        for (int i = 0; i < list.size(); i++) {
-            pingAsync(list.get(i).address, force);
-        }
+        for (int i = 0; i < list.size(); i++) pingAsync(list.get(i).address, force);
     }
 
     private static String[] resolveSrv(String host) {
@@ -182,8 +181,13 @@ public final class ServerPinger {
                         JsonObject v = root.getAsJsonObject("version");
                         if (v.has("name")) info.version = stripFormatting(v.get("name").getAsString());
                     }
+                    if (root.has("favicon") && root.get("favicon").isJsonPrimitive()) {
+                        String fav = root.get("favicon").getAsString();
+                        int comma = fav.indexOf("base64,");
+                        info.faviconBase64 = comma >= 0 ? fav.substring(comma + 7).replaceAll("\\s+", "") : "";
+                    }
                     if (root.has("description")) {
-                        String desc = extractText(root.get("description")).replace('\n', ' ').replace('\r', ' ').replaceAll("\\s+", " ").trim();
+                        String desc = extractFormattedText(root.get("description")).replace('\n', ' ').replace('\r', ' ').replaceAll("\\s+", " ").trim();
                         info.motd = desc.isEmpty() ? "Minecraft Server" : desc;
                     } else {
                         info.motd = "Minecraft Server";
@@ -203,18 +207,34 @@ public final class ServerPinger {
         });
     }
 
-    private static String extractText(JsonElement el) {
+    private static String colorNameToCode(String name) {
+        if (name == null) return "";
+        String n = name.toLowerCase();
+        if ("black".equals(n)) return "\u00a70"; if ("dark_blue".equals(n)) return "\u00a71";
+        if ("dark_green".equals(n)) return "\u00a72"; if ("dark_aqua".equals(n)) return "\u00a73";
+        if ("dark_red".equals(n)) return "\u00a74"; if ("dark_purple".equals(n)) return "\u00a75";
+        if ("gold".equals(n)) return "\u00a76"; if ("gray".equals(n)) return "\u00a77";
+        if ("dark_gray".equals(n)) return "\u00a78"; if ("blue".equals(n)) return "\u00a79";
+        if ("green".equals(n)) return "\u00a7a"; if ("aqua".equals(n)) return "\u00a7b";
+        if ("red".equals(n)) return "\u00a7c"; if ("light_purple".equals(n)) return "\u00a7d";
+        if ("yellow".equals(n)) return "\u00a7e"; if ("white".equals(n)) return "\u00a7f";
+        return "";
+    }
+
+    private static String extractFormattedText(JsonElement el) {
         if (el == null || el.isJsonNull()) return "";
-        if (el.isJsonPrimitive()) return stripFormatting(el.getAsString());
+        if (el.isJsonPrimitive()) return el.getAsString();
         StringBuilder sb = new StringBuilder();
         if (el.isJsonObject()) {
             JsonObject o = el.getAsJsonObject();
-            if (o.has("text")) sb.append(stripFormatting(o.get("text").getAsString()));
+            if (o.has("color") && o.get("color").isJsonPrimitive()) sb.append(colorNameToCode(o.get("color").getAsString()));
+            if (o.has("bold") && o.get("bold").getAsBoolean()) sb.append("\u00a7l");
+            if (o.has("text")) sb.append(o.get("text").getAsString());
             if (o.has("extra") && o.get("extra").isJsonArray()) {
-                for (JsonElement c : o.getAsJsonArray("extra")) sb.append(extractText(c));
+                for (JsonElement c : o.getAsJsonArray("extra")) sb.append(extractFormattedText(c));
             }
         } else if (el.isJsonArray()) {
-            for (JsonElement c : el.getAsJsonArray()) sb.append(extractText(c));
+            for (JsonElement c : el.getAsJsonArray()) sb.append(extractFormattedText(c));
         }
         return sb.toString();
     }

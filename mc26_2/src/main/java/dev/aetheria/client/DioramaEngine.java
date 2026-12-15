@@ -3,271 +3,339 @@ package dev.aetheria.client;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.textures.FilterMode;
+import com.mojang.blaze3d.textures.GpuSampler;
 import dev.aetheria.client.common.ClientState;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.resources.Resource;
 
 import java.io.InputStream;
-import java.lang.reflect.Field;
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.IntStream;
 
 public final class DioramaEngine {
-    public static final byte MAT_AIR = 0, MAT_GRASS = 1, MAT_DIRT = 2, MAT_STONE = 3, MAT_DEEPSLATE = 4;
-    public static final byte MAT_SAND = 5, MAT_RED_SAND = 6, MAT_TERRACOTTA = 7, MAT_GRAVEL = 8, MAT_CLAY = 9;
-    public static final byte MAT_WATER = 10, MAT_LAVA = 11, MAT_SNOW = 12, MAT_ICE = 13;
-    public static final byte MAT_OAK_LOG = 14, MAT_OAK_LEAVES = 15, MAT_BIRCH_LOG = 16, MAT_BIRCH_LEAVES = 17;
-    public static final byte MAT_SPRUCE_LOG = 18, MAT_SPRUCE_LEAVES = 19, MAT_JUNGLE_LEAVES = 20, MAT_CHERRY_LEAVES = 21;
-    public static final byte MAT_DARK_OAK_LEAVES = 22, MAT_ACACIA_LEAVES = 23, MAT_PLANKS = 24, MAT_COBBLE = 25;
-    public static final byte MAT_BRICK = 26, MAT_STONE_BRICK = 27, MAT_GLASS = 28, MAT_NETHERRACK = 29;
-    public static final byte MAT_CRIMSON_NYLIUM = 30, MAT_WARPED_NYLIUM = 31, MAT_SOUL_SAND = 32, MAT_BASALT = 33;
-    public static final byte MAT_END_STONE = 34, MAT_OBSIDIAN = 35, MAT_PURPUR = 36, MAT_PRISMARINE = 37;
-    public static final byte MAT_SCULK = 38, MAT_COPPER = 39, MAT_GOLD = 40, MAT_MOSS = 41, MAT_PODZOL = 42;
-    public static final byte MAT_PATH = 43, MAT_RED_TERRACOTTA = 44, MAT_ORANGE_TERRACOTTA = 45, MAT_YELLOW_TERRACOTTA = 46, MAT_CACTUS = 47;
-    public static final int MAT_COUNT = 48;
+    public static final int MAX_LAYERS = 4;
 
-    private static final String[] MAT_NAMES = {
-        "Air","Grass Block","Dirt","Stone","Deepslate","Sand","Red Sand","Terracotta","Gravel","Clay",
-        "Water","Lava","Snow","Ice","Oak Log","Oak Leaves","Birch Log","Birch Leaves","Spruce Log","Spruce Leaves",
-        "Jungle Leaves","Cherry Leaves","Dark Oak Leaves","Acacia Leaves","Planks","Cobblestone","Bricks","Stone Bricks","Glass","Netherrack",
-        "Crimson Nylium","Warped Nylium","Soul Sand","Basalt","End Stone","Obsidian","Purpur","Prismarine","Sculk","Copper",
-        "Gold","Moss Block","Podzol","Dirt Path","Red Terracotta","Orange Terracotta","Yellow Terracotta","Cactus"
-    };
+    private static final List<BlockVisual> PALETTE = new ArrayList<BlockVisual>();
+    private static final Map<String, Short> PALETTE_MAP = new ConcurrentHashMap<String, Short>();
+    private static GpuSampler nearestSampler = null;
 
     private static final Identifier TEX_ID = Identifier.fromNamespaceAndPath("aetheria", "diorama_3d_hq");
     private static DynamicTexture dynTex = null;
     private static int texW = 0, texH = 0;
-    private static int[] bufHq = new int[0];
-    private static int[] bufFast = new int[0];
-
-    private static final int[][] TOP_TEX = new int[MAT_COUNT][256];
-    private static final int[][] SIDE_TEX = new int[MAT_COUNT][256];
-    private static final int[] TINT_MODE = new int[MAT_COUNT];
-    private static boolean spritesLoaded = false;
+    private static int[] colorBuf = new int[0];
+    private static float[] depthBuf = new float[0];
 
     private static double lastTx = 1e9, lastTy = 1e9, lastTz = 1e9, lastYaw = 999, lastPitch = 999, lastDist = -1;
     private static int lastLightMode = -1, lastRenderW = 0, lastRenderH = 0;
-    private static long lastMoveMs = 0L, lastRenderMs = 0L;
-    private static boolean pendingHqRefine = false;
+    private static long lastRenderMs = 0L;
+    private static volatile boolean dirtyFlag = true;
+
+    public static final class BlockVisual {
+        public final String name;
+        public final int[] topTex;
+        public final int[] sideTex;
+        public final int tintMode; // 0=none, 1=top-biome, 2=all-biome
+        public final boolean translucent;
+        public final boolean emissive;
+        BlockVisual(String name, int[] topTex, int[] sideTex, int tintMode, boolean translucent, boolean emissive) {
+            this.name = name; this.topTex = topTex; this.sideTex = sideTex;
+            this.tintMode = tintMode; this.translucent = translucent; this.emissive = emissive;
+        }
+    }
 
     public static final class Chunk3D {
-        public final short[] topY = new short[256];
-        public final byte[] topMat = new byte[256];
-        public final short[] underY = new short[256];
-        public final byte[] underMat = new byte[256];
-        public final short[] waterY = new short[256];
+        public final byte[] layerCount = new byte[256];
+        public final short[] topY = new short[256 * MAX_LAYERS];
+        public final short[] botY = new short[256 * MAX_LAYERS];
+        public final short[] matId = new short[256 * MAX_LAYERS];
+        public final byte[] light = new byte[256 * MAX_LAYERS];
+        public final short[] waterTopY = new short[256];
         public final byte[] waterDepth = new byte[256];
         public final int[] biomeTint = new int[256];
-        public final byte[] blockLight = new byte[256];
         public final boolean fromLoaded;
+        public volatile ChunkMesh mesh = null;
+
         public Chunk3D(boolean fromLoaded) {
             this.fromLoaded = fromLoaded;
-            Arrays.fill(topY, Short.MIN_VALUE);
-            Arrays.fill(underY, Short.MIN_VALUE);
-            Arrays.fill(waterY, Short.MIN_VALUE);
+            Arrays.fill(waterTopY, Short.MIN_VALUE);
             Arrays.fill(biomeTint, 0xFF79C05A);
         }
+
+        public void addLayer(int idx, int tY, int bY, short mat, int blkLight) {
+            int cnt = layerCount[idx] & 0xFF;
+            if (cnt >= MAX_LAYERS) return;
+            int off = idx * MAX_LAYERS + cnt;
+            topY[off] = (short) tY;
+            botY[off] = (short) bY;
+            matId[off] = mat;
+            light[off] = (byte) Math.max(0, Math.min(15, blkLight));
+            layerCount[idx] = (byte) (cnt + 1);
+        }
+
+        public int primaryTopY(int idx) {
+            int cnt = layerCount[idx] & 0xFF;
+            return cnt > 0 ? topY[idx * MAX_LAYERS] : Short.MIN_VALUE;
+        }
+        public short primaryMat(int idx) {
+            int cnt = layerCount[idx] & 0xFF;
+            return cnt > 0 ? matId[idx * MAX_LAYERS] : 0;
+        }
+    }
+
+    public static final class ChunkMesh {
+        public final int quadCount;
+        // Per quad: x0,y0,z0, x1,y1,z1, x2,y2,z2, x3,y3,z3 (12 floats)
+        public final float[] verts;
+        // Per quad: matId, faceDir (0=top,1=bot,2=N,3=S,4=W,5=E,6=water), tintRgb, blockLight
+        public final int[] meta;
+        ChunkMesh(int quadCount, float[] verts, int[] meta) {
+            this.quadCount = quadCount; this.verts = verts; this.meta = meta;
+        }
+    }
+
+    static {
+        // Reserve ID 0 for Air
+        PALETTE.add(new BlockVisual("Air", new int[256], new int[256], 0, false, false));
     }
 
     private DioramaEngine() {}
 
-    public static void markDirty() { pendingHqRefine = true; lastRenderMs = 0L; }
+    public static void markDirty() { dirtyFlag = true; }
 
-    private static void enableNearestFilter(DynamicTexture tex) {
+    public static synchronized short getOrRegisterBlock(Minecraft mc, String path, int fallbackRgb) {
+        if (path == null || path.isEmpty() || "air".equals(path) || "cave_air".equals(path) || "void_air".equals(path)) return 0;
+        String key = path + "|" + (fallbackRgb & 0xFFFFFF);
+        Short existing = PALETTE_MAP.get(key);
+        if (existing != null) return existing.shortValue();
+        if (PALETTE.size() >= 4096) return 1;
+
+        String cleanName = prettifyName(path);
+        boolean trans = "water".equals(path) || path.contains("glass") || path.equals("ice");
+        boolean emis = path.contains("lava") || path.contains("glowstone") || path.contains("lantern")
+                || path.contains("torch") || path.contains("sea_lantern") || path.contains("shroomlight") || path.contains("jack_o_lantern");
+        int tintMode = 0;
+        if ("grass_block".equals(path)) tintMode = 1;
+        else if (path.contains("leaves") && !path.contains("cherry") && !path.contains("azalea")) tintMode = 2;
+
+        int[] top = resolveSprite16(mc, path, true, fallbackRgb);
+        int[] side = resolveSprite16(mc, path, false, fallbackRgb);
+        short id = (short) PALETTE.size();
+        PALETTE.add(new BlockVisual(cleanName, top, side, tintMode, trans, emis));
+        PALETTE_MAP.put(key, Short.valueOf(id));
+        return id;
+    }
+
+    public static String matName(int matId) {
+        return (matId >= 0 && matId < PALETTE.size()) ? PALETTE.get(matId).name : "Terrain";
+    }
+
+    private static String prettifyName(String path) {
+        StringBuilder sb = new StringBuilder();
+        for (String p : path.split("_")) {
+            if (!p.isEmpty()) sb.append(Character.toUpperCase(p.charAt(0))).append(p.substring(1)).append(' ');
+        }
+        return sb.toString().trim();
+    }
+
+    private static int[] resolveSprite16(Minecraft mc, String path, boolean topFace, int fallbackRgb) {
+        List<String> candidates = new ArrayList<String>();
+        if ("grass_block".equals(path)) {
+            candidates.add(topFace ? "grass_block_top" : "grass_block_side");
+        } else if ("podzol".equals(path) || "mycelium".equals(path) || "dirt_path".equals(path)
+                || "crimson_nylium".equals(path) || "warped_nylium".equals(path)) {
+            candidates.add(topFace ? (path + "_top") : (path + "_side"));
+        } else if ("water".equals(path) || "lava".equals(path)) {
+            candidates.add(path + "_still");
+        } else if ("snow".equals(path) || "snow_block".equals(path)) {
+            candidates.add("snow");
+        } else {
+            String base = stripShapeSuffix(path);
+            if (topFace) {
+                candidates.add(path + "_top");
+                candidates.add(base + "_top");
+            } else {
+                candidates.add(path + "_side");
+                candidates.add(base + "_side");
+                candidates.add(path + "_front");
+                candidates.add(base + "_front");
+            }
+            candidates.add(path);
+            candidates.add(base);
+            if (base.endsWith("_wood")) candidates.add(base.substring(0, base.length() - 5) + "_log");
+            if (path.contains("stair") || path.contains("slab") || path.contains("wall") || path.contains("fence")) {
+                candidates.add(base + "_planks");
+                candidates.add(base + "s");
+            }
+        }
+        if (mc != null) {
+            for (int i = 0; i < candidates.size(); i++) {
+                int[] tex = tryReadTex(mc, candidates.get(i), fallbackRgb);
+                if (tex != null) return tex;
+            }
+        }
+        int[] fb = new int[256];
+        int base = fallbackRgb != 0 ? fallbackRgb : 0x7D7D7D;
+        for (int i = 0; i < 256; i++) {
+            int n = ((i * 73856093 ^ (i >> 4) * 19349663) & 15) - 8;
+            int r = clamp255(((base >> 16) & 0xFF) + n);
+            int g = clamp255(((base >> 8) & 0xFF) + n);
+            int b = clamp255((base & 0xFF) + n);
+            fb[i] = 0xFF000000 | (r << 16) | (g << 8) | b;
+        }
+        return fb;
+    }
+
+    private static String stripShapeSuffix(String p) {
+        String[] sfx = {"_stairs", "_slab", "_wall", "_fence_gate", "_fence", "_button", "_pressure_plate", "_door", "_trapdoor"};
+        for (String s : sfx) if (p.endsWith(s)) return p.substring(0, p.length() - s.length());
+        return p;
+    }
+
+    private static int[] tryReadTex(Minecraft mc, String name, int fallbackRgb) {
         try {
-            Object cache = RenderSystem.getSamplerCache();
-            Object nearest = cache.getClass().getMethod("getClampToEdge", FilterMode.class).invoke(cache, FilterMode.NEAREST);
-            for (Class<?> c = tex.getClass(); c != null; c = c.getSuperclass()) {
-                for (Field f : c.getDeclaredFields()) {
-                    if (f.getType().isAssignableFrom(nearest.getClass())) {
-                        f.setAccessible(true);
-                        f.set(tex, nearest);
-                        return;
+            Identifier id = Identifier.fromNamespaceAndPath("minecraft", "textures/block/" + name + ".png");
+            Optional<Resource> res = mc.getResourceManager().getResource(id);
+            if (res.isEmpty()) return null;
+            try (InputStream is = res.get().open(); NativeImage ni = NativeImage.read(is)) {
+                int w = Math.max(1, ni.getWidth()), h = Math.max(1, ni.getHeight());
+                int frameH = Math.min(h, w);
+                int[] out = new int[256];
+                for (int py = 0; py < 16; py++) {
+                    int sy = Math.min(frameH - 1, (py * frameH) / 16);
+                    for (int px = 0; px < 16; px++) {
+                        int sx = Math.min(w - 1, (px * w) / 16);
+                        int argb = ni.getPixel(sx, sy);
+                        int a = (argb >>> 24) & 0xFF;
+                        if (a < 25) argb = 0xFF000000 | (fallbackRgb & 0x00FFFFFF);
+                        out[py * 16 + px] = argb | 0xFF000000;
                     }
                 }
+                return out;
             }
-        } catch (Throwable ignored) {}
+        } catch (Throwable ignored) { return null; }
+    }
+
+    public static ChunkMesh buildChunkMesh(Chunk3D ch, int cx, int cz) {
+        int baseX = cx << 4, baseZ = cz << 4;
+        // Estimate capacity: ~1200 quads typical
+        int cap = 1600;
+        float[] verts = new float[cap * 12];
+        int[] meta = new int[cap * 4];
+        int q = 0;
+
+        for (int lz = 0; lz < 16; lz++) {
+            for (int lx = 0; lx < 16; lx++) {
+                int idx = (lz << 4) | lx;
+                int wx = baseX + lx, wz = baseZ + lz;
+                int cnt = ch.layerCount[idx] & 0xFF;
+                int tint = ch.biomeTint[idx];
+
+                for (int li = 0; li < cnt; li++) {
+                    int off = idx * MAX_LAYERS + li;
+                    int tY = ch.topY[off];
+                    int bY = ch.botY[off];
+                    short mId = ch.matId[off];
+                    if (mId <= 0 || tY < bY) continue;
+                    int blkL = ch.light[off] & 0xFF;
+
+                    // Top face (y = tY + 1)
+                    if (q >= cap) { cap *= 2; verts = Arrays.copyOf(verts, cap * 12); meta = Arrays.copyOf(meta, cap * 4); }
+                    putQuad(verts, meta, q++, wx, tY + 1, wz + 1, wx + 1, tY + 1, wz + 1, wx + 1, tY + 1, wz, wx, tY + 1, wz, mId, 0, tint, blkL);
+
+                    // Bottom face (only if elevated span so looking up under roofs/trees shows undersides!)
+                    if (li < cnt - 1 || bY > tY - 6) {
+                        if (q >= cap) { cap *= 2; verts = Arrays.copyOf(verts, cap * 12); meta = Arrays.copyOf(meta, cap * 4); }
+                        putQuad(verts, meta, q++, wx, bY, wz, wx + 1, bY, wz, wx + 1, bY, wz + 1, wx, bY, wz + 1, mId, 1, tint, blkL);
+                    }
+
+                    // Side faces against neighbors (clamp height to keep face count super lean!)
+                    int minSideY = Math.max(bY, tY - 12);
+                    int nN = (lz > 0) ? ch.primaryTopY(((lz - 1) << 4) | lx) : Integer.MIN_VALUE;
+                    int nS = (lz < 15) ? ch.primaryTopY(((lz + 1) << 4) | lx) : Integer.MIN_VALUE;
+                    int nW = (lx > 0) ? ch.primaryTopY((lz << 4) | (lx - 1)) : Integer.MIN_VALUE;
+                    int nE = (lx < 15) ? ch.primaryTopY((lz << 4) | (lx + 1)) : Integer.MIN_VALUE;
+
+                    if (nN < tY) {
+                        int yb = Math.max(minSideY, nN == Integer.MIN_VALUE ? (tY - 4) : (nN + 1));
+                        if (yb <= tY) {
+                            if (q >= cap) { cap *= 2; verts = Arrays.copyOf(verts, cap * 12); meta = Arrays.copyOf(meta, cap * 4); }
+                            putQuad(verts, meta, q++, wx, yb, wz, wx + 1, yb, wz, wx + 1, tY + 1, wz, wx, tY + 1, wz, mId, 2, tint, blkL);
+                        }
+                    }
+                    if (nS < tY) {
+                        int yb = Math.max(minSideY, nS == Integer.MIN_VALUE ? (tY - 4) : (nS + 1));
+                        if (yb <= tY) {
+                            if (q >= cap) { cap *= 2; verts = Arrays.copyOf(verts, cap * 12); meta = Arrays.copyOf(meta, cap * 4); }
+                            putQuad(verts, meta, q++, wx + 1, yb, wz + 1, wx, yb, wz + 1, wx, tY + 1, wz + 1, wx + 1, tY + 1, wz + 1, mId, 3, tint, blkL);
+                        }
+                    }
+                    if (nW < tY) {
+                        int yb = Math.max(minSideY, nW == Integer.MIN_VALUE ? (tY - 4) : (nW + 1));
+                        if (yb <= tY) {
+                            if (q >= cap) { cap *= 2; verts = Arrays.copyOf(verts, cap * 12); meta = Arrays.copyOf(meta, cap * 4); }
+                            putQuad(verts, meta, q++, wx, yb, wz + 1, wx, yb, wz, wx, tY + 1, wz, wx, tY + 1, wz + 1, mId, 4, tint, blkL);
+                        }
+                    }
+                    if (nE < tY) {
+                        int yb = Math.max(minSideY, nE == Integer.MIN_VALUE ? (tY - 4) : (nE + 1));
+                        if (yb <= tY) {
+                            if (q >= cap) { cap *= 2; verts = Arrays.copyOf(verts, cap * 12); meta = Arrays.copyOf(meta, cap * 4); }
+                            putQuad(verts, meta, q++, wx + 1, yb, wz, wx + 1, yb, wz + 1, wx + 1, tY + 1, wz + 1, wx + 1, tY + 1, wz, mId, 5, tint, blkL);
+                        }
+                    }
+                }
+
+                // Water plane
+                int wy = ch.waterTopY[idx];
+                if (wy > Short.MIN_VALUE) {
+                    if (q >= cap) { cap *= 2; verts = Arrays.copyOf(verts, cap * 12); meta = Arrays.copyOf(meta, cap * 4); }
+                    short wMat = MapEngine.waterMatId();
+                    putQuad(verts, meta, q++, wx, wy + 0.88F, wz + 1, wx + 1, wy + 0.88F, wz + 1, wx + 1, wy + 0.88F, wz, wx, wy + 0.88F, wz, wMat, 6, tint, ch.waterDepth[idx] & 0xFF);
+                }
+            }
+        }
+        return new ChunkMesh(q, Arrays.copyOf(verts, q * 12), Arrays.copyOf(meta, q * 4));
+    }
+
+    private static void putQuad(float[] v, int[] m, int q,
+                                float x0, float y0, float z0, float x1, float y1, float z1,
+                                float x2, float y2, float z2, float x3, float y3, float z3,
+                                int mat, int face, int tint, int extra) {
+        int vi = q * 12;
+        v[vi] = x0; v[vi + 1] = y0; v[vi + 2] = z0;
+        v[vi + 3] = x1; v[vi + 4] = y1; v[vi + 5] = z1;
+        v[vi + 6] = x2; v[vi + 7] = y2; v[vi + 8] = z2;
+        v[vi + 9] = x3; v[vi + 10] = y3; v[vi + 11] = z3;
+        int mi = q * 4;
+        m[mi] = mat; m[mi + 1] = face; m[mi + 2] = tint; m[mi + 3] = extra;
     }
 
     private static void ensureTex(Minecraft mc, int guiW, int guiH) {
         if (mc == null) return;
+        if (nearestSampler == null) {
+            try { nearestSampler = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST); } catch (Throwable ignored) {}
+        }
+        // Crisp 960x540 (or native if smaller) rasterized with explicit NEAREST GpuSampler = razor-sharp & 60+ FPS!
         int fbW = mc.getWindow() != null ? mc.getWindow().getWidth() : guiW;
         int fbH = mc.getWindow() != null ? mc.getWindow().getHeight() : guiH;
-        int w = Math.max(guiW, Math.min(1920, fbW));
-        int h = Math.max(guiH, Math.min(1080, fbH));
+        int w = Math.max(480, Math.min(960, fbW));
+        int h = Math.max(270, Math.min(540, fbH));
         if (dynTex != null && texW == w && texH == h) return;
 
         if (dynTex != null) {
             try { dynTex.close(); } catch (Throwable ignored) {}
         }
-        texW = w;
-        texH = h;
-        bufHq = new int[w * h];
-        int fw = Math.max(Math.min(w, 640), (w * 2) / 3);
-        int fh = Math.max(Math.min(h, 360), (h * 2) / 3);
-        bufFast = new int[fw * fh];
+        texW = w; texH = h;
+        colorBuf = new int[w * h];
+        depthBuf = new float[w * h];
         NativeImage ni = new NativeImage(NativeImage.Format.RGBA, w, h, true);
         dynTex = new DynamicTexture(() -> "aetheria_diorama_3d_hq", ni);
-        enableNearestFilter(dynTex);
         mc.getTextureManager().register(TEX_ID, dynTex);
-        pendingHqRefine = true;
-        lastRenderMs = 0L;
-    }
-
-    private static synchronized void ensureSprites(Minecraft mc) {
-        if (spritesLoaded || mc == null) return;
-        spritesLoaded = true;
-        loadMat(mc, MAT_GRASS, "grass_block_top", "grass_block_side", 0xFF79C05A, 1);
-        loadMat(mc, MAT_DIRT, "dirt", "dirt", 0xFF866043, 0);
-        loadMat(mc, MAT_STONE, "stone", "stone", 0xFF7D7D7D, 0);
-        loadMat(mc, MAT_DEEPSLATE, "deepslate_top", "deepslate", 0xFF505054, 0);
-        loadMat(mc, MAT_SAND, "sand", "sand", 0xFFDBD3A0, 0);
-        loadMat(mc, MAT_RED_SAND, "red_sand", "red_sand", 0xFFBE6621, 0);
-        loadMat(mc, MAT_TERRACOTTA, "terracotta", "terracotta", 0xFF985E43, 0);
-        loadMat(mc, MAT_GRAVEL, "gravel", "gravel", 0xFF84807F, 0);
-        loadMat(mc, MAT_CLAY, "clay", "clay", 0xFF9EA4B0, 0);
-        loadMat(mc, MAT_WATER, "water_still", "water_still", 0xFF3F76E4, 0);
-        loadMat(mc, MAT_LAVA, "lava_still", "lava_still", 0xFFEA5C0F, 0);
-        loadMat(mc, MAT_SNOW, "snow", "snow", 0xFFF3F8FA, 0);
-        loadMat(mc, MAT_ICE, "packed_ice", "packed_ice", 0xFF8BB4F5, 0);
-        loadMat(mc, MAT_OAK_LOG, "oak_log_top", "oak_log", 0xFF6B5132, 0);
-        loadMat(mc, MAT_OAK_LEAVES, "oak_leaves", "oak_leaves", 0xFF59AE30, 2);
-        loadMat(mc, MAT_BIRCH_LOG, "birch_log_top", "birch_log", 0xFFD9D6CF, 0);
-        loadMat(mc, MAT_BIRCH_LEAVES, "birch_leaves", "birch_leaves", 0xFF6BA941, 2);
-        loadMat(mc, MAT_SPRUCE_LOG, "spruce_log_top", "spruce_log", 0xFF3A2510, 0);
-        loadMat(mc, MAT_SPRUCE_LEAVES, "spruce_leaves", "spruce_leaves", 0xFF477547, 2);
-        loadMat(mc, MAT_JUNGLE_LEAVES, "jungle_leaves", "jungle_leaves", 0xFF43A41E, 2);
-        loadMat(mc, MAT_CHERRY_LEAVES, "cherry_leaves", "cherry_leaves", 0xFFE8A4BF, 0);
-        loadMat(mc, MAT_DARK_OAK_LEAVES, "dark_oak_leaves", "dark_oak_leaves", 0xFF498B25, 2);
-        loadMat(mc, MAT_ACACIA_LEAVES, "acacia_leaves", "acacia_leaves", 0xFF679A31, 2);
-        loadMat(mc, MAT_PLANKS, "oak_planks", "oak_planks", 0xFFA2824E, 0);
-        loadMat(mc, MAT_COBBLE, "cobblestone", "cobblestone", 0xFF7B7B7B, 0);
-        loadMat(mc, MAT_BRICK, "bricks", "bricks", 0xFF964A3B, 0);
-        loadMat(mc, MAT_STONE_BRICK, "stone_bricks", "stone_bricks", 0xFF7A797A, 0);
-        loadMat(mc, MAT_GLASS, "glass", "glass", 0xFFC0E8F0, 0);
-        loadMat(mc, MAT_NETHERRACK, "netherrack", "netherrack", 0xFF622727, 0);
-        loadMat(mc, MAT_CRIMSON_NYLIUM, "crimson_nylium", "crimson_nylium_side", 0xFF831F1F, 0);
-        loadMat(mc, MAT_WARPED_NYLIUM, "warped_nylium", "warped_nylium_side", 0xFF2B7266, 0);
-        loadMat(mc, MAT_SOUL_SAND, "soul_sand", "soul_sand", 0xFF513E32, 0);
-        loadMat(mc, MAT_BASALT, "basalt_top", "basalt_side", 0xFF49484D, 0);
-        loadMat(mc, MAT_END_STONE, "end_stone", "end_stone", 0xFFD9DE9E, 0);
-        loadMat(mc, MAT_OBSIDIAN, "obsidian", "obsidian", 0xFF14111D, 0);
-        loadMat(mc, MAT_PURPUR, "purpur_block", "purpur_block", 0xFFA97DA9, 0);
-        loadMat(mc, MAT_PRISMARINE, "prismarine", "prismarine", 0xFF639E96, 0);
-        loadMat(mc, MAT_SCULK, "sculk", "sculk", 0xFF0C222A, 0);
-        loadMat(mc, MAT_COPPER, "copper_block", "copper_block", 0xFFC06B4F, 0);
-        loadMat(mc, MAT_GOLD, "gold_block", "gold_block", 0xFFF6D03D, 0);
-        loadMat(mc, MAT_MOSS, "moss_block", "moss_block", 0xFF596E2D, 0);
-        loadMat(mc, MAT_PODZOL, "podzol_top", "podzol_side", 0xFF5B3F1D, 0);
-        loadMat(mc, MAT_PATH, "dirt_path_top", "dirt_path_side", 0xFF947A42, 0);
-        loadMat(mc, MAT_RED_TERRACOTTA, "red_terracotta", "red_terracotta", 0xFF8E3C2E, 0);
-        loadMat(mc, MAT_ORANGE_TERRACOTTA, "orange_terracotta", "orange_terracotta", 0xFFA15325, 0);
-        loadMat(mc, MAT_YELLOW_TERRACOTTA, "yellow_terracotta", "yellow_terracotta", 0xFFBA8523, 0);
-        loadMat(mc, MAT_CACTUS, "cactus_top", "cactus_side", 0xFF557F2A, 0);
-    }
-
-    private static void loadMat(Minecraft mc, int mat, String topName, String sideName, int fallbackRgb, int tintMode) {
-        TINT_MODE[mat] = tintMode;
-        TOP_TEX[mat] = readSprite16(mc, topName, fallbackRgb);
-        SIDE_TEX[mat] = topName.equals(sideName) ? TOP_TEX[mat] : readSprite16(mc, sideName, fallbackRgb);
-    }
-
-    private static int[] readSprite16(Minecraft mc, String name, int fallbackRgb) {
-        int[] out = new int[256];
-        try {
-            Identifier id = Identifier.fromNamespaceAndPath("minecraft", "textures/block/" + name + ".png");
-            Optional<Resource> res = mc.getResourceManager().getResource(id);
-            if (res.isPresent()) {
-                try (InputStream is = res.get().open(); NativeImage ni = NativeImage.read(is)) {
-                    int w = Math.max(1, ni.getWidth()), h = Math.max(1, ni.getHeight());
-                    int frameH = Math.min(h, w);
-                    for (int py = 0; py < 16; py++) {
-                        int sy = Math.min(frameH - 1, (py * frameH) / 16);
-                        for (int px = 0; px < 16; px++) {
-                            int sx = Math.min(w - 1, (px * w) / 16);
-                            int argb = ni.getPixel(sx, sy);
-                            int a = (argb >>> 24) & 0xFF;
-                            if (a < 25) argb = 0xFF000000 | (fallbackRgb & 0x00FFFFFF);
-                            out[py * 16 + px] = argb | 0xFF000000;
-                        }
-                    }
-                    return out;
-                }
-            }
-        } catch (Throwable ignored) {}
-        for (int i = 0; i < 256; i++) {
-            int n = ((i * 73856093 ^ (i >> 4) * 19349663) & 15) - 8;
-            int r = clamp255(((fallbackRgb >> 16) & 0xFF) + n);
-            int g = clamp255(((fallbackRgb >> 8) & 0xFF) + n);
-            int b = clamp255((fallbackRgb & 0xFF) + n);
-            out[i] = 0xFF000000 | (r << 16) | (g << 8) | b;
-        }
-        return out;
-    }
-
-    public static byte classifyBlockPath(String path, int y) {
-        if (path == null || path.isEmpty() || "air".equals(path) || "cave_air".equals(path) || "void_air".equals(path)) return MAT_AIR;
-        if (path.contains("water")) return MAT_WATER;
-        if (path.contains("lava")) return MAT_LAVA;
-        if ("grass_block".equals(path)) return MAT_GRASS;
-        if ("podzol".equals(path)) return MAT_PODZOL;
-        if ("dirt_path".equals(path)) return MAT_PATH;
-        if (path.contains("dirt") || "farmland".equals(path) || "mud".equals(path)) return MAT_DIRT;
-        if (path.contains("deepslate")) return MAT_DEEPSLATE;
-        if (path.contains("cobblestone")) return MAT_COBBLE;
-        if (path.contains("stone_brick")) return MAT_STONE_BRICK;
-        if (path.contains("brick")) return MAT_BRICK;
-        if (path.contains("red_sand")) return MAT_RED_SAND;
-        if (path.contains("sandstone") || "sand".equals(path)) return MAT_SAND;
-        if (path.contains("red_terracotta")) return MAT_RED_TERRACOTTA;
-        if (path.contains("orange_terracotta")) return MAT_ORANGE_TERRACOTTA;
-        if (path.contains("yellow_terracotta")) return MAT_YELLOW_TERRACOTTA;
-        if (path.contains("terracotta")) return MAT_TERRACOTTA;
-        if (path.contains("gravel")) return MAT_GRAVEL;
-        if (path.contains("clay")) return MAT_CLAY;
-        if (path.contains("snow")) return MAT_SNOW;
-        if (path.contains("ice")) return MAT_ICE;
-        if (path.contains("birch_log") || path.contains("birch_wood")) return MAT_BIRCH_LOG;
-        if (path.contains("spruce_log") || path.contains("spruce_wood")) return MAT_SPRUCE_LOG;
-        if (path.contains("_log") || path.contains("_wood") || path.contains("stem")) return MAT_OAK_LOG;
-        if (path.contains("birch_leaves")) return MAT_BIRCH_LEAVES;
-        if (path.contains("spruce_leaves")) return MAT_SPRUCE_LEAVES;
-        if (path.contains("jungle_leaves")) return MAT_JUNGLE_LEAVES;
-        if (path.contains("cherry_leaves") || path.contains("azalea_leaves_flowers")) return MAT_CHERRY_LEAVES;
-        if (path.contains("dark_oak_leaves")) return MAT_DARK_OAK_LEAVES;
-        if (path.contains("acacia_leaves")) return MAT_ACACIA_LEAVES;
-        if (path.contains("leaves")) return MAT_OAK_LEAVES;
-        if (path.contains("planks") || path.contains("fence") || path.contains("door") || path.contains("stairs")) return MAT_PLANKS;
-        if (path.contains("glass")) return MAT_GLASS;
-        if (path.contains("crimson_nylium")) return MAT_CRIMSON_NYLIUM;
-        if (path.contains("warped_nylium")) return MAT_WARPED_NYLIUM;
-        if (path.contains("netherrack") || path.contains("nether_brick")) return MAT_NETHERRACK;
-        if (path.contains("soul_")) return MAT_SOUL_SAND;
-        if (path.contains("basalt") || path.contains("blackstone")) return MAT_BASALT;
-        if (path.contains("end_stone")) return MAT_END_STONE;
-        if (path.contains("obsidian")) return MAT_OBSIDIAN;
-        if (path.contains("purpur")) return MAT_PURPUR;
-        if (path.contains("prismarine")) return MAT_PRISMARINE;
-        if (path.contains("sculk")) return MAT_SCULK;
-        if (path.contains("copper")) return MAT_COPPER;
-        if (path.contains("gold")) return MAT_GOLD;
-        if (path.contains("moss")) return MAT_MOSS;
-        if (path.contains("cactus")) return MAT_CACTUS;
-        return y < 4 ? MAT_DEEPSLATE : MAT_STONE;
-    }
-
-    public static boolean isFoliageOrCanopy(byte mat) {
-        return mat == MAT_OAK_LEAVES || mat == MAT_BIRCH_LEAVES || mat == MAT_SPRUCE_LEAVES
-            || mat == MAT_JUNGLE_LEAVES || mat == MAT_CHERRY_LEAVES || mat == MAT_DARK_OAK_LEAVES
-            || mat == MAT_ACACIA_LEAVES || mat == MAT_OAK_LOG || mat == MAT_BIRCH_LOG || mat == MAT_SPRUCE_LOG;
-    }
-
-    public static String matName(int matId) {
-        return (matId >= 0 && matId < MAT_NAMES.length) ? MAT_NAMES[matId] : "Terrain";
+        dirtyFlag = true;
     }
 
     public static boolean draw(GuiGraphicsExtractor g, Minecraft mc, int x, int y, int w, int h,
@@ -276,106 +344,52 @@ public final class DioramaEngine {
                                int lightMode, boolean moving) {
         if (g == null || mc == null || mc.level == null) return false;
         ensureTex(mc, w, h);
-        ensureSprites(mc);
 
         long now = System.currentTimeMillis();
-        boolean largeDelta = Math.abs(targetX - lastTx) > 0.25 || Math.abs(targetY - lastTy) > 0.25
-                || Math.abs(targetZ - lastTz) > 0.25 || Math.abs(yawDeg - lastYaw) > 0.35
-                || Math.abs(pitchDeg - lastPitch) > 0.25 || Math.abs(distance - lastDist) > 0.25;
-        boolean camChanged = largeDelta
+        boolean camChanged = dirtyFlag
                 || Math.abs(targetX - lastTx) > 0.03 || Math.abs(targetY - lastTy) > 0.03
                 || Math.abs(targetZ - lastTz) > 0.03 || Math.abs(yawDeg - lastYaw) > 0.05
                 || Math.abs(pitchDeg - lastPitch) > 0.05 || Math.abs(distance - lastDist) > 0.04
-                || lightMode != lastLightMode;
+                || lightMode != lastLightMode || texW != lastRenderW || texH != lastRenderH;
 
-        if (moving || largeDelta) {
-            lastMoveMs = now;
-            pendingHqRefine = true;
-        } else if (camChanged) {
-            pendingHqRefine = true;
-        }
-
-        boolean useFast = moving || (now - lastMoveMs < 40L);
-        int rw = useFast ? Math.max(Math.min(texW, 640), (texW * 2) / 3) : texW;
-        int rh = useFast ? Math.max(Math.min(texH, 360), (texH * 2) / 3) : texH;
-        boolean needRender = camChanged || (pendingHqRefine && !useFast) || (rw != lastRenderW) || (rh != lastRenderH) || (now - lastRenderMs > 300L);
-
-        if (needRender && (!useFast || now - lastRenderMs >= 16L)) {
+        if (camChanged && (now - lastRenderMs >= 14L)) {
+            dirtyFlag = false;
             lastTx = targetX; lastTy = targetY; lastTz = targetZ;
             lastYaw = yawDeg; lastPitch = pitchDeg; lastDist = distance;
             lastLightMode = lightMode;
-            lastRenderW = rw; lastRenderH = rh;
+            lastRenderW = texW; lastRenderH = texH;
             lastRenderMs = now;
-            if (!useFast) pendingHqRefine = false;
 
-            int[] buf = useFast ? bufFast : bufHq;
-            renderFrame(mc, buf, rw, rh, targetX, targetY, targetZ, yawDeg, pitchDeg, distance, fovDeg, lightMode);
-            uploadScaledToTex(buf, rw, rh);
+            renderRasterized(mc, texW, texH, targetX, targetY, targetZ, yawDeg, pitchDeg, distance, fovDeg, lightMode);
+            NativeImage ni = dynTex.getPixels();
+            if (ni != null) {
+                for (int py = 0; py < texH; py++) {
+                    int row = py * texW;
+                    for (int px = 0; px < texW; px++) ni.setPixel(px, py, colorBuf[row + px]);
+                }
+                dynTex.upload();
+            }
         }
 
-        g.blit(RenderPipelines.GUI_TEXTURED, TEX_ID, x, y, 0.0F, 0.0F, w, h, texW, texH, texW, texH, 0xFFFFFFFF);
+        if (nearestSampler != null) {
+            g.blit(dynTex.getTextureView(), nearestSampler, x, y, x + w, y + h, 0.0F, 1.0F, 0.0F, 1.0F);
+        } else {
+            g.blit(net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED, TEX_ID, x, y, 0.0F, 0.0F, w, h, texW, texH, texW, texH, 0xFFFFFFFF);
+        }
         return true;
     }
 
-    private static void uploadScaledToTex(int[] src, int rw, int rh) {
-        NativeImage ni = dynTex.getPixels();
-        if (ni == null) return;
-        if (rw == texW && rh == texH) {
-            for (int py = 0; py < texH; py++) {
-                int row = py * texW;
-                for (int px = 0; px < texW; px++) ni.setPixel(px, py, src[row + px]);
-            }
-        } else {
-            for (int py = 0; py < texH; py++) {
-                int sy = Math.min(rh - 1, (py * rh) / texH);
-                int sRow = sy * rw;
-                for (int px = 0; px < texW; px++) {
-                    int sx = Math.min(rw - 1, (px * rw) / texW);
-                    ni.setPixel(px, py, src[sRow + sx]);
-                }
-            }
-        }
-        dynTex.upload();
-    }
-
-    private static final class ChunkGrid {
-        final int minCx, minCz, size;
-        final Chunk3D[] chunks;
-        ChunkGrid(Minecraft mc, int centerCx, int centerCz, int rad) {
-            this.minCx = centerCx - rad;
-            this.minCz = centerCz - rad;
-            this.size = rad * 2 + 1;
-            this.chunks = new Chunk3D[size * size];
-            for (int dz = 0; dz < size; dz++) {
-                for (int dx = 0; dx < size; dx++) {
-                    chunks[dz * size + dx] = MapEngine.getChunk3D(mc, minCx + dx, minCz + dz);
-                }
-            }
-        }
-        Chunk3D get(int cx, int cz) {
-            int dx = cx - minCx, dz = cz - minCz;
-            return (dx >= 0 && dx < size && dz >= 0 && dz < size) ? chunks[dz * size + dx] : null;
-        }
-        int topYFast(int wx, int wz) {
-            Chunk3D ch = get(wx >> 4, wz >> 4);
-            if (ch == null) return Integer.MIN_VALUE;
-            int idx = ((wz & 15) << 4) | (wx & 15);
-            return Math.max(ch.waterY[idx], ch.topY[idx]);
-        }
-    }
-
-    private static void renderFrame(Minecraft mc, int[] buf, int rw, int rh,
-                                    double targetX, double targetY, double targetZ,
-                                    double yawDeg, double pitchDeg, double distance, double fovDeg, int lightMode) {
+    private static void renderRasterized(Minecraft mc, int rw, int rh,
+                                         double targetX, double targetY, double targetZ,
+                                         double yawDeg, double pitchDeg, double distance, double fovDeg, int lightMode) {
         String dim = mc.level.dimension().identifier().toString();
         boolean isNether = "minecraft:the_nether".equals(dim);
         boolean isEnd = "minecraft:the_end".equals(dim);
 
         int tcx = ((int) Math.floor(targetX)) >> 4;
         int tcz = ((int) Math.floor(targetZ)) >> 4;
-        int gridRad = Math.max(10, Math.min(20, (int) Math.ceil(distance / 10.0) + 6));
-        MapEngine.prefetchDioramaArea(mc, tcx, tcz, Math.min(12, gridRad - 1));
-        final ChunkGrid grid = new ChunkGrid(mc, tcx, tcz, gridRad);
+        int chunkRad = Math.max(5, Math.min(11, (int) Math.ceil(distance / 13.0) + 3));
+        MapEngine.prefetchDioramaArea(mc, tcx, tcz, chunkRad);
 
         int effLight = lightMode;
         if (effLight == 0) {
@@ -385,295 +399,218 @@ public final class DioramaEngine {
             else effLight = 1;
         }
 
-        double sunX, sunY, sunZ;
-        int skyTop, skyHor;
-        double sunBri, ambBri;
-        if (isNether) {
-            sunX = 0.35; sunY = 0.85; sunZ = -0.35;
-            skyTop = 0xFF280A0C; skyHor = 0xFF52181B;
-            sunBri = 0.45; ambBri = 0.58;
-        } else if (isEnd) {
-            sunX = 0.45; sunY = 0.78; sunZ = -0.45;
-            skyTop = 0xFF070510; skyHor = 0xFF1A1030;
-            sunBri = 0.52; ambBri = 0.52;
-        } else if (effLight == 2) {
-            sunX = -0.78; sunY = 0.26; sunZ = -0.57;
-            skyTop = 0xFF1E1B4B; skyHor = 0xFFFB923C;
-            sunBri = 0.85; ambBri = 0.42;
-        } else if (effLight == 3) {
-            sunX = 0.42; sunY = 0.52; sunZ = -0.74;
-            skyTop = 0xFF050818; skyHor = 0xFF172554;
-            sunBri = 0.24; ambBri = 0.24;
-        } else {
-            sunX = 0.55; sunY = 0.68; sunZ = -0.48;
-            skyTop = 0xFF2B67D9; skyHor = 0xFF9AC8FC;
-            sunBri = 0.78; ambBri = 0.56;
-        }
-        double sl = 1.0 / Math.sqrt(sunX * sunX + sunY * sunY + sunZ * sunZ);
-        sunX *= sl; sunY *= sl; sunZ *= sl;
+        int skyTop = isNether ? 0xFF280A0C : (isEnd ? 0xFF070510 : (effLight == 2 ? 0xFF1E1B4B : (effLight == 3 ? 0xFF050818 : 0xFF2B67D9)));
+        int skyHor = isNether ? 0xFF52181B : (isEnd ? 0xFF1A1030 : (effLight == 2 ? 0xFFFB923C : (effLight == 3 ? 0xFF172554 : 0xFF9AC8FC)));
+        double sunBri = isNether ? 0.45 : (isEnd ? 0.52 : (effLight == 2 ? 0.85 : (effLight == 3 ? 0.24 : 0.78)));
+        double ambBri = isNether ? 0.58 : (isEnd ? 0.52 : (effLight == 2 ? 0.42 : (effLight == 3 ? 0.26 : 0.56)));
 
+        // Camera basis
         double yr = Math.toRadians(yawDeg), pr = Math.toRadians(pitchDeg);
-        double fx = Math.sin(yr) * Math.cos(pr), fy = -Math.sin(pr), fz = -Math.cos(yr) * Math.cos(pr);
-        double rx = Math.cos(yr), rz = Math.sin(yr);
-        double ux = Math.sin(yr) * Math.sin(pr), uy = Math.cos(pr), uz = -Math.cos(yr) * Math.sin(pr);
+        float fx = (float) (Math.sin(yr) * Math.cos(pr)), fy = (float) (-Math.sin(pr)), fz = (float) (-Math.cos(yr) * Math.cos(pr));
+        float rx = (float) Math.cos(yr), rz = (float) Math.sin(yr);
+        float ux = (float) (Math.sin(yr) * Math.sin(pr)), uy = (float) Math.cos(pr), uz = (float) (-Math.cos(yr) * Math.sin(pr));
 
-        double camX = targetX - fx * distance;
-        double camY = targetY - fy * distance;
-        double camZ = targetZ - fz * distance;
+        float camX = (float) (targetX - fx * distance);
+        float camY = (float) (targetY - fy * distance);
+        float camZ = (float) (targetZ - fz * distance);
 
-        double tanHalf = Math.tan(Math.toRadians(fovDeg) * 0.5);
-        double aspect = rw / (double) rh;
-        double scaleX = tanHalf * aspect;
-        double scaleY = tanHalf;
-        double maxDist = Math.max(240.0, distance * 3.2 + 130.0);
+        float tanHalf = (float) Math.tan(Math.toRadians(fovDeg) * 0.5);
+        float aspect = rw / (float) rh;
+        float projX = (rw * 0.5F) / (tanHalf * aspect);
+        float projY = (rh * 0.5F) / tanHalf;
+        float halfW = rw * 0.5F, halfH = rh * 0.5F;
 
-        final double fSunX = sunX, fSunY = sunY, fSunZ = sunZ;
-        final double fSunBri = sunBri, fAmbBri = ambBri;
-        final int fSkyTop = skyTop, fSkyHor = skyHor;
-        final int fEffLight = effLight;
+        // Collect all ready ChunkMeshes in view
+        List<ChunkMesh> meshes = new ArrayList<ChunkMesh>();
+        int totalQuads = 0;
+        for (int dz = -chunkRad; dz <= chunkRad; dz++) {
+            for (int dx = -chunkRad; dx <= chunkRad; dx++) {
+                Chunk3D ch = MapEngine.getChunk3D(mc, tcx + dx, tcz + dz);
+                if (ch == null) continue;
+                ChunkMesh m = ch.mesh;
+                if (m == null) {
+                    m = buildChunkMesh(ch, tcx + dx, tcz + dz);
+                    ch.mesh = m;
+                }
+                if (m.quadCount > 0) { meshes.add(m); totalQuads += m.quadCount; }
+            }
+        }
 
-        IntStream.range(0, rh).parallel().forEach(py -> {
-            double ndcY = 1.0 - 2.0 * ((py + 0.5) / rh);
-            double vy = ndcY * scaleY;
-            double bx = fx + ux * vy, by = fy + uy * vy, bz = fz + uz * vy;
+        // Fill sky gradient & reset depth buffer
+        for (int py = 0; py < rh; py++) {
+            float t = (float) Math.pow(py / (float) Math.max(1, rh - 1), 1.6);
+            int rowCol = ClientState.lerpColor(skyTop, skyHor, t);
             int row = py * rw;
+            Arrays.fill(colorBuf, row, row + rw, rowCol);
+            Arrays.fill(depthBuf, row, row + rw, Float.MAX_VALUE);
+        }
+        if (totalQuads == 0) return;
 
-            for (int px = 0; px < rw; px++) {
-                double ndcX = 2.0 * ((px + 0.5) / rw) - 1.0;
-                double vx = ndcX * scaleX;
-                double dx = bx + rx * vx, dy = by, dz = bz + rz * vx;
-                double invL = 1.0 / Math.sqrt(dx * dx + dy * dy + dz * dz);
-                dx *= invL; dy *= invL; dz *= invL;
+        // Project all quads once on main/parallel stage into a flat projected quad buffer
+        final float[] pData = new float[totalQuads * 16]; // sx0,sy0,iz0, sx1,sy1,iz1, sx2,sy2,iz2, sx3,sy3,iz3, minY,maxY, minX,maxX
+        final int[] pMeta = new int[totalQuads * 4];
+        int pqCount = 0;
 
-                int sky = sampleSky(dx, dy, dz, fSunX, fSunY, fSunZ, fSkyTop, fSkyHor, fEffLight, isNether, isEnd);
-                buf[row + px] = traceRay(grid, camX, camY, camZ, dx, dy, dz, maxDist, sky, fSunX, fSunY, fSunZ, fSunBri, fAmbBri, fEffLight);
+        for (int mi = 0; mi < meshes.size(); mi++) {
+            ChunkMesh cm = meshes.get(mi);
+            float[] v = cm.verts;
+            int[] mt = cm.meta;
+            for (int q = 0; q < cm.quadCount; q++) {
+                int vi = q * 12;
+                float dx0 = v[vi] - camX, dy0 = v[vi + 1] - camY, dz0 = v[vi + 2] - camZ;
+                float cz0 = dx0 * fx + dy0 * fy + dz0 * fz;
+                float dx1 = v[vi + 3] - camX, dy1 = v[vi + 4] - camY, dz1 = v[vi + 5] - camZ;
+                float cz1 = dx1 * fx + dy1 * fy + dz1 * fz;
+                float dx2 = v[vi + 6] - camX, dy2 = v[vi + 7] - camY, dz2 = v[vi + 8] - camZ;
+                float cz2 = dx2 * fx + dy2 * fy + dz2 * fz;
+                float dx3 = v[vi + 9] - camX, dy3 = v[vi + 10] - camY, dz3 = v[vi + 11] - camZ;
+                float cz3 = dx3 * fx + dy3 * fy + dz3 * fz;
+
+                if (cz0 <= 0.8F || cz1 <= 0.8F || cz2 <= 0.8F || cz3 <= 0.8F) continue;
+
+                float iz0 = 1.0F / cz0, iz1 = 1.0F / cz1, iz2 = 1.0F / cz2, iz3 = 1.0F / cz3;
+                float sx0 = halfW + (dx0 * rx + dz0 * rz) * projX * iz0;
+                float sy0 = halfH - (dx0 * ux + dy0 * uy + dz0 * uz) * projY * iz0;
+                float sx1 = halfW + (dx1 * rx + dz1 * rz) * projX * iz1;
+                float sy1 = halfH - (dx1 * ux + dy1 * uy + dz1 * uz) * projY * iz1;
+                float sx2 = halfW + (dx2 * rx + dz2 * rz) * projX * iz2;
+                float sy2 = halfH - (dx2 * ux + dy2 * uy + dz2 * uz) * projY * iz2;
+                float sx3 = halfW + (dx3 * rx + dz3 * rz) * projX * iz3;
+                float sy3 = halfH - (dx3 * ux + dy3 * uy + dz3 * uz) * projY * iz3;
+
+                float minX = Math.min(Math.min(sx0, sx1), Math.min(sx2, sx3));
+                float maxX = Math.max(Math.max(sx0, sx1), Math.max(sx2, sx3));
+                float minY = Math.min(Math.min(sy0, sy1), Math.min(sy2, sy3));
+                float maxY = Math.max(Math.max(sy0, sy1), Math.max(sy2, sy3));
+                if (maxX < 0 || minX >= rw || maxY < 0 || minY >= rh) continue;
+
+                int pi = pqCount * 16;
+                pData[pi] = sx0; pData[pi + 1] = sy0; pData[pi + 2] = iz0;
+                pData[pi + 3] = sx1; pData[pi + 4] = sy1; pData[pi + 5] = iz1;
+                pData[pi + 6] = sx2; pData[pi + 7] = sy2; pData[pi + 8] = iz2;
+                pData[pi + 9] = sx3; pData[pi + 10] = sy3; pData[pi + 11] = iz3;
+                pData[pi + 12] = minY; pData[pi + 13] = maxY; pData[pi + 14] = minX; pData[pi + 15] = maxX;
+
+                int mOff = q * 4, pmo = pqCount * 4;
+                pMeta[pmo] = mt[mOff]; pMeta[pmo + 1] = mt[mOff + 1]; pMeta[pmo + 2] = mt[mOff + 2]; pMeta[pmo + 3] = mt[mOff + 3];
+                pqCount++;
+            }
+        }
+
+        final int fCount = pqCount;
+        final double fSunBri = sunBri, fAmbBri = ambBri;
+        final int fEffLight = effLight;
+        final int strips = 8;
+
+        // Pass 1: Opaque quads in 8 non-overlapping horizontal strips (100% race-free parallel!)
+        IntStream.range(0, strips).parallel().forEach(s -> {
+            int yStart = (s * rh) / strips;
+            int yEnd = ((s + 1) * rh) / strips;
+            for (int q = 0; q < fCount; q++) {
+                int pi = q * 16, pmo = q * 4;
+                if (pMeta[pmo + 1] == 6) continue; // defer translucent water
+                if (pData[pi + 13] < yStart || pData[pi + 12] >= yEnd) continue;
+                rasterizeQuad(pData, pi, pMeta[pmo], pMeta[pmo + 1], pMeta[pmo + 2], pMeta[pmo + 3], rw, yStart, yEnd, fSunBri, fAmbBri, fEffLight, false);
+            }
+            // Pass 2: Translucent water on top
+            for (int q = 0; q < fCount; q++) {
+                int pi = q * 16, pmo = q * 4;
+                if (pMeta[pmo + 1] != 6) continue;
+                if (pData[pi + 13] < yStart || pData[pi + 12] >= yEnd) continue;
+                rasterizeQuad(pData, pi, pMeta[pmo], 6, pMeta[pmo + 2], pMeta[pmo + 3], rw, yStart, yEnd, fSunBri, fAmbBri, fEffLight, true);
             }
         });
     }
 
-    private static int sampleSky(double dx, double dy, double dz, double sunX, double sunY, double sunZ,
-                                 int skyTop, int skyHor, int effLight, boolean isNether, boolean isEnd) {
-        double skyT = Math.pow(1.0 - Math.max(0.0, dy), 1.9);
-        double r = lerpD((skyTop >> 16) & 0xFF, (skyHor >> 16) & 0xFF, skyT);
-        double g = lerpD((skyTop >> 8) & 0xFF, (skyHor >> 8) & 0xFF, skyT);
-        double b = lerpD(skyTop & 0xFF, skyHor & 0xFF, skyT);
+    private static void rasterizeQuad(float[] p, int pi, int matId, int face, int tint, int extra,
+                                      int rw, int yStart, int yEnd, double sunBri, double ambBri, int effLight, boolean isWater) {
+        BlockVisual vis = (matId >= 0 && matId < PALETTE.size()) ? PALETTE.get(matId) : PALETTE.get(0);
+        int[] tex = (face <= 1 || face == 6) ? vis.topTex : vis.sideTex;
 
-        if (!isNether && !isEnd) {
-            double sunDot = Math.max(0.0, dx * sunX + dy * sunY + dz * sunZ);
-            double glow = Math.pow(sunDot, 18.0) * (effLight == 3 ? 0.25 : 0.65);
-            int sc = effLight == 2 ? 0xFFFDBA74 : (effLight == 3 ? 0xFFE2E8F0 : 0xFFFEF08A);
-            r = lerpD(r, (sc >> 16) & 0xFF, Math.min(1.0, glow));
-            g = lerpD(g, (sc >> 8) & 0xFF, Math.min(1.0, glow));
-            b = lerpD(b, sc & 0xFF, Math.min(1.0, glow));
+        double shade;
+        if (vis.emissive) shade = 1.05;
+        else if (face == 0) shade = ambBri + sunBri * 0.95;
+        else if (face == 1) shade = ambBri * 0.65;
+        else if (face == 2 || face == 3) shade = (ambBri + sunBri * 0.55) * 0.82;
+        else if (face == 6) shade = (ambBri + sunBri * 0.75) * Math.max(0.45, 1.0 - extra * 0.055);
+        else shade = (ambBri + sunBri * 0.45) * 0.74;
+
+        if (!isWater && extra > 1 && !vis.emissive) {
+            shade += (extra / 15.0) * (effLight == 3 ? 0.90 : 0.40);
         }
-        return 0xFF000000 | (clamp255(r) << 16) | (clamp255(g) << 8) | clamp255(b);
+        int shade256 = Math.max(24, Math.min(340, (int) Math.round(shade * 256.0)));
+        boolean applyTint = !isWater && (vis.tintMode == 2 || (vis.tintMode == 1 && face == 0));
+        int tr = (tint >> 16) & 0xFF, tg = (tint >> 8) & 0xFF, tb = tint & 0xFF;
+        float wAlpha = isWater ? Math.max(0.42F, Math.min(0.84F, 0.36F + extra * 0.07F)) : 0.0F;
+
+        rasterizeTri(p[pi], p[pi+1], p[pi+2], 0, 1, p[pi+3], p[pi+4], p[pi+5], 1, 1, p[pi+6], p[pi+7], p[pi+8], 1, 0,
+                tex, applyTint, tr, tg, tb, shade256, isWater, wAlpha, rw, yStart, yEnd);
+        rasterizeTri(p[pi], p[pi+1], p[pi+2], 0, 1, p[pi+6], p[pi+7], p[pi+8], 1, 0, p[pi+9], p[pi+10], p[pi+11], 0, 0,
+                tex, applyTint, tr, tg, tb, shade256, isWater, wAlpha, rw, yStart, yEnd);
     }
 
-    private static int traceRay(ChunkGrid grid, double ox, double oy, double oz, double dx, double dy, double dz,
-                                double maxDist, int skyCol,
-                                double sunX, double sunY, double sunZ, double sunBri, double ambBri, int effLight) {
-        int wx = (int) Math.floor(ox), wz = (int) Math.floor(oz);
-        int stepX = dx >= 0 ? 1 : -1, stepZ = dz >= 0 ? 1 : -1;
-        double tDeltaX = Math.abs(dx) < 1e-6 ? 1e9 : Math.abs(1.0 / dx);
-        double tDeltaZ = Math.abs(dz) < 1e-6 ? 1e9 : Math.abs(1.0 / dz);
-        double tMaxX = dx >= 0 ? ((wx + 1.0 - ox) * tDeltaX) : ((ox - wx) * tDeltaX);
-        double tMaxZ = dz >= 0 ? ((wz + 1.0 - oz) * tDeltaZ) : ((oz - wz) * tDeltaZ);
+    private static void rasterizeTri(float x0, float y0, float iz0, float u0, float v0,
+                                     float x1, float y1, float iz1, float u1, float v1,
+                                     float x2, float y2, float iz2, float u2, float v2,
+                                     int[] tex, boolean applyTint, int tr, int tg, int tb, int shade256,
+                                     boolean isWater, float wAlpha, int rw, int yStart, int yEnd) {
+        float area = (x1 - x0) * (y2 - y0) - (y1 - y0) * (x2 - x0);
+        if (Math.abs(area) < 0.05F) return;
+        float invArea = 1.0F / area;
 
-        double curT = 0.0;
-        int enterFace = 0;
-        boolean hitWater = false;
-        double waterHitT = 0.0;
-        int waterDepthAtHit = 0, waterTint = 0xFF3F76E4, waterFace = 0;
-        double waterHx = 0, waterHy = 0, waterHz = 0;
+        int minX = Math.max(0, (int) Math.floor(Math.min(x0, Math.min(x1, x2))));
+        int maxX = Math.min(rw - 1, (int) Math.ceil(Math.max(x0, Math.max(x1, x2))));
+        int minY = Math.max(yStart, (int) Math.floor(Math.min(y0, Math.min(y1, y2))));
+        int maxY = Math.min(yEnd - 1, (int) Math.ceil(Math.max(y0, Math.max(y1, y2))));
+        if (minX > maxX || minY > maxY) return;
 
-        Chunk3D cachedChunk = null;
-        int cachedCx = Integer.MIN_VALUE, cachedCz = Integer.MIN_VALUE;
+        float uw0 = u0 * iz0, vw0 = v0 * iz0;
+        float uw1 = u1 * iz1, vw1 = v1 * iz1;
+        float uw2 = u2 * iz2, vw2 = v2 * iz2;
 
-        for (int step = 0; step < 440; step++) {
-            double nextT = Math.min(tMaxX, tMaxZ);
-            if (curT > maxDist) break;
+        float e0dx = y1 - y2, e0dy = x2 - x1;
+        float e1dx = y2 - y0, e1dy = x0 - x2;
+        float e2dx = y0 - y1, e2dy = x1 - x0;
 
-            int cx = wx >> 4, cz = wz >> 4;
-            if (cx != cachedCx || cz != cachedCz) {
-                cachedCx = cx; cachedCz = cz;
-                cachedChunk = grid.get(cx, cz);
-            }
+        for (int py = minY; py <= maxY; py++) {
+            float cy = py + 0.5F;
+            float cx0 = minX + 0.5F;
+            float w0 = (cx0 - x1) * e0dx + (cy - y1) * e0dy;
+            float w1 = (cx0 - x2) * e1dx + (cy - y2) * e1dy;
+            float w2 = (cx0 - x0) * e2dx + (cy - y0) * e2dy;
+            int row = py * rw;
 
-            if (cachedChunk != null) {
-                int idx = ((wz & 15) << 4) | (wx & 15);
-                double yEnter = oy + dy * curT;
-                double yExit = oy + dy * nextT;
-                double yMin = Math.min(yEnter, yExit);
-                double yMax = Math.max(yEnter, yExit);
-
-                int wySurf = cachedChunk.waterY[idx];
-                if (!hitWater && wySurf > Short.MIN_VALUE && yMin <= wySurf && yMax >= wySurf - 1.0) {
-                    hitWater = true;
-                    if (yEnter > wySurf && dy < -1e-6) {
-                        waterHitT = (wySurf - oy) / dy;
-                        waterFace = 0;
-                    } else {
-                        waterHitT = curT;
-                        waterFace = enterFace;
-                    }
-                    waterHx = ox + dx * waterHitT;
-                    waterHy = oy + dy * waterHitT;
-                    waterHz = oz + dz * waterHitT;
-                    waterDepthAtHit = cachedChunk.waterDepth[idx] & 0xFF;
-                    waterTint = cachedChunk.biomeTint[idx];
-                }
-
-                int topY = cachedChunk.topY[idx];
-                int topMat = cachedChunk.topMat[idx] & 0xFF;
-                if (topMat != MAT_AIR && topY > Short.MIN_VALUE) {
-                    int botTop = isFoliageOrCanopy((byte) topMat) ? (topY - 2) : Math.max(-64, topY - 40);
-                    if (yMin <= topY && yMax >= botTop) {
-                        double hitT;
-                        int face;
-                        int hitY;
-                        if (yEnter >= topY && dy < -1e-6) {
-                            hitT = (topY - oy) / dy;
-                            if (hitT >= curT - 0.001 && hitT <= nextT + 0.001) {
-                                face = 0; hitY = topY;
-                            } else {
-                                hitT = curT; face = enterFace; hitY = (int) Math.floor(yEnter);
-                            }
+            for (int px = minX; px <= maxX; px++) {
+                float b0 = w0 * invArea, b1 = w1 * invArea, b2 = w2 * invArea;
+                if (b0 >= -0.002F && b1 >= -0.002F && b2 >= -0.002F) {
+                    float iz = b0 * iz0 + b1 * iz1 + b2 * iz2;
+                    float z = 1.0F / Math.max(1e-5F, iz);
+                    int pIdx = row + px;
+                    if (z < depthBuf[pIdx]) {
+                        float u = (b0 * uw0 + b1 * uw1 + b2 * uw2) * z;
+                        float v = (b0 * vw0 + b1 * vw1 + b2 * vw2) * z;
+                        int tx = Math.max(0, Math.min(15, (int) (u * 15.99F)));
+                        int ty = Math.max(0, Math.min(15, (int) (v * 15.99F)));
+                        int col = tex[(ty << 4) | tx];
+                        int r = (col >> 16) & 0xFF, g = (col >> 8) & 0xFF, b = col & 0xFF;
+                        if (applyTint) {
+                            r = (r * tr) >> 8; g = (g * tg) >> 8; b = (b * tb) >> 8;
+                        }
+                        r = Math.min(255, (r * shade256) >> 8);
+                        g = Math.min(255, (g * shade256) >> 8);
+                        b = Math.min(255, (b * shade256) >> 8);
+                        int shaded = 0xFF000000 | (r << 16) | (g << 8) | b;
+                        if (isWater) {
+                            colorBuf[pIdx] = ClientState.lerpColor(colorBuf[pIdx], shaded, wAlpha);
                         } else {
-                            hitT = curT; face = enterFace; hitY = Math.min(topY, (int) Math.floor(yEnter));
-                        }
-                        if (hitT >= 0.0) {
-                            int solidCol = shadeHit(grid, wx, hitY, topY, wz, topMat, face, ox + dx * hitT, oy + dy * hitT, oz + dz * hitT,
-                                    hitT, cachedChunk.biomeTint[idx], cachedChunk.blockLight[idx] & 0xFF, sunX, sunY, sunZ, sunBri, ambBri, effLight);
-                            return blendWaterNoFog(solidCol, hitWater, waterHitT < hitT, waterDepthAtHit, waterFace, waterHx, waterHy, waterHz, waterTint, sunBri);
+                            depthBuf[pIdx] = z;
+                            colorBuf[pIdx] = shaded;
                         }
                     }
                 }
-
-                int undY = cachedChunk.underY[idx];
-                int undMat = cachedChunk.underMat[idx] & 0xFF;
-                if (undMat != MAT_AIR && undY > Short.MIN_VALUE && yMin <= undY && yMax >= undY - 32) {
-                    double hitT;
-                    int face;
-                    int hitY;
-                    if (yEnter >= undY && dy < -1e-6) {
-                        hitT = (undY - oy) / dy;
-                        face = 0; hitY = undY;
-                    } else {
-                        hitT = curT; face = enterFace; hitY = Math.min(undY, (int) Math.floor(yEnter));
-                    }
-                    if (hitT >= 0.0) {
-                        int solidCol = shadeHit(grid, wx, hitY, undY, wz, undMat, face, ox + dx * hitT, oy + dy * hitT, oz + dz * hitT,
-                                hitT, cachedChunk.biomeTint[idx], cachedChunk.blockLight[idx] & 0xFF, sunX, sunY, sunZ, sunBri, ambBri, effLight);
-                        return blendWaterNoFog(solidCol, hitWater, waterHitT < hitT, waterDepthAtHit, waterFace, waterHx, waterHy, waterHz, waterTint, sunBri);
-                    }
-                }
-            }
-
-            if (tMaxX < tMaxZ) {
-                curT = tMaxX; tMaxX += tDeltaX; wx += stepX; enterFace = 1;
-            } else {
-                curT = tMaxZ; tMaxZ += tDeltaZ; wz += stepZ; enterFace = 2;
+                w0 += e0dx; w1 += e1dx; w2 += e2dx;
             }
         }
-
-        if (hitWater) {
-            return shadeWater(waterHx, waterHy, waterHz, waterFace, waterDepthAtHit, waterTint, sunBri);
-        }
-        return skyCol;
-    }
-
-    private static int shadeHit(ChunkGrid grid, int wx, int wy, int colTopY, int wz, int mat, int face,
-                                double hx, double hy, double hz, double hitT,
-                                int biomeTint, int blockLight,
-                                double sunX, double sunY, double sunZ, double sunBri, double ambBri, int effLight) {
-        int effMat = mat;
-        if (face != 0 && wy < colTopY && (mat == MAT_GRASS || mat == MAT_PODZOL || mat == MAT_PATH)) {
-            effMat = (wy < colTopY - 2) ? (wy < 4 ? MAT_DEEPSLATE : MAT_STONE) : MAT_DIRT;
-        }
-
-        double uFrac = (face == 1) ? (hz - Math.floor(hz)) : (hx - Math.floor(hx));
-        double vFrac = (face == 0) ? (hz - Math.floor(hz)) : (1.0 - (hy - Math.floor(hy)));
-        int tx = Math.max(0, Math.min(15, (int) Math.floor(uFrac * 16.0)));
-        int ty = Math.max(0, Math.min(15, (int) Math.floor(vFrac * 16.0)));
-        int texCol = (face == 0 ? TOP_TEX[effMat] : SIDE_TEX[effMat])[(ty << 4) | tx];
-
-        int r = (texCol >> 16) & 0xFF, g = (texCol >> 8) & 0xFF, b = texCol & 0xFF;
-        if (TINT_MODE[effMat] == 2 || (TINT_MODE[effMat] == 1 && face == 0)) {
-            int tr = (biomeTint >> 16) & 0xFF, tg = (biomeTint >> 8) & 0xFF, tb = biomeTint & 0xFF;
-            r = (r * tr) / 255;
-            g = (g * tg) / 255;
-            b = (b * tb) / 255;
-        }
-
-        if (effMat == MAT_LAVA) {
-            return 0xFF000000 | (r << 16) | (g << 8) | b;
-        }
-
-        double nx = (face == 1) ? 0.65 : 0.0;
-        double ny = (face == 0) ? 1.0 : 0.0;
-        double nz = (face == 2) ? 0.65 : 0.0;
-        double nDot = Math.max(0.0, nx * sunX + ny * sunY + nz * sunZ);
-        double faceShade = (face == 0) ? 1.0 : (face == 1 ? 0.78 : 0.86);
-
-        double shadow = 1.0;
-        if (face == 0 && sunBri > 0.25 && hitT < 180.0) {
-            for (int s = 2; s <= 12; s += 2) {
-                int sx = (int) Math.floor(wx + 0.5 + sunX * s);
-                int sz = (int) Math.floor(wz + 0.5 + sunZ * s);
-                int sy = grid.topYFast(sx, sz);
-                if (sy > wy + sunY * s + 0.8) {
-                    shadow = 0.58;
-                    break;
-                }
-            }
-        }
-
-        double ao = 1.0;
-        if (face == 0 && hitT < 150.0) {
-            int occ = 0;
-            if (grid.topYFast(wx + 1, wz) > wy) occ++;
-            if (grid.topYFast(wx - 1, wz) > wy) occ++;
-            if (grid.topYFast(wx, wz + 1) > wy) occ++;
-            if (grid.topYFast(wx, wz - 1) > wy) occ++;
-            ao = 1.0 - occ * 0.06;
-        } else if (face != 0) {
-            ao = 0.90;
-        }
-
-        double light = (ambBri + nDot * sunBri * shadow) * faceShade * ao;
-        double br = r * light, bg = g * light, bb = b * light;
-
-        if (blockLight > 1) {
-            double glow = (blockLight / 15.0) * (effLight == 3 ? 0.95 : 0.45);
-            br += r * glow * 1.15 + 32 * glow;
-            bg += g * glow * 0.92 + 18 * glow;
-            bb += b * glow * 0.58;
-        }
-
-        return 0xFF000000 | (clamp255(br) << 16) | (clamp255(bg) << 8) | clamp255(bb);
-    }
-
-    private static int shadeWater(double hx, double hy, double hz, int face, int depth, int biomeTint, double sunBri) {
-        int tx = Math.max(0, Math.min(15, (int) Math.floor((hx - Math.floor(hx)) * 16.0)));
-        int ty = Math.max(0, Math.min(15, (int) Math.floor((hz - Math.floor(hz)) * 16.0)));
-        int texCol = TOP_TEX[MAT_WATER][(ty << 4) | tx];
-        double dFactor = Math.max(0.45, 1.0 - depth * 0.055);
-        double shade = (face == 0 ? 1.0 : 0.80) * (0.55 + sunBri * 0.55) * dFactor;
-        int r = clamp255((((texCol >> 16) & 0xFF) * 0.72 + ((biomeTint >> 16) & 0xFF) * 0.28) * shade * 0.65);
-        int g = clamp255((((texCol >> 8) & 0xFF) * 0.75 + ((biomeTint >> 8) & 0xFF) * 0.25) * shade * 0.90);
-        int b = clamp255(((texCol & 0xFF) * 0.82 + (biomeTint & 0xFF) * 0.18) * shade * 1.18);
-        return 0xFF000000 | (r << 16) | (g << 8) | b;
-    }
-
-    private static int blendWaterNoFog(int solidCol, boolean hitWater, boolean waterBeforeSolid,
-                                       int waterDepth, int waterFace,
-                                       double waterHx, double waterHy, double waterHz, int waterTint, double sunBri) {
-        if (hitWater && waterBeforeSolid) {
-            int wCol = shadeWater(waterHx, waterHy, waterHz, waterFace, waterDepth, waterTint, sunBri);
-            float wAlpha = Math.max(0.42F, Math.min(0.84F, 0.36F + waterDepth * 0.07F));
-            return ClientState.lerpColor(solidCol, wCol, wAlpha);
-        }
-        return solidCol;
     }
 
     public static int[] pickBlock(Minecraft mc, int sw, int sh, int mx, int my,
@@ -685,10 +622,7 @@ public final class DioramaEngine {
         double rx = Math.cos(yr), rz = Math.sin(yr);
         double ux = Math.sin(yr) * Math.sin(pr), uy = Math.cos(pr), uz = -Math.cos(yr) * Math.sin(pr);
 
-        double ox = targetX - fx * distance;
-        double oy = targetY - fy * distance;
-        double oz = targetZ - fz * distance;
-
+        double ox = targetX - fx * distance, oy = targetY - fy * distance, oz = targetZ - fz * distance;
         double tanHalf = Math.tan(Math.toRadians(fovDeg) * 0.5);
         double aspect = sw / (double) Math.max(1, sh);
         double ndcX = 2.0 * (mx / (double) Math.max(1, sw)) - 1.0;
@@ -716,15 +650,15 @@ public final class DioramaEngine {
                 int idx = ((wz & 15) << 4) | (wx & 15);
                 double yMin = Math.min(oy + dy * curT, oy + dy * nextT);
                 double yMax = Math.max(oy + dy * curT, oy + dy * nextT);
-                int topY = ch.topY[idx], topMat = ch.topMat[idx] & 0xFF;
-                if (topMat != MAT_AIR && topY > Short.MIN_VALUE && yMin <= topY && yMax >= topY - 40) {
-                    int hy = (oy + dy * curT >= topY && dy < -1e-6) ? topY : Math.min(topY, (int) Math.floor(oy + dy * curT));
-                    return new int[]{wx, hy, wz, topMat};
-                }
-                int undY = ch.underY[idx], undMat = ch.underMat[idx] & 0xFF;
-                if (undMat != MAT_AIR && undY > Short.MIN_VALUE && yMin <= undY && yMax >= undY - 32) {
-                    int hy = Math.min(undY, (int) Math.floor(oy + dy * curT));
-                    return new int[]{wx, hy, wz, undMat};
+                int cnt = ch.layerCount[idx] & 0xFF;
+                for (int li = 0; li < cnt; li++) {
+                    int off = idx * MAX_LAYERS + li;
+                    int tY = ch.topY[off], bY = ch.botY[off];
+                    short mId = ch.matId[off];
+                    if (mId > 0 && yMin <= tY + 1 && yMax >= bY) {
+                        int hy = Math.max(bY, Math.min(tY, (int) Math.floor(oy + dy * curT)));
+                        return new int[]{wx, hy, wz, mId};
+                    }
                 }
             }
             if (tMaxX < tMaxZ) { curT = tMaxX; tMaxX += tDeltaX; wx += stepX; }
@@ -733,8 +667,5 @@ public final class DioramaEngine {
         return null;
     }
 
-    private static int clamp255(double v) {
-        return v <= 0.0 ? 0 : (v >= 255.0 ? 255 : (int) Math.round(v));
-    }
-    private static double lerpD(double a, double b, double t) { return a + (b - a) * t; }
+    private static int clamp255(double v) { return v <= 0.0 ? 0 : (v >= 255.0 ? 255 : (int) Math.round(v)); }
 }

@@ -23,6 +23,7 @@ public final class SharedHudRenderer {
     private static long lastClockSec = -1L, lastSysCacheMs = 0L;
     private static boolean lastClock24 = false, lastClockSecFlag = false;
     private static String cachedClockStr = "", cachedRamStr = "RAM: --", cachedCpuStr = "CPU: --", cachedGcStr = "GC: --";
+    private static final Map<String, Float> KEY_FADE = new HashMap<String, Float>();
 
     private SharedHudRenderer() {}
 
@@ -470,8 +471,16 @@ public final class SharedHudRenderer {
     }
 
     private static void drawKeyBox(UiBridge.UiDraw g, int x, int y, int w, int h, int rad, String label, boolean pressed, int textCol, boolean shadow) {
-        g.drawGlassCard(x, y, w, h, rad, pressed ? ClientState.withAlpha(textCol, 195) : 0x44000000, pressed ? textCol : 0x33FFFFFF);
-        g.text(label, x + (w - g.textWidth(label)) / 2, y + (h - 7) / 2, pressed ? 0xFF09090B : textCol, shadow && !pressed);
+        String k = label + "_" + x + "_" + y;
+        Float prev = KEY_FADE.get(k);
+        float cur = prev != null ? prev.floatValue() : (pressed ? 1.0F : 0.0F);
+        cur += ((pressed ? 1.0F : 0.0F) - cur) * 0.35F;
+        KEY_FADE.put(k, Float.valueOf(cur));
+        int bg = ClientState.lerpColor(0x44000000, ClientState.withAlpha(textCol, 200), cur);
+        int brd = ClientState.lerpColor(0x33FFFFFF, textCol, cur);
+        int fg = cur > 0.55F ? 0xFF09090B : textCol;
+        g.drawGlassCard(x, y, w, h, rad, bg, brd);
+        g.text(label, x + (w - g.textWidth(label)) / 2, y + (h - 7) / 2, fg, shadow && cur <= 0.55F);
     }
 
     private static void renderMouseVisualizer(UiBridge.UiDraw g, int w, int h, int textCol) {
@@ -614,7 +623,12 @@ public final class SharedHudRenderer {
         String name = (d.targetName() != null && !d.targetName().isEmpty()) ? d.targetName() : (editorPreview ? "Player" : "");
         float hp = (d.targetName() != null && !d.targetName().isEmpty()) ? d.targetHealth() : 16.0F, maxHp = Math.max(1.0F, (d.targetName() != null && !d.targetName().isEmpty()) ? d.targetMaxHealth() : 20.0F);
         double dist = (d.targetName() != null && !d.targetName().isEmpty()) ? d.targetDistance() : 3.2;
-        g.text(name, px, py, textCol, shadow); g.text(String.format("%.1f HP  %.1fm", Float.valueOf(hp), Double.valueOf(dist)), px, py + 10, ClientState.UI_TEXT_MUTED, shadow);
+        int tx = px;
+        if (g.supportsPlayerHead() && !name.isEmpty()) {
+            g.drawPlayerHead(name, "", px, py + 1, 18);
+            tx += 22;
+        }
+        g.text(name, tx, py, textCol, shadow); g.text(String.format("%.1f HP  %.1fm", Float.valueOf(hp), Double.valueOf(dist)), tx, py + 10, ClientState.UI_TEXT_MUTED, shadow);
         float pct = Math.max(0.0F, Math.min(1.0F, hp / maxHp));
         g.drawProgressBar(px, boxH - py - 5, boxW - px * 2, 5, 2, pct, 0x33FFFFFF, pct > 0.5F ? 0xFF10B981 : (pct > 0.25F ? 0xFFF59E0B : 0xFFEF4444));
     }
@@ -763,7 +777,7 @@ public final class SharedHudRenderer {
         return cachedClockStr;
     }
     private static String formatDuration(long totalSec) { long h = totalSec / 3600L, m = (totalSec % 3600L) / 60L, s = totalSec % 60L; return h > 0L ? String.format("%d:%02d:%02d", Long.valueOf(h), Long.valueOf(m), Long.valueOf(s)) : String.format("%02d:%02d", Long.valueOf(m), Long.valueOf(s)); }
-    private static boolean isSlimeChunk(int cx, int cz) { return new Random((((long) cx * cx * 0x4c1906L) + ((long) cx * 0x5ac0dbL) + ((long) cz * cz * 0x4307a7L) + ((long) cz * 0x5f24fL)) ^ 0x3ad8025fL).nextInt(10) == 0; }
+    private static boolean isSlimeChunk(int cx, int cz) { long seed = ClientState.hasActiveSeed() ? ClientState.getActiveSeed() : 0L; return new Random((seed + ((long) cx * cx * 0x4c1906L) + ((long) cx * 0x5ac0dbL) + ((long) cz * cz * 0x4307a7L) + ((long) cz * 0x5f24fL)) ^ 0x3ad8025fL).nextInt(10) == 0; }
     private static int textWidthSpaced(UiBridge.UiDraw g, String s, int spacing) { return (s == null || s.isEmpty()) ? 0 : (spacing <= 0 ? g.textWidth(s) : (g.textWidth(s) + (s.length() - 1) * spacing)); }
     private static void drawTextSpaced(UiBridge.UiDraw g, String s, int x, int y, int col, boolean shadow, int spacing) {
         if (s == null || s.isEmpty()) return; if (spacing <= 0) { g.text(s, x, y, col, shadow); return; }

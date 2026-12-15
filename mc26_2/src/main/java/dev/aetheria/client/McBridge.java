@@ -45,6 +45,7 @@ public final class McBridge {
     private static Object hitboxEntryObj = null;
     private static boolean hitboxChecked = false;
     private static Object debugTarget = null;
+    private static Object lastBlurredFrameCtx = null;
 
     private McBridge() {}
 
@@ -148,14 +149,22 @@ public final class McBridge {
         ClientConfig cfg = ClientConfig.get();
         String curDim = mc.level.dimension().identifier().toString();
 
-        if (cfg.getBool("wp_world_markers", true) && "block".equalsIgnoreCase(cfg.getString("wp_style", "lunar"))) {
+        String wpStyleG = cfg.getString("wp_style", "lunar");
+        if (cfg.getBool("wp_world_markers", true) && ("block".equalsIgnoreCase(wpStyleG) || "beacon".equalsIgnoreCase(wpStyleG) || cfg.getBool("wp_beam_beacon", true))) {
             boolean sync = cfg.getBool("wp_nether_sync", true);
             for (ClientConfig.Waypoint wp : cfg.waypoints) {
                 double[] pos = ClientState.resolveWaypointCoords(wp, curDim, sync);
                 if (pos == null) continue;
                 int col = ClientState.parseHexColor(wp.color, 0xFF22D3EE);
-                AABB box = new AABB(pos[0], pos[1], pos[2], pos[0] + 1.0, pos[1] + 1.0, pos[2] + 1.0).inflate(0.015);
-                Gizmos.cuboid(box, GizmoStyle.strokeAndFill(col, 2.5F, ClientState.withAlpha(col, 65))).setAlwaysOnTop();
+                String effSt = (wp.style != null && !wp.style.isEmpty() && !"global".equalsIgnoreCase(wp.style)) ? wp.style : wpStyleG;
+                if ("block".equalsIgnoreCase(effSt)) {
+                    AABB box = new AABB(pos[0], pos[1], pos[2], pos[0] + 1.0, pos[1] + 1.0, pos[2] + 1.0).inflate(0.015);
+                    Gizmos.cuboid(box, GizmoStyle.strokeAndFill(col, 2.5F, ClientState.withAlpha(col, 65))).setAlwaysOnTop();
+                }
+                if ("beacon".equalsIgnoreCase(effSt) || ("lunar".equalsIgnoreCase(effSt) && cfg.getBool("wp_beam_beacon", true))) {
+                    AABB beamBox = new AABB(pos[0] + 0.35, pos[1] + 1.0, pos[2] + 0.35, pos[0] + 0.65, pos[1] + 190.0, pos[2] + 0.65);
+                    Gizmos.cuboid(beamBox, GizmoStyle.fill(ClientState.withAlpha(col, "beacon".equalsIgnoreCase(effSt) ? 85 : 50)));
+                }
             }
         }
 
@@ -299,6 +308,17 @@ public final class McBridge {
             @Override public boolean supportsItemIcons() { return true; }
             @Override public boolean supportsModIcons() { return true; }
             @Override public void drawModIcon(String modId, int x, int y, float scale, int col) { AetheriaIcons.draw(g, mc, modId, x, y, scale, col); }
+            @Override public void blurBackground() { if (g != null && mc.level != null && lastBlurredFrameCtx != g) { lastBlurredFrameCtx = g; try { g.blurBeforeThisStratum(); } catch (Throwable ignored) {} } }
+            @Override public boolean renderServerIcon(String address, int x, int y, int size) { return ServerListBridge.drawServerIcon(g, mc, address, x, y, size); }
+            @Override public String getLiveServerMotd(String address) { return ServerListBridge.getLiveMotd(address); }
+            @Override public boolean supportsPlayerHead() { return true; }
+            @Override public void drawPlayerHead(String name, String uuid, int x, int y, int size) {
+                if (g == null || mc.getConnection() == null || name == null || name.isEmpty()) return;
+                try {
+                    PlayerInfo pi = mc.getConnection().getPlayerInfo(name);
+                    if (pi != null) { net.minecraft.client.gui.components.PlayerFaceExtractor.extractRenderState(g, pi.getSkin(), x, y, size); }
+                } catch (Throwable ignored) {}
+            }
             @Override public boolean drawTitleBackground(String style, int sw, int sh, float parX, float parY, int accent, double speed, double blur, double dim, String panoPreset) {
                 return TitleBgEngine.draw(g, mc, style, sw, sh, parX, parY, accent, speed, blur, dim, panoPreset);
             }
@@ -392,7 +412,7 @@ public final class McBridge {
                 DioramaEngine.Chunk3D ch = MapEngine.getChunk3D(mc, wx >> 4, wz >> 4);
                 if (ch != null) {
                     int idx = ((wz & 15) << 4) | (wx & 15);
-                    return DioramaEngine.matName(ch.topMat[idx] & 0xFF);
+                    return DioramaEngine.matName(ch.primaryMat(idx));
                 }
                 return "";
             }

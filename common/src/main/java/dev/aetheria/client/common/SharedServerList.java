@@ -327,12 +327,15 @@ public class SharedServerList {
                 g.drawGlassCard(px + 12, ry, rw, rowH, Math.max(4, menuRad - 2), ClientState.scaleAlpha(cardBg, 0.88 * cardEase), ClientState.scaleAlpha(brd, cardEase));
                 if (sel || hov) g.drawRoundedRect(px + 14, ry + 7, 3, rowH - 14, 2, accent);
 
-                g.drawRoundedRect(px + 22, ry + 9, 32, 32, 6, ClientState.withAlpha(accent, 38));
-                String ini = s.name.isEmpty() ? "S" : s.name.substring(0, 1).toUpperCase();
-                g.text(ini, px + 38 - g.textWidth(ini) / 2, ry + 21, accent, false);
+                if (!g.renderServerIcon(s.address, px + 22, ry + 9, 32)) {
+                    g.drawRoundedRect(px + 22, ry + 9, 32, 32, 6, ClientState.withAlpha(accent, 38));
+                    String ini = s.name.isEmpty() ? "S" : s.name.substring(0, 1).toUpperCase();
+                    g.text(ini, px + 38 - g.textWidth(ini) / 2, ry + 21, accent, false);
+                }
 
                 g.text(s.name + "  \u2022  " + s.address, px + 62, ry + 9, ClientState.UI_TEXT, false);
-                String motdStr = pi != null ? pi.motd : "Waiting...";
+                String liveMotd = g.getLiveServerMotd(s.address);
+                String motdStr = (liveMotd != null && !liveMotd.isEmpty()) ? liveMotd : (pi != null ? pi.motd : "Waiting...");
                 g.text(trimText(g, motdStr, rw - 245), px + 62, ry + 26, ClientState.UI_TEXT_MUTED, false);
 
                 String pCount = (pi != null && pi.onlineFlag) ? (pi.online + "/" + pi.max) : "--";

@@ -3,6 +3,7 @@ import dev.aetheria.client.AetheriaClientMod;
 import dev.aetheria.client.InventoryScaleHelper;
 import dev.aetheria.client.common.ClientState;
 import net.minecraft.client.Minecraft;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.*;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -18,6 +19,7 @@ public class MinecraftMixin {
         Minecraft mc = (Minecraft) (Object) this;
         if (Boolean.TRUE.equals(cir.getReturnValue()) && mc.player != null && mc.hitResult != null && mc.hitResult.getType() == HitResult.Type.ENTITY && mc.hitResult instanceof EntityHitResult ehr) {
             ClientState.recordAttack(mc.player.getEyePosition().distanceTo(ehr.getLocation()));
+            if (ehr.getEntity() instanceof LivingEntity le) ClientState.setLastAttackedEntity(le.getId());
         }
     }
 }

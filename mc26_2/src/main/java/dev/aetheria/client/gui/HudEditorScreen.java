@@ -33,5 +33,6 @@ public class HudEditorScreen extends Screen {
     }
     @Override public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) { return (event.button() == InputConstants.MOUSE_BUTTON_LEFT && editor.mouseDragged(McBridge.draw(null, Minecraft.getInstance()), McBridge.data(Minecraft.getInstance()), this.width, this.height, event.x(), event.y())) || super.mouseDragged(event, dx, dy); }
     @Override public boolean mouseReleased(MouseButtonEvent event) { return (event.button() == InputConstants.MOUSE_BUTTON_LEFT && editor.mouseReleased()) || super.mouseReleased(event); }
+    @Override public boolean mouseScrolled(double mx, double my, double sx, double sy) { return editor.mouseScrolled(sy) || super.mouseScrolled(mx, my, sx, sy); }
     @Override public boolean keyPressed(KeyEvent event) { return editor.keyPressed(event.key(), this.width, this.height) || super.keyPressed(event); }
 }

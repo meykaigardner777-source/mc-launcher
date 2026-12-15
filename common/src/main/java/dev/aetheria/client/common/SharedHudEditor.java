@@ -17,7 +17,8 @@ public class SharedHudEditor {
     private double dragStartMx = 0, dragStartMy = 0;
     private final Map<String, double[]> dragOrigXY = new LinkedHashMap<String, double[]>();
     private double resizeStartX = 0, resizeStartY = 0, resizeStartScale = 1.0, resizeOrigW = 60.0, resizeOrigH = 20.0;
-    private Integer guideX = null, guideY = null; private final long openedNs = System.nanoTime();
+    private Integer guideX = null, guideY = null;
+    private final long openedNs = System.nanoTime();
 
     public void setShiftHeld(boolean down) { this.shiftHeld = down; }
 
@@ -35,8 +36,8 @@ public class SharedHudEditor {
             for (int gy = stepY; gy < sh; gy += stepY) g.fill(0, gy, sw, gy + 1, 0x0AFFFFFF);
         }
 
-        if (guideX != null) g.fill(guideX.intValue(), 0, guideX.intValue() + 1, sh, ClientState.withAlpha(accent, 170));
-        if (guideY != null) g.fill(0, guideY.intValue(), sw, guideY.intValue() + 1, ClientState.withAlpha(accent, 170));
+        if (guideX != null) g.fill(guideX.intValue(), 0, guideX.intValue() + 1, sh, ClientState.withAlpha(accent, 185));
+        if (guideY != null) g.fill(0, guideY.intValue(), sw, guideY.intValue() + 1, ClientState.withAlpha(accent, 185));
 
         int globalRad = (int) Math.round(cfg.getDouble("global_hud_rounding", -1.0));
 
@@ -51,6 +52,7 @@ public class SharedHudEditor {
             boolean hov = mx >= bx && mx <= bx + bw && my >= by && my <= by + bh;
 
             if (sel) {
+                g.drawSoftShadow(bx - 2, by - 2, bw + 4, bh + 4, rad + 1);
                 g.drawRoundedOutline(bx - 2, by - 2, bw + 4, bh + 4, rad + 1, 1, "solid", accent, accent);
                 if (m.id.equals(primaryId)) {
                     g.drawCircleFilled(bx + bw + 1, by + bh + 1, 5, 0xFF09090B);
@@ -68,6 +70,18 @@ public class SharedHudEditor {
         }
 
         drawOrHandleTopPill(g, sw, mx, my, false, null, accent);
+    }
+
+    public boolean mouseScrolled(double scrollY) {
+        if (scrollY == 0.0 || primaryId == null) return false;
+        ClientConfig cfg = ClientConfig.get();
+        ClientConfig.HudModule m = cfg.hudModules.get(primaryId);
+        if (m == null || !m.enabled) return false;
+        pushUndo();
+        double delta = scrollY > 0 ? 0.05 : -0.05;
+        m.scale = Math.max(0.25, Math.min(4.0, Math.round((m.scale + delta) * 20.0) / 20.0));
+        cfg.save();
+        return true;
     }
 
     public boolean mouseClicked(UiBridge.UiDraw g, UiBridge.HudData d, int sw, int sh, double mx, double my, int button, Actions actions) {
@@ -151,8 +165,32 @@ public class SharedHudEditor {
                 if (ent.getKey().equals(draggingId) && cfg.getBool("hud_align_guides", true)) {
                     int[] b = SharedHudRenderer.getModulePixelBounds(g, d, dm, sw, sh, true);
                     int cx = b[0] + b[2] / 2, cy = b[1] + b[3] / 2;
-                    if (Math.abs(cx - sw / 2) <= 5) { guideX = Integer.valueOf(sw / 2); dm.x = Math.max(0.0, Math.min(1.0, dm.x + (sw / 2.0 - cx) / sw)); }
-                    if (Math.abs(cy - sh / 2) <= 5) { guideY = Integer.valueOf(sh / 2); dm.y = Math.max(0.0, Math.min(1.0, dm.y + (sh / 2.0 - cy) / sh)); }
+                    int snapDistX = 5, snapDistY = 5;
+                    int bestXDelta = 0, bestYDelta = 0;
+
+                    if (Math.abs(cx - sw / 2) <= snapDistX) { snapDistX = Math.abs(cx - sw / 2); guideX = Integer.valueOf(sw / 2); bestXDelta = sw / 2 - cx; }
+                    if (Math.abs(cy - sh / 2) <= snapDistY) { snapDistY = Math.abs(cy - sh / 2); guideY = Integer.valueOf(sh / 2); bestYDelta = sh / 2 - cy; }
+
+                    // Snap edges & centers to other enabled HUD modules
+                    for (ClientConfig.HudModule om : cfg.hudModules.values()) {
+                        if (!om.enabled || om.id.equals(dm.id) || selectedIds.contains(om.id)) continue;
+                        int[] ob = SharedHudRenderer.getModulePixelBounds(g, d, om, sw, sh, true);
+                        if (ob[2] <= 0 || ob[3] <= 0) continue;
+                        int[] myXs = {b[0], cx, b[0] + b[2]};
+                        int[] otXs = {ob[0], ob[0] + ob[2] / 2, ob[0] + ob[2]};
+                        for (int ax : myXs) for (int tx : otXs) {
+                            int diff = Math.abs(ax - tx);
+                            if (diff <= snapDistX) { snapDistX = diff; guideX = Integer.valueOf(tx); bestXDelta = tx - ax; }
+                        }
+                        int[] myYs = {b[1], cy, b[1] + b[3]};
+                        int[] otYs = {ob[1], ob[1] + ob[3] / 2, ob[1] + ob[3]};
+                        for (int ay : myYs) for (int ty : otYs) {
+                            int diff = Math.abs(ay - ty);
+                            if (diff <= snapDistY) { snapDistY = diff; guideY = Integer.valueOf(ty); bestYDelta = ty - ay; }
+                        }
+                    }
+                    if (guideX != null) dm.x = Math.max(0.0, Math.min(1.0, dm.x + bestXDelta / (double) sw));
+                    if (guideY != null) dm.y = Math.max(0.0, Math.min(1.0, dm.y + bestYDelta / (double) sh));
                 }
             }
             return true;
@@ -170,10 +208,10 @@ public class SharedHudEditor {
         if (primaryId == null && selectedIds.isEmpty()) return false;
         int step = shiftHeld ? 5 : 1;
         double dx = 0.0, dy = 0.0;
-        if (keyCode == 262) dx = step / Math.max(1.0, sw);       // RIGHT
-        else if (keyCode == 263) dx = -step / Math.max(1.0, sw); // LEFT
-        else if (keyCode == 264) dy = step / Math.max(1.0, sh);  // DOWN
-        else if (keyCode == 265) dy = -step / Math.max(1.0, sh); // UP
+        if (keyCode == 262) dx = step / Math.max(1.0, sw);
+        else if (keyCode == 263) dx = -step / Math.max(1.0, sw);
+        else if (keyCode == 264) dy = step / Math.max(1.0, sh);
+        else if (keyCode == 265) dy = -step / Math.max(1.0, sh);
         else return false;
 
         pushUndo();
@@ -220,14 +258,14 @@ public class SharedHudEditor {
     }
 
     private boolean drawOrHandleTopPill(UiBridge.UiDraw g, int sw, int mx, int my, boolean click, Actions actions, int accent) {
-        int pillW = Math.min(310, sw - 20), pillX = (sw - pillW) / 2, pillY = 6, pillH = 22;
+        int pillW = Math.min(340, sw - 20), pillX = (sw - pillW) / 2, pillY = 6, pillH = 22;
         if (click && (mx < pillX || mx > pillX + pillW || my < pillY || my > pillY + pillH)) return false;
 
         ClientConfig cfg = ClientConfig.get();
         ClientConfig.HudModule sel = primaryId == null ? null : cfg.hudModules.get(primaryId);
         if (!click) {
             g.drawRoundedRect(pillX, pillY, pillW, pillH, 3, 0xD809090B);
-            String hint = selectedIds.size() > 1 ? (selectedIds.size() + " sel") : (sel != null && sel.enabled ? (sel.label + " " + String.format("%.1fx", Double.valueOf(sel.scale))) : "Drag | RClick=Cfg");
+            String hint = selectedIds.size() > 1 ? (selectedIds.size() + " sel") : (sel != null && sel.enabled ? (sel.label + " " + String.format("%.2fx", Double.valueOf(sel.scale))) : "Drag | Scroll=Size | RClick=Cfg");
             g.text(hint, pillX + 9, pillY + 7, ClientState.UI_TEXT_MUTED, false);
         }
         int by = pillY + 3, rx = pillX + pillW - 4;

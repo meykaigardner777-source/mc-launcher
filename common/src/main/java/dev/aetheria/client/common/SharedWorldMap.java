@@ -164,7 +164,7 @@ public class SharedWorldMap {
                 g.text(wp.name, sx - nw / 2 + 4, sy + 8, 0xFFF4F4F5, false);
                 if (Math.abs(mx - sx) <= 8 && Math.abs(my - sy) <= 8) {
                     long dist = Math.round(Math.hypot(pos[0] - d.posX(), pos[2] - d.posZ()));
-                    hoverTooltip = "WP: " + wp.name + " (" + Math.round(pos[0]) + ", " + wp.y + ", " + Math.round(pos[2]) + ")  " + dist + "m";
+                    boolean hideC = wp.hideCoords || cfg.getBool("wp_hide_coords", false); hoverTooltip = "WP: " + wp.name + (hideC ? " (***, ***, ***)  " : (" (" + Math.round(pos[0]) + ", " + wp.y + ", " + Math.round(pos[2]) + ")  ")) + dist + "m";
                 }
             }
         }

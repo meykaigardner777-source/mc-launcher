@@ -100,6 +100,26 @@ public class AetheriaClientMod implements ClientModInitializer {
         }
 
         if (mc.player != null && mc.level != null) {
+            int killedId = ClientState.getLastAttackedEntityId();
+            if (killedId >= 0) {
+                net.minecraft.world.entity.Entity target = mc.level.getEntity(killedId);
+                if (target == null || !target.isAlive() || (target instanceof net.minecraft.world.entity.LivingEntity le && le.isDeadOrDying())) {
+                    ClientState.recordKill();
+                    ClientState.clearLastAttackedEntity();
+                }
+            }
+            if (cfg.getBool("wp_auto_clear_death", false) && !cfg.waypoints.isEmpty()) {
+                String curDim = mc.level.dimension().identifier().toString();
+                boolean changed = false;
+                for (int wi = cfg.waypoints.size() - 1; wi >= 0; wi--) {
+                    ClientConfig.Waypoint wp = cfg.waypoints.get(wi);
+                    if (wp.name != null && wp.name.startsWith("Death (") && curDim.equals(wp.dimension)) {
+                        double dist = Math.hypot(wp.x + 0.5 - mc.player.getX(), wp.z + 0.5 - mc.player.getZ());
+                        if (dist <= 6.0) { cfg.waypoints.remove(wi); changed = true; }
+                    }
+                }
+                if (changed) cfg.save();
+            }
             MapEngine.tick(mc);
             if (!cfg.getBool("perf_unfocused_fps", true) || mc.isWindowActive()) McBridge.emitWorldGizmos(mc);
         }

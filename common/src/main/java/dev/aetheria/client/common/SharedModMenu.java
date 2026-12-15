@@ -98,7 +98,10 @@ public class SharedModMenu {
     private float scrollPx = 0.0F, targetScrollPx = 0.0F, smoothScrollVel = 0.0F;
     private float sideIndY = -1.0F, modTabIndX = -1.0F, modTabIndW = 0.0F, setTabIndX = -1.0F, setTabIndW = 0.0F, pageFadeT = 1.0F;
     private boolean hsBgPanelOpen = false, psCfgPanelOpen = false;
-    private int maxScrollPx = 0, sliderX, sliderW, lastSw = 854;
+    private int maxScrollPx = 0, sliderX, sliderW, lastSw = 854, colorSqX, colorSqY, colorSqW, colorSqH, colorHueX, colorHueW, pxGridX, pxGridY;
+    private double lastMy = 0;
+    private final Map<String, Float> colorHueCache = new HashMap<String, Float>();
+    private boolean pxPaintVal = true;
     private double dragMenuScale = 1.0;
     private final long openedNs = System.nanoTime();
     private long lastFrameNs = System.nanoTime();
@@ -138,6 +141,7 @@ public class SharedModMenu {
         if (tStr > 0.01) baseTintRgb = ClientState.lerpColor(baseTintRgb, ClientState.parseHexColor(cfg.getString("ui_menu_bg_tint", "#101626"), baseTintRgb), (float) tStr);
         double bDim = Math.max(0.0, Math.min(0.85, cfg.getDouble("ui_menu_backdrop_dim", 0.42)));
         int bdCol = tStr > 0.01 ? ClientState.lerpColor(0xFF000000, baseTintRgb, (float) (tStr * 0.45)) : 0xFF000000;
+        if (cfg.getBool("ui_menu_blur", true)) g.blurBackground();
         g.fill(0, 0, sw, sh, ClientState.withAlpha(bdCol, Math.round((float) (bDim * 255.0) * ease)));
         if (Math.abs(scale - 1.0F) > 0.002F) { g.pushTransform((sw / 2.0F) * (1.0F - scale), (sh / 2.0F) * (1.0F - scale), scale); handleFrame(g, sw, sh, umx, umy, false, hostActions); g.popTransform(); }
         else handleFrame(g, sw, sh, umx, umy, false, hostActions);
@@ -155,10 +159,16 @@ public class SharedModMenu {
         int umy = (int) Math.round((my - sh / 2.0) / ms + sh / 2.0);
         return handleFrame(g, sw, sh, umx, umy, true, actions);
     }
-    public boolean mouseDragged(double mx) {
+    public boolean mouseDragged(double mx) { return mouseDragged(mx, lastMy); }
+    public boolean mouseDragged(double mx, double my) {
+        this.lastMy = my;
         if (activeSliderId == null) return false;
         double ms = Math.max(0.70, Math.min(1.45, dragMenuScale));
         int umx = (int) Math.round((mx - lastSw / 2.0) / ms + lastSw / 2.0);
+        int umy = (int) Math.round((my - 240.0) / ms + 240.0);
+        if (activeSliderId.startsWith("hsb_sq:")) { applyColorSquare(activeSliderId.substring(7), umx, (int) Math.round(my)); return true; }
+        if (activeSliderId.startsWith("hsb_hue:")) { applyColorHue(activeSliderId.substring(8), umx); return true; }
+        if ("px_paint".equals(activeSliderId)) { applyCrosshairPaintDrag(umx, (int) Math.round(my)); return true; }
         applySliderValue(activeSliderId, umx);
         return true;
     }
@@ -186,7 +196,25 @@ public class SharedModMenu {
         return null;
     }
 
-    public boolean keyPressedCode(int keyCode) {
+    public boolean keyPressedCode(int keyCode) { return keyPressedCode(keyCode, false); }
+    public boolean keyPressedCode(int keyCode, boolean ctrlDown) {
+        if (ctrlDown && listeningKeyOptId == null) {
+            if (keyCode == 86 && uiHostBridge != null) {
+                String clip = uiHostBridge.clipboardText();
+                if (clip != null && !clip.isEmpty()) {
+                    for (int i = 0; i < clip.length(); i++) charTyped(clip.charAt(i));
+                    return true;
+                }
+            }
+            if (keyCode == 65) {
+                if (searchFocused) { searchQuery = ""; resetScroll(); return true; }
+                if (seedInputFocused) { seedInput = ""; return true; }
+                if (accountInputFocused) { accountInput = ""; return true; }
+                if (msaInputFocused) { msaInput = ""; return true; }
+                if (waypointInputFocused) { waypointNameInput = ""; return true; }
+                if (titleTextFocused) { titleTextBuf = ""; return true; }
+            }
+        }
         if (listeningKeyOptId != null) {
             if (keyCode == 256) { listeningKeyOptId = null; return true; }
             if (keyCode == 259 || keyCode == 261) { ClientConfig.get().setOption(listeningKeyOptId, "NONE"); listeningKeyOptId = null; return true; }
@@ -527,7 +555,9 @@ public class SharedModMenu {
         boolean ad = cfg.getBool("wp_auto_death", true);
         if (drawBtn(g, "wp_f_death", cx + 222, fy, 102, 18, 5, "AutoDeath: " + (ad ? "ON" : "OFF"), ad ? ClientState.withAlpha(accent, 40) : 0xFF1A1A24, ClientState.UI_TEXT, false, mx, my, click)) { cfg.setOption("wp_auto_death", Boolean.valueOf(!ad)); return true; }
         boolean ns = cfg.getBool("wp_nether_sync", true);
-        if (drawBtn(g, "wp_f_nether", cx + 330, fy, 92, 18, 5, "Nether 8:1: " + (ns ? "ON" : "OFF"), ns ? ClientState.withAlpha(accent, 40) : 0xFF1A1A24, ClientState.UI_TEXT, false, mx, my, click)) { cfg.setOption("wp_nether_sync", Boolean.valueOf(!ns)); return true; }
+        if (drawBtn(g, "wp_f_nether", cx + 330, fy, 88, 18, 5, "Nether: " + (ns ? "ON" : "OFF"), ns ? ClientState.withAlpha(accent, 40) : 0xFF1A1A24, ClientState.UI_TEXT, false, mx, my, click)) { cfg.setOption("wp_nether_sync", Boolean.valueOf(!ns)); return true; }
+        boolean hc = cfg.getBool("wp_hide_coords", false);
+        if (drawBtn(g, "wp_f_nocds", cx + 424, fy, 84, 18, 5, "NoCds: " + (hc ? "ON" : "OFF"), hc ? 0xFF3B1A1E : 0xFF1A1A24, hc ? 0xFFFCA5A5 : ClientState.UI_TEXT, false, mx, my, click)) { cfg.setOption("wp_hide_coords", Boolean.valueOf(!hc)); return true; }
 
         List<ClientConfig.Waypoint> shown = new ArrayList<ClientConfig.Waypoint>();
         for (int i = 0; i < cfg.waypoints.size(); i++) {
@@ -597,6 +627,14 @@ public class SharedModMenu {
         });
         rows.add(sliderRow("Corner Roundness", "Individual card roundness for this waypoint (0-20px)", "wp_rad:" + wp.id, 0, 20, 1, true));
         rows.add(sliderRow("Waypoint Size", "Scale this waypoint in-world (0.40x-2.50x)", "wp_scale:" + wp.id, 0.40, 2.50, 0.05, false));
+        rows.add(new SettingRow() {
+            @Override public int height() { return 36; }
+            @Override public boolean renderOrHandle(UiBridge.UiDraw g2, int x, int y, int w, int mx2, int my2, boolean ck, int ac, int afg, int mr) {
+                if (!ck) { g2.drawGlassCard(x, y, w, 36, mr, 0xFF14141B, ClientState.UI_BORDER); g2.text("No-See (Hide Coords)", x + 12, y + 8, ClientState.UI_TEXT, false); g2.text("Hide X, Y, Z coordinates for this waypoint", x + 12, y + 20, ClientState.UI_TEXT_DIM, false); }
+                if (drawSwitch(g2, "wp_hc_" + wp.id, x + w - 48, y + 9, 38, 18, wp.hideCoords, ac, afg, mx2, my2, ck)) { wp.hideCoords = !wp.hideCoords; ClientConfig.get().save(); return true; }
+                return false;
+            }
+        });
         rows.add(colorRow("Exact Waypoint Color", "wp:" + wp.id));
         rows.add(wpCoordRow(wp, "X Coordinate", "x"));
         rows.add(wpCoordRow(wp, "Y Coordinate", "y"));
@@ -1468,7 +1506,15 @@ public class SharedModMenu {
                 rows.add(sliderRow("Mod Menu Scale", "Scale Mod Menu (0.70x - 1.45x)", "ui_menu_scale", 0.70, 1.45, 0.05, false));
                 rows.add(sliderRow("Inventory Scale", "Scale Inventory & Containers (0.60x - 1.40x)", "ui_inventory_scale", 0.60, 1.40, 0.05, false));
                 rows.add(boolRow("Clean Sans-Serif Font", "Smooth crisp non-Minecrafty font", "ui_clean_font", true));
-                rows.add(boolRow("Custom Server List", "Animated server browser synced with servers.dat", "ui_custom_servers", true));
+                rows.add(boolRow("World Backdrop Blur", "Gaussian blur behind Aetheria menus", "ui_menu_blur", true));
+                rows.add(boolRow("Custom Server List", "Animated server browser with mod & banner support", "ui_custom_servers", true));
+                rows.add(boolRow("Custom Loading Screens", "Aetheria connecting & chunk loading screens", "ui_custom_loading", true));
+                rows.add(boolRow("Custom Options Hub", "Aetheria main MC options menu", "ui_custom_options", true));
+                rows.add(boolRow("Custom Video Settings", "Aetheria video screen (+ Sodium/Iris buttons)", "ui_custom_video", true));
+                rows.add(boolRow("Prefer Sodium Video", "Jump straight to Sodium instead of Aetheria Video", "ui_video_prefer_sodium", false));
+                rows.add(boolRow("Custom Sound Settings", "Aetheria audio & volume sliders screen", "ui_custom_sound", true));
+                rows.add(boolRow("Custom Controls & Binds", "Aetheria mouse & searchable keybinds screen", "ui_custom_controls", true));
+                rows.add(boolRow("Custom Skin Customization", "Aetheria 3D skin layers & cape screen", "ui_custom_skin", true));
                 rows.add(actionRow("Homescreen & Panorama", "Open 3D Panorama & 20-widget customizer", "homescreen_cfg"));
                 rows.add(actionRow("Pause (ESC) Screen", "Open Pause Screen layout & 22-widget customizer", "pausescreen_cfg"));
             }
@@ -1720,11 +1766,14 @@ public class SharedModMenu {
                 String st = (wp.style == null || wp.style.isEmpty() || "global".equalsIgnoreCase(wp.style)) ? "" : (" [" + wp.style.toUpperCase() + "]");
                 if (!click) {
                     g.drawGlassCard(x, y, w, 38, menuRad, 0xFF14141B, wp.enabled ? col : ClientState.UI_BORDER);
-                    g.text(wp.x + ", " + wp.y + ", " + wp.z + " \u2022 " + wp.dimension.replace("minecraft:", "") + st, x + 30, y + 22, ClientState.UI_TEXT_DIM, false);
+                    boolean hideC = wp.hideCoords || ClientConfig.get().getBool("wp_hide_coords", false);
+                    String cTxt = hideC ? "***, ***, ***" : (wp.x + ", " + wp.y + ", " + wp.z);
+                    g.text(cTxt + " \u2022 " + wp.dimension.replace("minecraft:", "") + st, x + 30, y + 22, ClientState.UI_TEXT_DIM, false);
                 }
                 if (mx >= x + 6 && mx <= x + 24 && my >= y + 9 && my <= y + 29) { hoveredTooltip = "Cycle Waypoint Color"; if (click) { g.playClickSound(); ClientConfig.get().cycleWaypointColor(wp); return true; } }
                 if (!click) g.drawCircleFilled(x + 15, y + 19, 6, col);
                 if (drawBtn(g, "wpn_" + wp.id, x + 28, y + 5, 88, 15, 4, wp.name, 0xFF1E1E28, ClientState.UI_TEXT, false, mx, my, click)) { int idx = 0; for (int i = 0; i < WP_NAME_PRESETS.length; i++) if (WP_NAME_PRESETS[i].equalsIgnoreCase(wp.name)) idx = (i + 1) % WP_NAME_PRESETS.length; wp.name = WP_NAME_PRESETS[idx]; ClientConfig.get().save(); return true; }
+                if (drawBtn(g, "wpns_" + wp.id, x + w - 172, y + 10, 44, 18, 4, wp.hideCoords ? "Hidden" : "NoSee", wp.hideCoords ? 0xFF3B1A1E : 0xFF191922, wp.hideCoords ? 0xFFFCA5A5 : ClientState.UI_TEXT_MUTED, false, mx, my, click)) { wp.hideCoords = !wp.hideCoords; ClientConfig.get().save(); return true; }
                 if (drawBtn(g, "wpcfg_" + wp.id, x + w - 122, y + 10, 34, 18, 4, "Cfg", 0xFF1E1E28, ClientState.UI_TEXT, false, mx, my, click)) { editingWaypointId = wp.id; editingWpField = ""; wpEditBuf = ""; resetScroll(); return true; }
                 if (drawSwitch(g, "wpt_" + wp.id, x + w - 82, y + 10, 38, 18, wp.enabled, accent, accentFg, mx, my, click)) { wp.enabled = !wp.enabled; ClientConfig.get().save(); return true; }
                 if (drawBtn(g, "wpd_" + wp.id, x + w - 38, y + 10, 28, 18, 4, "Del", 0xFF3B1A1E, 0xFFFFFFFF, false, mx, my, click)) { ClientConfig.get().removeWaypoint(wp.id); return true; }
@@ -1751,6 +1800,7 @@ public class SharedModMenu {
             @Override public boolean renderOrHandle(UiBridge.UiDraw g, int x, int y, int w, int mx, int my, boolean click, int accent, int accentFg, int menuRad) {
                 boolean active = name.equalsIgnoreCase(ClientConfig.get().activeProfile);
                 if (!click) { g.drawGlassCard(x, y, w, 38, menuRad, 0xFF14141B, active ? accent : ClientState.UI_BORDER); g.text(name + " Profile", x + 12, y + 8, ClientState.UI_TEXT, false); g.text(trimToWidth(g, desc, w - 105), x + 12, y + 21, ClientState.UI_TEXT_MUTED, false); }
+                if (drawBtn(g, "prst_" + name, x + w - 126, y + 9, 44, 20, Math.max(2, menuRad / 2), "Reset", 0xFF28181D, ClientState.UI_TEXT_MUTED, false, mx, my, click)) { ClientConfig.get().resetProfileToFactory(name); return true; }
                 if (drawBtn(g, "prof_" + name, x + w - 76, y + 9, 66, 20, Math.max(2, menuRad / 2), active ? "ACTIVE" : "Apply", active ? accent : 0xFF1E1E28, active ? accentFg : ClientState.UI_TEXT, active, mx, my, click)) { ClientConfig.get().applyProfilePreset(name); return true; }
                 return false;
             }
@@ -1837,34 +1887,92 @@ public class SharedModMenu {
             }
         };
     }
+    private void applyColorSquare(String target, int mx, int my) {
+        float sat = Math.max(0.0F, Math.min(1.0F, (mx - colorSqX) / (float) Math.max(1, colorSqW)));
+        float bri = Math.max(0.0F, Math.min(1.0F, 1.0F - (my - colorSqY) / (float) Math.max(1, colorSqH)));
+        Float ch = colorHueCache.get(target);
+        float hue = ch != null ? ch.floatValue() : ClientState.rgbToHsb(readColorTarget(target))[0];
+        colorHueCache.put(target, Float.valueOf(hue));
+        writeColorTarget(target, ClientState.toHexColor(ClientState.hsbToRgb(hue, sat, bri)));
+    }
+    private void applyColorHue(String target, int mx) {
+        float hue = Math.max(0.0F, Math.min(0.999F, (mx - colorHueX) / (float) Math.max(1, colorHueW)));
+        colorHueCache.put(target, Float.valueOf(hue));
+        float[] cur = ClientState.rgbToHsb(readColorTarget(target));
+        writeColorTarget(target, ClientState.toHexColor(ClientState.hsbToRgb(hue, Math.max(0.15F, cur[1]), Math.max(0.25F, cur[2]))));
+    }
     private SettingRow colorRow(final String label, final String target) {
         return new SettingRow() {
-            @Override public int height() { return 60; }
+            @Override public int height() { return 102; }
             @Override public boolean renderOrHandle(UiBridge.UiDraw g, int x, int y, int w, int mx, int my, boolean click, int accent, int accentFg, int menuRad) {
                 int curArgb = readColorTarget(target); String hex = ClientState.toHexColor(curArgb);
-                if (!click) { g.drawGlassCard(x, y, w, 60, menuRad, ClientState.getThemeCardBg(), ClientState.getThemeBorder()); g.text(label + "  " + hex.toUpperCase(), x + 12, y + 7, ClientState.UI_TEXT, false); g.drawCircleFilled(x + w - 16, y + 11, 5, curArgb); }
-                if (drawBtn(g, "cpst_" + target, x + w - 66, y + 5, 40, 14, 3, "Paste", 0xFF1E1E28, ClientState.UI_TEXT_MUTED, false, mx, my, click)) {
+                float[] hsb = ClientState.rgbToHsb(curArgb);
+                float hue = (hsb[1] > 0.02F) ? hsb[0] : (colorHueCache.containsKey(target) ? colorHueCache.get(target).floatValue() : 0.55F);
+                int sqX = x + 12, sqY = y + 24, sqW = Math.min(148, w / 2 - 12), sqH = 54;
+                int hueX = sqX, hueY = y + 83, hueW = sqW, hueH = 9;
+                if (!click) {
+                    g.drawGlassCard(x, y, w, 102, menuRad, ClientState.getThemeCardBg(), ClientState.getThemeBorder());
+                    g.text(label + "  " + hex.toUpperCase(), x + 12, y + 7, ClientState.UI_TEXT, false);
+                    g.drawCircleFilled(x + w - 16, y + 11, 5, curArgb);
+                    int cols = 22, rows = 10;
+                    for (int r = 0; r < rows; r++) {
+                        float bri = 1.0F - (r + 0.5F) / rows;
+                        int y0 = sqY + (r * sqH) / rows, y1 = sqY + ((r + 1) * sqH) / rows;
+                        for (int c = 0; c < cols; c++) {
+                            float sat = (c + 0.5F) / cols;
+                            int x0 = sqX + (c * sqW) / cols, x1 = sqX + ((c + 1) * sqW) / cols;
+                            g.fill(x0, y0, x1, y1, ClientState.hsbToRgb(hue, sat, bri));
+                        }
+                    }
+                    g.drawBorder(sqX, sqY, sqW, sqH, ClientState.UI_BORDER_HOV);
+                    int dotX = sqX + Math.round(hsb[1] * sqW), dotY = sqY + Math.round((1.0F - hsb[2]) * sqH);
+                    g.drawCircleFilled(dotX, dotY, 4, 0xFF09090B);
+                    g.drawCircle(dotX, dotY, 4, 1, 0xFFFFFFFF);
+
+                    int hSteps = 28;
+                    for (int i = 0; i < hSteps; i++) {
+                        int x0 = hueX + (i * hueW) / hSteps, x1 = hueX + ((i + 1) * hueW) / hSteps;
+                        g.fill(x0, hueY, x1, hueY + hueH, ClientState.hsbToRgb(i / (float) hSteps, 0.95F, 1.0F));
+                    }
+                    g.drawBorder(hueX, hueY, hueW, hueH, ClientState.UI_BORDER_HOV);
+                    int hx = hueX + Math.round(hue * hueW);
+                    g.fill(hx - 1, hueY - 2, hx + 2, hueY + hueH + 2, 0xFFFFFFFF);
+                } else {
+                    if (mx >= sqX && mx <= sqX + sqW && my >= sqY && my <= sqY + sqH) {
+                        g.playClickSound();
+                        colorSqX = sqX; colorSqY = sqY; colorSqW = sqW; colorSqH = sqH;
+                        activeSliderId = "hsb_sq:" + target;
+                        applyColorSquare(target, mx, my);
+                        return true;
+                    }
+                    if (mx >= hueX && mx <= hueX + hueW && my >= hueY - 3 && my <= hueY + hueH + 3) {
+                        g.playClickSound();
+                        colorHueX = hueX; colorHueW = hueW;
+                        activeSliderId = "hsb_hue:" + target;
+                        applyColorHue(target, mx);
+                        return true;
+                    }
+                }
+                if (drawBtn(g, "ccpy_" + target, x + w - 110, y + 5, 38, 14, 3, "Copy", 0xFF1E1E28, ClientState.UI_TEXT_MUTED, false, mx, my, click)) {
+                    g.setClipboardText(hex.toUpperCase()); return true;
+                }
+                if (drawBtn(g, "cpst_" + target, x + w - 68, y + 5, 40, 14, 3, "Paste", 0xFF1E1E28, ClientState.UI_TEXT_MUTED, false, mx, my, click)) {
                     String clip = g.clipboardText();
                     if (clip != null) {
                         String cHex = clip.trim().replace("#", "");
                         if (cHex.length() == 6) {
-                            try { Integer.parseInt(cHex, 16); writeColorTarget(target, "#" + cHex.toLowerCase()); } catch (Exception ignored) {}
+                            try { Integer.parseInt(cHex, 16); colorHueCache.remove(target); writeColorTarget(target, "#" + cHex.toLowerCase()); } catch (Exception ignored) {}
                         }
                     }
                     return true;
                 }
-                int sx = x + 14, sy = y + 26;
+                int swStartX = sqX + sqW + 14, sx = swStartX, sy = y + 32;
+                int perRow = Math.max(4, (x + w - 14 - swStartX) / 20);
                 for (int i = 0; i < SWATCHES.length; i++) {
                     int swCol = ClientState.parseHexColor(SWATCHES[i], 0xFFFFFFFF); boolean sel = SWATCHES[i].equalsIgnoreCase(hex);
                     if (!click) { if (sel) g.drawCircleFilled(sx, sy, 7, accent); g.drawCircleFilled(sx, sy, 5, swCol); }
-                    else if (mx >= sx - 6 && mx <= sx + 6 && my >= sy - 6 && my <= sy + 6) { g.playClickSound(); writeColorTarget(target, SWATCHES[i]); return true; }
-                    sx += 18;
-                }
-                int rgbW = (w - 36) / 3; String[] chIds = {"rgb_r:" + target, "rgb_g:" + target, "rgb_b:" + target}; int[] chCols = {0xFFEF4444, 0xFF10B981, 0xFF3B82F6}, chVals = {(curArgb >>> 16) & 0xFF, (curArgb >>> 8) & 0xFF, curArgb & 0xFF};
-                for (int c = 0; c < 3; c++) {
-                    int rx = x + 12 + c * (rgbW + 6), ry = y + 46;
-                    if (!click) { g.drawRoundedRect(rx, ry, rgbW, 4, 2, ClientState.UI_BORDER); int fw = (int) Math.round(rgbW * (chVals[c] / 255.0)); if (fw > 2) g.drawRoundedRect(rx, ry, fw, 4, 2, chCols[c]); g.drawCircleFilled(rx + fw, ry + 2, 4, ClientState.UI_TEXT); }
-                    else if (mx >= rx - 4 && mx <= rx + rgbW + 4 && my >= ry - 6 && my <= ry + 10) { activeSliderId = chIds[c]; sliderX = rx; sliderW = rgbW; sliderMin = 0; sliderMax = 255; sliderStep = 1; applySliderValue(chIds[c], mx); return true; }
+                    else if (mx >= sx - 6 && mx <= sx + 6 && my >= sy - 6 && my <= sy + 6) { g.playClickSound(); colorHueCache.remove(target); writeColorTarget(target, SWATCHES[i]); return true; }
+                    if ((i + 1) % perRow == 0) { sx = swStartX; sy += 22; } else sx += 20;
                 }
                 return false;
             }
@@ -1904,9 +2012,7 @@ public class SharedModMenu {
                         if (mx >= cx0 && mx < cx0 + cell && my >= cy0 && my < cy0 + cell) g.drawBorder(cx0, cy0, cell - 1, cell - 1, accent);
                     }
                 } else if (mx >= gx && mx < gx + gridPx && my >= gy && my < gy + gridPx) {
-                    g.playClickSound(); int col = (mx - gx) / cell, row = (my - gy) / cell; char[] arr = pixels.toCharArray(); char nv = arr[row * n + col] == '1' ? '0' : '1'; arr[row * n + col] = nv;
-                    if (pixelMirrorX) arr[row * n + (n - 1 - col)] = nv; if (pixelMirrorY) arr[(n - 1 - row) * n + col] = nv; if (pixelMirrorX && pixelMirrorY) arr[(n - 1 - row) * n + (n - 1 - col)] = nv;
-                    cfg.setOption(optKey, new String(arr)); return true;
+                    g.playClickSound(); pxGridX = gx; pxGridY = gy; int col = (mx - gx) / cell, row = (my - gy) / cell; char[] arr = pixels.toCharArray(); pxPaintVal = arr[row * n + col] != '1'; activeSliderId = "px_paint"; paintCrosshairCell(arr, n, row, col, pxPaintVal ? '1' : '0'); cfg.setOption(optKey, new String(arr)); return true;
                 }
                 int rx = gx + gridPx + 14, bw = Math.min(136, Math.max(90, w - (rx - x) - 12)), halfBw = (bw - 4) / 2, rBtn = Math.max(2, menuRad / 2);
                 if (drawBtn(g, "px_mode", rx, gy, bw, 20, rBtn, editingTargetPixels ? "Edit: IN VIEW" : "Edit: DEFAULT", editingTargetPixels ? 0xFF7F1D1D : ClientState.withAlpha(accent, 45), ClientState.UI_TEXT, false, mx, my, click)) { editingTargetPixels = !editingTargetPixels; return true; }
@@ -1921,6 +2027,22 @@ public class SharedModMenu {
                 return false;
             }
         };
+    }
+    private void paintCrosshairCell(char[] arr, int n, int row, int col, char nv) {
+        if (row < 0 || row >= n || col < 0 || col >= n) return;
+        arr[row * n + col] = nv;
+        if (pixelMirrorX) arr[row * n + (n - 1 - col)] = nv;
+        if (pixelMirrorY) arr[(n - 1 - row) * n + col] = nv;
+        if (pixelMirrorX && pixelMirrorY) arr[(n - 1 - row) * n + (n - 1 - col)] = nv;
+    }
+    private void applyCrosshairPaintDrag(int mx, int my) {
+        int n = SharedHudRenderer.XHAIR_GRID_SIZE, cell = 10;
+        if (mx < pxGridX || mx >= pxGridX + n * cell || my < pxGridY || my >= pxGridY + n * cell) return;
+        String optKey = editingTargetPixels ? "pvp_xhair_target_custom_pixels" : "pvp_xhair_custom_pixels";
+        String pixels = normalizePixelGrid(ClientConfig.get().getString(optKey, editingTargetPixels ? SharedHudRenderer.DEFAULT_TARGET_CUSTOM_PIXELS : SharedHudRenderer.DEFAULT_CUSTOM_PIXELS), n);
+        char[] arr = pixels.toCharArray();
+        paintCrosshairCell(arr, n, (my - pxGridY) / cell, (mx - pxGridX) / cell, pxPaintVal ? '1' : '0');
+        ClientConfig.get().setOption(optKey, new String(arr));
     }
     private String normalizePixelGrid(String raw, int n) { int len = n * n; char[] out = new char[len]; Arrays.fill(out, '0'); if (raw != null) { int copy = Math.min(len, raw.length()); for (int i = 0; i < copy; i++) if (raw.charAt(i) == '1') out[i] = '1'; } return new String(out); }
     private SettingRow seedInputRow() {

@@ -11,6 +11,7 @@ public final class UiBridge {
         default void pushTransform(float tx, float ty, float sx, float sy) { pushTransform(tx, ty, (sx + sy) * 0.5F); }
         void popTransform();
 
+        default void blurBackground() {}
         default void playClickSound() {}
         default String currentUsername() { return "Player"; }
         default String currentUuid() { return ""; }
@@ -31,6 +32,11 @@ public final class UiBridge {
         default int[] pickDioramaBlock(int sw, int sh, int mx, int my, double targetX, double targetY, double targetZ, double yawDeg, double pitchDeg, double distance, double fovDeg) { return null; }
         default String getDioramaBlockName(int wx, int wy, int wz) { return ""; }
         default int getSurfaceYAt(int wx, int wz, int fallbackY) { return fallbackY; }
+
+        default boolean renderServerIcon(String address, int x, int y, int size) { return false; }
+        default String getLiveServerMotd(String address) { return null; }
+        default boolean supportsPlayerHead() { return false; }
+        default void drawPlayerHead(String name, String uuid, int x, int y, int size) {}
 
         default boolean supportsStructureIcons() { return false; }
         default void drawStructureIcon(String type, int x, int y, float scale, boolean dimmed) {}
@@ -175,8 +181,19 @@ public final class UiBridge {
             if (borderThick > 0 && ((borderArgb >>> 24) & 0xFF) > 0) drawRoundedOutline(x, y, w, h, radius, borderThick, borderStyle, borderArgb, borderArgb2);
         }
 
-        default void drawSoftShadow(int x, int y, int w, int h, int radius) {}
-        default void drawSoftShadow(int x, int y, int w, int h, int radius, int offX, int offY, int blur, int col) {}
+        default void drawSoftShadow(int x, int y, int w, int h, int radius) {
+            drawSoftShadow(x, y, w, h, radius, 0, 3, 6, 0x44000000);
+        }
+        default void drawSoftShadow(int x, int y, int w, int h, int radius, int offX, int offY, int blur, int col) {
+            int baseA = (col >>> 24) & 0xFF;
+            if (baseA <= 0 || blur <= 0) return;
+            int rgb = col & 0x00FFFFFF;
+            int steps = Math.max(2, Math.min(4, blur / 2));
+            for (int i = steps; i >= 1; i--) {
+                int a = Math.max(4, (baseA * (steps - i + 1)) / (steps * 2));
+                drawRoundedRect(x + offX - i, y + offY - i / 2, w + i * 2, h + i * 2, radius + i, (a << 24) | rgb);
+            }
+        }
         default void drawCircleFilled(int cx, int cy, int r, int argb) { drawRoundedRect(cx - r, cy - r, r * 2, r * 2, r, argb); }
         default void drawCircle(int cx, int cy, int r, int t, int col) { drawRoundedOutline(cx - r, cy - r, r * 2, r * 2, r, t, "solid", col, col); }
 
