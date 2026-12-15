@@ -26,6 +26,12 @@ public class ItemInHandRendererMixin {
     @Unique
     private static void aetheria$applyTransform(PoseStack ps, boolean isMain, ItemStack stack, boolean isBlocking) {
         ClientConfig cfg = ClientConfig.get();
+        if (cfg.getBool("amb_enabled", true) && cfg.getBool("amb_hand_physics", true)) {
+            long t = System.currentTimeMillis();
+            double bx = Math.cos(t * 0.0012) * 0.0035;
+            double by = Math.sin(t * 0.0024) * 0.0065;
+            ps.translate(isMain ? bx : -bx, by, 0.0);
+        }
         if (cfg.getBool("vm_enabled", false)) {
             double vx = cfg.getDouble(isMain ? "vm_main_x" : "vm_off_x", 0.0);
             double vy = cfg.getDouble(isMain ? "vm_main_y" : "vm_off_y", 0.0);

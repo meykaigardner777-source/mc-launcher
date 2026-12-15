@@ -80,17 +80,30 @@ public final class DioramaEngine {
             int cnt = layerCount[idx] & 0xFF;
             return cnt > 0 ? topY[idx * MAX_LAYERS] : Short.MIN_VALUE;
         }
+
+        public int lowestTopY(int idx) {
+            int cnt = layerCount[idx] & 0xFF;
+            return cnt > 0 ? topY[idx * MAX_LAYERS + (cnt - 1)] : Short.MIN_VALUE;
+        }
+
         public short primaryMat(int idx) {
             int cnt = layerCount[idx] & 0xFF;
             return cnt > 0 ? matId[idx * MAX_LAYERS] : 0;
+        }
+
+        public int occludingTopAt(int idx, int targetTopY) {
+            int cnt = layerCount[idx] & 0xFF;
+            for (int li = 0; li < cnt; li++) {
+                int off = idx * MAX_LAYERS + li;
+                if (topY[off] >= targetTopY && botY[off] <= targetTopY) return topY[off];
+            }
+            return lowestTopY(idx);
         }
     }
 
     public static final class ChunkMesh {
         public final int quadCount;
-        // Per quad: x0,y0,z0, x1,y1,z1, x2,y2,z2, x3,y3,z3 (12 floats)
         public final float[] verts;
-        // Per quad: matId, faceDir (0=top,1=bot,2=N,3=S,4=W,5=E,6=water), tintRgb, blockLight
         public final int[] meta;
         ChunkMesh(int quadCount, float[] verts, int[] meta) {
             this.quadCount = quadCount; this.verts = verts; this.meta = meta;
@@ -98,7 +111,6 @@ public final class DioramaEngine {
     }
 
     static {
-        // Reserve ID 0 for Air
         PALETTE.add(new BlockVisual("Air", new int[256], new int[256], 0, false, false));
     }
 
@@ -221,8 +233,11 @@ public final class DioramaEngine {
     }
 
     public static ChunkMesh buildChunkMesh(Chunk3D ch, int cx, int cz) {
+        return buildChunkMesh(ch, cx, cz, null, null, null, null);
+    }
+
+    public static ChunkMesh buildChunkMesh(Chunk3D ch, int cx, int cz, Chunk3D chN, Chunk3D chS, Chunk3D chW, Chunk3D chE) {
         int baseX = cx << 4, baseZ = cz << 4;
-        // Estimate capacity: ~1200 quads typical
         int cap = 1600;
         float[] verts = new float[cap * 12];
         int[] meta = new int[cap * 4];
@@ -243,46 +258,47 @@ public final class DioramaEngine {
                     if (mId <= 0 || tY < bY) continue;
                     int blkL = ch.light[off] & 0xFF;
 
-                    // Top face (y = tY + 1)
                     if (q >= cap) { cap *= 2; verts = Arrays.copyOf(verts, cap * 12); meta = Arrays.copyOf(meta, cap * 4); }
                     putQuad(verts, meta, q++, wx, tY + 1, wz + 1, wx + 1, tY + 1, wz + 1, wx + 1, tY + 1, wz, wx, tY + 1, wz, mId, 0, tint, blkL);
 
-                    // Bottom face (only if elevated span so looking up under roofs/trees shows undersides!)
-                    if (li < cnt - 1 || bY > tY - 6) {
+                    if (li < cnt - 1 || bY > tY - 24) {
                         if (q >= cap) { cap *= 2; verts = Arrays.copyOf(verts, cap * 12); meta = Arrays.copyOf(meta, cap * 4); }
                         putQuad(verts, meta, q++, wx, bY, wz, wx + 1, bY, wz, wx + 1, bY, wz + 1, wx, bY, wz + 1, mId, 1, tint, blkL);
                     }
 
-                    // Side faces against neighbors (clamp height to keep face count super lean!)
-                    int minSideY = Math.max(bY, tY - 12);
-                    int nN = (lz > 0) ? ch.primaryTopY(((lz - 1) << 4) | lx) : Integer.MIN_VALUE;
-                    int nS = (lz < 15) ? ch.primaryTopY(((lz + 1) << 4) | lx) : Integer.MIN_VALUE;
-                    int nW = (lx > 0) ? ch.primaryTopY((lz << 4) | (lx - 1)) : Integer.MIN_VALUE;
-                    int nE = (lx < 15) ? ch.primaryTopY((lz << 4) | (lx + 1)) : Integer.MIN_VALUE;
+                    // Watertight neighbor lookups across chunk borders
+                    int nN = (lz > 0) ? ch.occludingTopAt(((lz - 1) << 4) | lx, tY)
+                                      : (chN != null ? chN.occludingTopAt((15 << 4) | lx, tY) : Integer.MIN_VALUE);
+                    int nS = (lz < 15) ? ch.occludingTopAt(((lz + 1) << 4) | lx, tY)
+                                       : (chS != null ? chS.occludingTopAt(lx, tY) : Integer.MIN_VALUE);
+                    int nW = (lx > 0) ? ch.occludingTopAt((lz << 4) | (lx - 1), tY)
+                                      : (chW != null ? chW.occludingTopAt((lz << 4) | 15, tY) : Integer.MIN_VALUE);
+                    int nE = (lx < 15) ? ch.occludingTopAt((lz << 4) | (lx + 1), tY)
+                                       : (chE != null ? chE.occludingTopAt(lz << 4, tY) : Integer.MIN_VALUE);
 
                     if (nN < tY) {
-                        int yb = Math.max(minSideY, nN == Integer.MIN_VALUE ? (tY - 4) : (nN + 1));
+                        int yb = Math.max(bY, nN == Integer.MIN_VALUE ? bY : (nN + 1));
                         if (yb <= tY) {
                             if (q >= cap) { cap *= 2; verts = Arrays.copyOf(verts, cap * 12); meta = Arrays.copyOf(meta, cap * 4); }
                             putQuad(verts, meta, q++, wx, yb, wz, wx + 1, yb, wz, wx + 1, tY + 1, wz, wx, tY + 1, wz, mId, 2, tint, blkL);
                         }
                     }
                     if (nS < tY) {
-                        int yb = Math.max(minSideY, nS == Integer.MIN_VALUE ? (tY - 4) : (nS + 1));
+                        int yb = Math.max(bY, nS == Integer.MIN_VALUE ? bY : (nS + 1));
                         if (yb <= tY) {
                             if (q >= cap) { cap *= 2; verts = Arrays.copyOf(verts, cap * 12); meta = Arrays.copyOf(meta, cap * 4); }
                             putQuad(verts, meta, q++, wx + 1, yb, wz + 1, wx, yb, wz + 1, wx, tY + 1, wz + 1, wx + 1, tY + 1, wz + 1, mId, 3, tint, blkL);
                         }
                     }
                     if (nW < tY) {
-                        int yb = Math.max(minSideY, nW == Integer.MIN_VALUE ? (tY - 4) : (nW + 1));
+                        int yb = Math.max(bY, nW == Integer.MIN_VALUE ? bY : (nW + 1));
                         if (yb <= tY) {
                             if (q >= cap) { cap *= 2; verts = Arrays.copyOf(verts, cap * 12); meta = Arrays.copyOf(meta, cap * 4); }
                             putQuad(verts, meta, q++, wx, yb, wz + 1, wx, yb, wz, wx, tY + 1, wz, wx, tY + 1, wz + 1, mId, 4, tint, blkL);
                         }
                     }
                     if (nE < tY) {
-                        int yb = Math.max(minSideY, nE == Integer.MIN_VALUE ? (tY - 4) : (nE + 1));
+                        int yb = Math.max(bY, nE == Integer.MIN_VALUE ? bY : (nE + 1));
                         if (yb <= tY) {
                             if (q >= cap) { cap *= 2; verts = Arrays.copyOf(verts, cap * 12); meta = Arrays.copyOf(meta, cap * 4); }
                             putQuad(verts, meta, q++, wx + 1, yb, wz, wx + 1, yb, wz + 1, wx + 1, tY + 1, wz + 1, wx + 1, tY + 1, wz, mId, 5, tint, blkL);
@@ -290,7 +306,6 @@ public final class DioramaEngine {
                     }
                 }
 
-                // Water plane
                 int wy = ch.waterTopY[idx];
                 if (wy > Short.MIN_VALUE) {
                     if (q >= cap) { cap *= 2; verts = Arrays.copyOf(verts, cap * 12); meta = Arrays.copyOf(meta, cap * 4); }
@@ -320,7 +335,6 @@ public final class DioramaEngine {
         if (nearestSampler == null) {
             try { nearestSampler = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST); } catch (Throwable ignored) {}
         }
-        // Crisp 960x540 (or native if smaller) rasterized with explicit NEAREST GpuSampler = razor-sharp & 60+ FPS!
         int fbW = mc.getWindow() != null ? mc.getWindow().getWidth() : guiW;
         int fbH = mc.getWindow() != null ? mc.getWindow().getHeight() : guiH;
         int w = Math.max(480, Math.min(960, fbW));
@@ -389,7 +403,7 @@ public final class DioramaEngine {
 
         int tcx = ((int) Math.floor(targetX)) >> 4;
         int tcz = ((int) Math.floor(targetZ)) >> 4;
-        int chunkRad = Math.max(5, Math.min(11, (int) Math.ceil(distance / 13.0) + 3));
+        int chunkRad = Math.max(13, Math.min(16, (int) Math.ceil(distance / 14.0) + 4)); // 27x27 up to 33x33 (~32 chunks!)
         MapEngine.prefetchDioramaArea(mc, tcx, tcz, chunkRad);
 
         int effLight = lightMode;
@@ -405,7 +419,6 @@ public final class DioramaEngine {
         double sunBri = isNether ? 0.45 : (isEnd ? 0.52 : (effLight == 2 ? 0.85 : (effLight == 3 ? 0.24 : 0.78)));
         double ambBri = isNether ? 0.58 : (isEnd ? 0.52 : (effLight == 2 ? 0.42 : (effLight == 3 ? 0.26 : 0.56)));
 
-        // Camera basis
         double yr = Math.toRadians(yawDeg), pr = Math.toRadians(pitchDeg);
         float fx = (float) (Math.sin(yr) * Math.cos(pr)), fy = (float) (-Math.sin(pr)), fz = (float) (-Math.cos(yr) * Math.cos(pr));
         float rx = (float) Math.cos(yr), rz = (float) Math.sin(yr);
@@ -420,24 +433,36 @@ public final class DioramaEngine {
         float projX = (rw * 0.5F) / (tanHalf * aspect);
         float projY = (rh * 0.5F) / tanHalf;
         float halfW = rw * 0.5F, halfH = rh * 0.5F;
+        float frustumMargin = 135.0F;
 
-        // Collect all ready ChunkMeshes in view
         List<ChunkMesh> meshes = new ArrayList<ChunkMesh>();
         int totalQuads = 0;
         for (int dz = -chunkRad; dz <= chunkRad; dz++) {
             for (int dx = -chunkRad; dx <= chunkRad; dx++) {
-                Chunk3D ch = MapEngine.getChunk3D(mc, tcx + dx, tcz + dz);
+                int cx = tcx + dx, cz = tcz + dz;
+                float cdx = (cx * 16 + 8.0F) - camX;
+                float cdy = (float) targetY - camY;
+                float cdz = (cz * 16 + 8.0F) - camZ;
+                float cFwd = cdx * fx + cdy * fy + cdz * fz;
+                if (cFwd < -frustumMargin) continue;
+                float cRight = Math.abs(cdx * rx + cdz * rz);
+                if (cFwd > 16.0F && cRight > cFwd * tanHalf * aspect + frustumMargin) continue;
+
+                Chunk3D ch = MapEngine.getChunk3D(mc, cx, cz);
                 if (ch == null) continue;
                 ChunkMesh m = ch.mesh;
                 if (m == null) {
-                    m = buildChunkMesh(ch, tcx + dx, tcz + dz);
+                    m = buildChunkMesh(ch, cx, cz,
+                        MapEngine.peekChunk3D(cx, cz - 1),
+                        MapEngine.peekChunk3D(cx, cz + 1),
+                        MapEngine.peekChunk3D(cx - 1, cz),
+                        MapEngine.peekChunk3D(cx + 1, cz));
                     ch.mesh = m;
                 }
                 if (m.quadCount > 0) { meshes.add(m); totalQuads += m.quadCount; }
             }
         }
 
-        // Fill sky gradient & reset depth buffer
         for (int py = 0; py < rh; py++) {
             float t = (float) Math.pow(py / (float) Math.max(1, rh - 1), 1.6);
             int rowCol = ClientState.lerpColor(skyTop, skyHor, t);
@@ -447,8 +472,7 @@ public final class DioramaEngine {
         }
         if (totalQuads == 0) return;
 
-        // Project all quads once on main/parallel stage into a flat projected quad buffer
-        final float[] pData = new float[totalQuads * 16]; // sx0,sy0,iz0, sx1,sy1,iz1, sx2,sy2,iz2, sx3,sy3,iz3, minY,maxY, minX,maxX
+        final float[] pData = new float[totalQuads * 16];
         final int[] pMeta = new int[totalQuads * 4];
         int pqCount = 0;
 
@@ -457,7 +481,18 @@ public final class DioramaEngine {
             float[] v = cm.verts;
             int[] mt = cm.meta;
             for (int q = 0; q < cm.quadCount; q++) {
+                int mOff = q * 4;
+                int face = mt[mOff + 1];
                 int vi = q * 12;
+
+                // Fast backface culling before projecting 4 vertices
+                if ((face == 0 || face == 6) && camY <= v[vi + 1]) continue;
+                if (face == 1 && camY >= v[vi + 1]) continue;
+                if (face == 2 && camZ >= v[vi + 2]) continue;
+                if (face == 3 && camZ <= v[vi + 2]) continue;
+                if (face == 4 && camX >= v[vi]) continue;
+                if (face == 5 && camX <= v[vi]) continue;
+
                 float dx0 = v[vi] - camX, dy0 = v[vi + 1] - camY, dz0 = v[vi + 2] - camZ;
                 float cz0 = dx0 * fx + dy0 * fy + dz0 * fz;
                 float dx1 = v[vi + 3] - camX, dy1 = v[vi + 4] - camY, dz1 = v[vi + 5] - camZ;
@@ -467,7 +502,7 @@ public final class DioramaEngine {
                 float dx3 = v[vi + 9] - camX, dy3 = v[vi + 10] - camY, dz3 = v[vi + 11] - camZ;
                 float cz3 = dx3 * fx + dy3 * fy + dz3 * fz;
 
-                if (cz0 <= 0.8F || cz1 <= 0.8F || cz2 <= 0.8F || cz3 <= 0.8F) continue;
+                if (cz0 <= 0.25F || cz1 <= 0.25F || cz2 <= 0.25F || cz3 <= 0.25F) continue;
 
                 float iz0 = 1.0F / cz0, iz1 = 1.0F / cz1, iz2 = 1.0F / cz2, iz3 = 1.0F / cz3;
                 float sx0 = halfW + (dx0 * rx + dz0 * rz) * projX * iz0;
@@ -492,8 +527,8 @@ public final class DioramaEngine {
                 pData[pi + 9] = sx3; pData[pi + 10] = sy3; pData[pi + 11] = iz3;
                 pData[pi + 12] = minY; pData[pi + 13] = maxY; pData[pi + 14] = minX; pData[pi + 15] = maxX;
 
-                int mOff = q * 4, pmo = pqCount * 4;
-                pMeta[pmo] = mt[mOff]; pMeta[pmo + 1] = mt[mOff + 1]; pMeta[pmo + 2] = mt[mOff + 2]; pMeta[pmo + 3] = mt[mOff + 3];
+                int pmo = pqCount * 4;
+                pMeta[pmo] = mt[mOff]; pMeta[pmo + 1] = face; pMeta[pmo + 2] = mt[mOff + 2]; pMeta[pmo + 3] = mt[mOff + 3];
                 pqCount++;
             }
         }
@@ -503,17 +538,15 @@ public final class DioramaEngine {
         final int fEffLight = effLight;
         final int strips = 8;
 
-        // Pass 1: Opaque quads in 8 non-overlapping horizontal strips (100% race-free parallel!)
         IntStream.range(0, strips).parallel().forEach(s -> {
             int yStart = (s * rh) / strips;
             int yEnd = ((s + 1) * rh) / strips;
             for (int q = 0; q < fCount; q++) {
                 int pi = q * 16, pmo = q * 4;
-                if (pMeta[pmo + 1] == 6) continue; // defer translucent water
+                if (pMeta[pmo + 1] == 6) continue;
                 if (pData[pi + 13] < yStart || pData[pi + 12] >= yEnd) continue;
                 rasterizeQuad(pData, pi, pMeta[pmo], pMeta[pmo + 1], pMeta[pmo + 2], pMeta[pmo + 3], rw, yStart, yEnd, fSunBri, fAmbBri, fEffLight, false);
             }
-            // Pass 2: Translucent water on top
             for (int q = 0; q < fCount; q++) {
                 int pi = q * 16, pmo = q * 4;
                 if (pMeta[pmo + 1] != 6) continue;
@@ -642,8 +675,8 @@ public final class DioramaEngine {
         double tMaxX = dx >= 0 ? ((wx + 1.0 - ox) * tDeltaX) : ((ox - wx) * tDeltaX);
         double tMaxZ = dz >= 0 ? ((wz + 1.0 - oz) * tDeltaZ) : ((oz - wz) * tDeltaZ);
 
-        double curT = 0.0, maxDist = Math.max(240.0, distance * 3.2 + 130.0);
-        for (int step = 0; step < 440; step++) {
+        double curT = 0.0, maxDist = Math.max(360.0, distance * 3.5 + 160.0);
+        for (int step = 0; step < 560; step++) {
             double nextT = Math.min(tMaxX, tMaxZ);
             if (curT > maxDist) break;
             Chunk3D ch = MapEngine.getChunk3D(mc, wx >> 4, wz >> 4);
@@ -738,7 +771,13 @@ public final class DioramaEngine {
             long ck = e.getKey().longValue();
             int cx = (int) (ck >> 32), cz = (int) ck;
             Chunk3D ch = e.getValue();
-            if (ch.mesh == null) ch.mesh = buildChunkMesh(ch, cx, cz);
+            if (ch.mesh == null) {
+                ch.mesh = buildChunkMesh(ch, cx, cz,
+                    sceneChunks.get(Long.valueOf((((long) cx) << 32) | ((cz - 1) & 0xFFFFFFFFL))),
+                    sceneChunks.get(Long.valueOf((((long) cx) << 32) | ((cz + 1) & 0xFFFFFFFFL))),
+                    sceneChunks.get(Long.valueOf((((long) (cx - 1)) << 32) | (cz & 0xFFFFFFFFL))),
+                    sceneChunks.get(Long.valueOf((((long) (cx + 1)) << 32) | (cz & 0xFFFFFFFFL))));
+            }
             if (ch.mesh.quadCount > 0) { meshes.add(ch.mesh); totalQuads += ch.mesh.quadCount; }
         }
         if (totalQuads > 0) {
@@ -748,12 +787,21 @@ public final class DioramaEngine {
             for (int mi = 0; mi < meshes.size(); mi++) {
                 ChunkMesh cm = meshes.get(mi); float[] v = cm.verts; int[] mt = cm.meta;
                 for (int q = 0; q < cm.quadCount; q++) {
+                    int mOff = q * 4;
+                    int face = mt[mOff + 1];
                     int vi = q * 12;
+                    if ((face == 0 || face == 6) && camY <= v[vi + 1]) continue;
+                    if (face == 1 && camY >= v[vi + 1]) continue;
+                    if (face == 2 && camZ >= v[vi + 2]) continue;
+                    if (face == 3 && camZ <= v[vi + 2]) continue;
+                    if (face == 4 && camX >= v[vi]) continue;
+                    if (face == 5 && camX <= v[vi]) continue;
+
                     float dx0 = v[vi] - camX, dy0 = v[vi + 1] - camY, dz0 = v[vi + 2] - camZ, cz0 = dx0 * fx + dy0 * fy + dz0 * fz;
                     float dx1 = v[vi + 3] - camX, dy1 = v[vi + 4] - camY, dz1 = v[vi + 5] - camZ, cz1 = dx1 * fx + dy1 * fy + dz1 * fz;
                     float dx2 = v[vi + 6] - camX, dy2 = v[vi + 7] - camY, dz2 = v[vi + 8] - camZ, cz2 = dx2 * fx + dy2 * fy + dz2 * fz;
                     float dx3 = v[vi + 9] - camX, dy3 = v[vi + 10] - camY, dz3 = v[vi + 11] - camZ, cz3 = dx3 * fx + dy3 * fy + dz3 * fz;
-                    if (cz0 <= 0.8F || cz1 <= 0.8F || cz2 <= 0.8F || cz3 <= 0.8F) continue;
+                    if (cz0 <= 0.25F || cz1 <= 0.25F || cz2 <= 0.25F || cz3 <= 0.25F) continue;
                     float iz0 = 1.0F / cz0, iz1 = 1.0F / cz1, iz2 = 1.0F / cz2, iz3 = 1.0F / cz3;
                     float sx0 = halfW + (dx0 * rx + dz0 * rz) * projX * iz0, sy0 = halfH - (dx0 * ux + dy0 * uy + dz0 * uz) * projY * iz0;
                     float sx1 = halfW + (dx1 * rx + dz1 * rz) * projX * iz1, sy1 = halfH - (dx1 * ux + dy1 * uy + dz1 * uz) * projY * iz1;
@@ -766,8 +814,8 @@ public final class DioramaEngine {
                     pData[pi] = sx0; pData[pi+1] = sy0; pData[pi+2] = iz0; pData[pi+3] = sx1; pData[pi+4] = sy1; pData[pi+5] = iz1;
                     pData[pi+6] = sx2; pData[pi+7] = sy2; pData[pi+8] = iz2; pData[pi+9] = sx3; pData[pi+10] = sy3; pData[pi+11] = iz3;
                     pData[pi+12] = minY; pData[pi+13] = maxY; pData[pi+14] = minX; pData[pi+15] = maxX;
-                    int mOff = q * 4, pmo = pqCount * 4;
-                    pMeta[pmo] = mt[mOff]; pMeta[pmo+1] = mt[mOff+1]; pMeta[pmo+2] = mt[mOff+2]; pMeta[pmo+3] = mt[mOff+3];
+                    int pmo = pqCount * 4;
+                    pMeta[pmo] = mt[mOff]; pMeta[pmo+1] = face; pMeta[pmo+2] = mt[mOff+2]; pMeta[pmo+3] = mt[mOff+3];
                     pqCount++;
                 }
             }
@@ -787,7 +835,6 @@ public final class DioramaEngine {
             });
         }
 
-        // Render your real 3D voxel Player standing right in the terrain!
         if (includePlayer) {
             int gx = (int) Math.floor(targetX), gz = (int) Math.floor(targetZ);
             Chunk3D ch = sceneChunks.get(Long.valueOf((((long) (gx >> 4)) << 32) | ((gz >> 4) & 0xFFFFFFFFL)));
@@ -832,17 +879,12 @@ public final class DioramaEngine {
         double a = Math.toRadians(pYawDeg);
         float c = (float) Math.cos(a), s = (float) Math.sin(a);
         float breath = (float) Math.sin(System.currentTimeMillis() / 650.0) * 0.02F;
-        // Scale 1 player = 1.8 blocks tall (1px = 0.05625 blocks)
         float u = 0.05625F;
-        // Legs: Right (-2*u), Left (+2*u), y=0..12*u
         drawSkinBox(skin64, 4, 20, 4, 12, 4,  px, py, pz, -2*u, 6*u, 0, 4*u, 12*u, 4*u, c, s, camX, camY, camZ, fx, fy, fz, rx, rz, ux, uy, uz, projX, projY, halfW, halfH, rw, rh);
         drawSkinBox(skin64, 20, 52, 4, 12, 4, px, py, pz,  2*u, 6*u, 0, 4*u, 12*u, 4*u, c, s, camX, camY, camZ, fx, fy, fz, rx, rz, ux, uy, uz, projX, projY, halfW, halfH, rw, rh);
-        // Body: y=12..24*u
         drawSkinBox(skin64, 20, 20, 8, 12, 4, px, py, pz, 0, 18*u, 0, 8*u, 12*u, 4*u, c, s, camX, camY, camZ, fx, fy, fz, rx, rz, ux, uy, uz, projX, projY, halfW, halfH, rw, rh);
-        // Arms: Right (-6*u), Left (+6*u), y=12..24*u
         drawSkinBox(skin64, 44, 20, 4, 12, 4, px, py, pz, -6*u, 18*u + breath, 0, 4*u, 12*u, 4*u, c, s, camX, camY, camZ, fx, fy, fz, rx, rz, ux, uy, uz, projX, projY, halfW, halfH, rw, rh);
         drawSkinBox(skin64, 36, 52, 4, 12, 4, px, py, pz,  6*u, 18*u - breath, 0, 4*u, 12*u, 4*u, c, s, camX, camY, camZ, fx, fy, fz, rx, rz, ux, uy, uz, projX, projY, halfW, halfH, rw, rh);
-        // Head: y=24..32*u + Hat
         drawSkinBox(skin64, 8, 8, 8, 8, 8,    px, py, pz, 0, 28*u + breath * 0.5F, 0, 8*u, 8*u, 8*u, c, s, camX, camY, camZ, fx, fy, fz, rx, rz, ux, uy, uz, projX, projY, halfW, halfH, rw, rh);
     }
 
@@ -851,7 +893,6 @@ public final class DioramaEngine {
                                     float c, float s, float camX, float camY, float camZ, float fx, float fy, float fz,
                                     float rx, float rz, float ux, float uy, float uz, float projX, float projY, float halfW, float halfH, int rw, int rh) {
         float hw = bw * 0.5F, hh = bh * 0.5F, hd = bd * 0.5F;
-        // Build 6 faces of the rotated box (front +Z, back -Z, right +X, left -X, top +Y)
         float[][] faces = {
             {-hw,-hh, hd,  hw,-hh, hd,  hw, hh, hd, -hw, hh, hd, texX, texY, tw, th, 1.0F},
             { hw,-hh,-hd, -hw,-hh,-hd, -hw, hh,-hd,  hw, hh,-hd, texX+tw+td, texY, tw, th, 0.78F},
@@ -867,7 +908,7 @@ public final class DioramaEngine {
                 float wx = px + (lx * c - lz * s), wy = py + ly, wz = pz + (lx * s + lz * c);
                 float dx = wx - camX, dy = wy - camY, dz = wz - camZ;
                 float cz = dx * fx + dy * fy + dz * fz;
-                if (cz <= 0.5F) { ok = false; break; }
+                if (cz <= 0.25F) { ok = false; break; }
                 iz[v] = 1.0F / cz;
                 sx[v] = halfW + (dx * rx + dz * rz) * projX * iz[v];
                 sy[v] = halfH - (dx * ux + dy * uy + dz * uz) * projY * iz[v];

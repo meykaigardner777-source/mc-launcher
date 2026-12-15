@@ -79,7 +79,7 @@ public class SharedModMenu {
     private static final String[] TARGET_STYLES = {"same", "classic", "dot", "circle", "t_shape", "arrows", "x_cross", "custom"};
     private static final String[] ATK_IND_MODES = {"bar", "dot", "none"};
     private static final String[] SAT_STYLES = {"appleskin", "bar", "text"};
-    private static final String[] POT_STYLES = {"vanilla_timer", "compact", "cards", "vanilla"}; private static final String[] ARMOR_STYLES = {"icons", "durability_bar", "horizontal", "text"};
+    private static final String[] POT_STYLES = {"vanilla_timer", "compact", "cards", "vanilla"}; private static final String[] ARMOR_STYLES = {"hotbar_slots", "icons", "durability_bar", "horizontal", "text"};
     private static final String[] MENU_LAYOUTS = {"oneclient", "topbar", "sidebar", "grid", "palette"};
     private static final String[] SWITCH_STYLES = {"pill", "ios", "checkbox"};
     private static final String[] ANIM_CURVES = {"smooth", "snappy"};
@@ -87,7 +87,7 @@ public class SharedModMenu {
     private static final String[] THEME_MODES = {"midnight", "obsidian", "slate", "cyber", "sakura", "emerald_glass", "crimson_dark"};
     private static final String[][] ACCENTS = {{"white","Obsidian"},{"crimson","Crimson"},{"cyan","Cyan"},{"emerald","Emerald"},{"amethyst","Amethyst"},{"amber","Amber"},{"lime","Lime"},{"rose","Rose"},{"cobalt","Cobalt"},{"mint","Mint"},{"gold","Gold"},{"custom","Custom"}};
 
-    private String activeMenu = "all", editingModId = null, inspectorTab = "settings", settingsSubTab = "themes", searchQuery = "", listeningKeyOptId = null;
+    private String activeMenu = "all", editingModId = null, inspectorTab = "settings", settingsSubTab = "themes", ambientSubTab = "general", searchQuery = "", listeningKeyOptId = null;
     private String editingWaypointId = null, editingWpField = "", wpEditBuf = "";
     private String editingTitleWidgetId = null, editingPauseWidgetId = null, titleTextBuf = "";
     private String accountInput = "", msaInput = "", accTagFilter = "All", accStatusMsg = "", waypointNameInput = "", hoveredTooltip = null;
@@ -773,7 +773,7 @@ public class SharedModMenu {
         }
         List<ClientConfig.AccountEntry> shown = new ArrayList<ClientConfig.AccountEntry>();
         for (int pass = 0; pass < 2; pass++) for (ClientConfig.AccountEntry a : cfg.accounts) { if ((pass == 0) != a.pinned) continue; if (!"All".equalsIgnoreCase(accTagFilter) && !accTagFilter.equalsIgnoreCase(a.tag)) continue; shown.add(a); }
-        int listY = cy + (hsBgPanelOpen ? 138 : 64), listH = ch - (hsBgPanelOpen ? 138 : 64), rowH = 34, gap = 5, rw = cw - 10, totalH = Math.max(0, shown.size() * (rowH + gap) - gap);
+        int listY = cy + 115, listH = ch - 115, rowH = 34, gap = 5, rw = cw - 10, totalH = Math.max(0, shown.size() * (rowH + gap) - gap);
         maxScrollPx = Math.max(0, totalH - listH); if (targetScrollPx > maxScrollPx) targetScrollPx = maxScrollPx; int curScroll = Math.round(scrollPx);
         if (!click && shown.isEmpty()) g.text("No accounts yet. Click 'Sync MSA', 'MS Login', or add an Offline Alt above!", cx + 8, listY + 14, ClientState.UI_TEXT_MUTED, false);
         for (int i = 0; i < shown.size(); i++) {
@@ -1645,49 +1645,131 @@ public class SharedModMenu {
         rows.add(sliderRow("Fill Opacity", "Inner face tint alpha (0% - 50%)", "bo_fill_alpha", 0.0, 0.50, 0.02, false));
         rows.add(sliderRow("Line Width", "Wireframe thickness (1.0 - 4.0)", "bo_line_width", 1.0, 4.0, 0.5, false));
     }
-    private void buildAmbientFxRows(List<SettingRow> rows) {
-        rows.add(accordionRow("amb_g", "GLOBAL & WIND PHYSICS"));
-        if (!foldedAccordions.contains("amb_g")) {
-            rows.add(boolRow("Enable Ambient Effects", "Master toggle for all client-side world ambiance", "amb_enabled", true));
-            rows.add(sliderRow("Wind Gust Strength", "Global wind speed driving leaves, rain slant & ribbons", "amb_wind_strength", 0.0, 3.0, 0.1, false));
-            rows.add(boolRow("Visible Wind Ribbons", "Translucent curved breeze streaks across terrain", "amb_wind_ribbons", true));
-            rows.add(sliderRow("Wind Ribbon Frequency", "How often wind gusts appear (0.25x - 2.5x)", "amb_wind_ribbon_density", 0.25, 2.5, 0.25, false));
-            rows.add(boolRow("Sunlit Dust & Pollen Motes", "Delicate drifting air motes catching the breeze", "amb_dust_motes", true));
+    private void applyAmbientPreset(String preset) {
+        ClientConfig c = ClientConfig.get();
+        c.setOption("amb_enabled", Boolean.TRUE);
+        if ("ultra".equals(preset)) {
+            c.setOption("amb_intensity", Double.valueOf(1.5));
+            c.setOption("amb_leaf_density", Double.valueOf(2.0));
+            c.setOption("amb_rain_density", Double.valueOf(2.0));
+            c.setOption("amb_firefly_density", Double.valueOf(1.8));
+            c.setOption("amb_bird_count", Integer.valueOf(22));
+            String[] onKeys = {"amb_leaves","amb_twigs","amb_lily_drift","amb_dust_motes","amb_wind_ribbons","amb_rain_dir","amb_rain_splashes","amb_ground_mist","amb_god_rays","amb_birds","amb_fireflies","amb_fish_bubbles","amb_cave_bats","amb_boat_waves","amb_water_ripples","amb_waterfalls","amb_lava_bubbles","amb_shoreline_waves","amb_footprints","amb_step_puffs","amb_cold_breath","amb_eating_fx","amb_hand_physics","amb_nether_embers","amb_biome_spores","amb_sculk_waves","amb_dripstone","amb_cave_motes"};
+            for (int i = 0; i < onKeys.length; i++) c.setOption(onKeys[i], Boolean.TRUE);
+        } else if ("perf".equals(preset)) {
+            c.setOption("amb_intensity", Double.valueOf(0.65));
+            c.setOption("amb_leaf_density", Double.valueOf(0.6));
+            c.setOption("amb_rain_density", Double.valueOf(0.6));
+            c.setOption("amb_bird_count", Integer.valueOf(6));
+            String[] offKeys = {"amb_wind_ribbons","amb_ground_mist","amb_god_rays","amb_waterfalls","amb_shoreline_waves","amb_footprints","amb_cold_breath"};
+            for (int i = 0; i < offKeys.length; i++) c.setOption(offKeys[i], Boolean.FALSE);
+        } else if ("minimal".equals(preset)) {
+            c.setOption("amb_intensity", Double.valueOf(0.45));
+            String[] allOff = {"amb_twigs","amb_lily_drift","amb_wind_ribbons","amb_rain_dir","amb_rain_splashes","amb_ground_mist","amb_god_rays","amb_birds","amb_fish_bubbles","amb_cave_bats","amb_waterfalls","amb_lava_bubbles","amb_shoreline_waves","amb_footprints","amb_step_puffs","amb_cold_breath","amb_eating_fx","amb_sculk_waves","amb_dripstone","amb_cave_motes"};
+            for (int i = 0; i < allOff.length; i++) c.setOption(allOff[i], Boolean.FALSE);
+            c.setOption("amb_leaves", Boolean.TRUE); c.setOption("amb_fireflies", Boolean.TRUE); c.setOption("amb_dust_motes", Boolean.TRUE);
+        } else {
+            c.setOption("amb_intensity", Double.valueOf(1.0));
+            c.setOption("amb_leaf_density", Double.valueOf(1.2));
+            c.setOption("amb_rain_density", Double.valueOf(1.0));
+            c.setOption("amb_firefly_density", Double.valueOf(1.0));
+            c.setOption("amb_bird_count", Integer.valueOf(14));
+            String[] defOn = {"amb_leaves","amb_twigs","amb_lily_drift","amb_dust_motes","amb_wind_ribbons","amb_rain_dir","amb_rain_splashes","amb_ground_mist","amb_god_rays","amb_birds","amb_fireflies","amb_fish_bubbles","amb_cave_bats","amb_boat_waves","amb_water_ripples","amb_waterfalls","amb_lava_bubbles","amb_shoreline_waves","amb_footprints","amb_step_puffs","amb_cold_breath","amb_eating_fx","amb_hand_physics","amb_nether_embers","amb_biome_spores","amb_sculk_waves","amb_dripstone","amb_cave_motes"};
+            for (int i = 0; i < defOn.length; i++) c.setOption(defOn[i], Boolean.TRUE);
         }
-        rows.add(accordionRow("amb_l", "FALLING LEAVES & CANOPY"));
-        if (!foldedAccordions.contains("amb_l")) {
+    }
+
+    private SettingRow ambientTabsRow() {
+        return new SettingRow() {
+            @Override public int height() { return 24; }
+            @Override public boolean renderOrHandle(UiBridge.UiDraw g, int x, int y, int w, int mx, int my, boolean click, int accent, int accentFg, int menuRad) {
+                String[][] tabs = {{"general","General"},{"nature","Nature"},{"weather","Weather"},{"wildlife","Wildlife"},{"water","Water"},{"player","Player"},{"dims","Dims"}};
+                int tx = x;
+                for (int i = 0; i < tabs.length; i++) {
+                    int tw = g.textWidth(tabs[i][1]) + 11;
+                    if (tx + tw > x + w) break;
+                    boolean sel = ambientSubTab.equals(tabs[i][0]);
+                    if (drawBtn(g, "ambtab_" + tabs[i][0], tx, y + 1, tw, 20, Math.max(2, menuRad / 2), tabs[i][1], sel ? ClientState.withAlpha(accent, 44) : 0xFF16161E, sel ? accent : ClientState.UI_TEXT_MUTED, false, mx, my, click)) {
+                        ambientSubTab = tabs[i][0]; resetScroll(); return true;
+                    }
+                    tx += tw + 3;
+                }
+                return false;
+            }
+        };
+    }
+
+    private SettingRow ambientPresetsRow() {
+        return new SettingRow() {
+            @Override public int height() { return 36; }
+            @Override public boolean renderOrHandle(UiBridge.UiDraw g, int x, int y, int w, int mx, int my, boolean click, int accent, int accentFg, int menuRad) {
+                if (!click) { g.drawGlassCard(x, y, w, 36, menuRad, ClientState.getThemeCardBg(), ClientState.getThemeBorder()); g.text("Quality Presets", x + 12, y + 14, ClientState.UI_TEXT, false); }
+                String[][] pre = {{"ultra","Ultra"},{"balanced","Balanced"},{"perf","Perf"},{"minimal","Minimal"}};
+                int bx = x + w - 216;
+                for (int i = 0; i < pre.length; i++) {
+                    if (drawBtn(g, "ambpre_" + pre[i][0], bx, y + 8, 50, 20, 4, pre[i][1], "balanced".equals(pre[i][0]) ? accent : 0xFF1E1E28, "balanced".equals(pre[i][0]) ? accentFg : ClientState.UI_TEXT, "balanced".equals(pre[i][0]), mx, my, click)) {
+                        applyAmbientPreset(pre[i][0]); return true;
+                    }
+                    bx += 53;
+                }
+                return false;
+            }
+        };
+    }
+
+    private void buildAmbientFxRows(List<SettingRow> rows) {
+        rows.add(ambientTabsRow());
+        if ("nature".equals(ambientSubTab)) {
             rows.add(boolRow("Fluttering Tree Leaves", "Biome-tinted falling leaves from real trees", "amb_leaves", true));
             rows.add(sliderRow("Leaf Spawn Density", "Rate of falling leaves (0.25x - 4.0x)", "amb_leaf_density", 0.25, 4.0, 0.25, false));
             rows.add(sliderRow("Leaf Size Scale", "Visual size of falling leaves (0.5x - 2.0x)", "amb_leaf_size", 0.5, 2.0, 0.1, false));
             rows.add(sliderRow("Aerodynamic Flutter", "Sideways sway & tumbling spin intensity (0.25x - 2.5x)", "amb_leaf_flutter", 0.25, 2.5, 0.25, false));
             rows.add(sliderRow("Ground Settle Duration", "How long fallen leaves linger before fading (0.0x - 3.0x)", "amb_leaf_ground_time", 0.0, 3.0, 0.25, false));
-        }
-        rows.add(accordionRow("amb_r", "WEATHER, RAIN & SPLASHES"));
-        if (!foldedAccordions.contains("amb_r")) {
+            rows.add(boolRow("Falling Twigs & Acorns", "Occasional tumbling bark & twigs under canopies", "amb_twigs", true));
+            rows.add(boolRow("Sunlit Dust & Pollen Motes", "Delicate drifting air motes catching the breeze", "amb_dust_motes", true));
+            rows.add(boolRow("Water Lily Ripples", "Subtle organic ripples around lily pads in swamps", "amb_lily_drift", true));
+        } else if ("weather".equals(ambientSubTab)) {
             rows.add(boolRow("Directional Slanted Rain", "Wind-angled 3D rain streaks respecting roofs", "amb_rain_dir", true));
             rows.add(sliderRow("Rain Streak Density", "Amount of extra slanted rain streaks (0.25x - 3.0x)", "amb_rain_density", 0.25, 3.0, 0.25, false));
             rows.add(sliderRow("Rain Wind Slant Angle", "How steeply wind tilts rain streaks (0.0x - 2.5x)", "amb_rain_slant", 0.0, 2.5, 0.25, false));
             rows.add(boolRow("Rain Splashes & Ripple Rings", "Arcing droplets + expanding puddle rings", "amb_rain_splashes", true));
             rows.add(sliderRow("Splash & Ripple Density", "Frequency of rain splashes & rings (0.25x - 3.0x)", "amb_splash_density", 0.25, 3.0, 0.25, false));
-        }
-        rows.add(accordionRow("amb_w", "WATER & BOAT WAKES"));
-        if (!foldedAccordions.contains("amb_w")) {
-            rows.add(boolRow("Boat Wake Waves & Spray", "V-shaped Kelvin wake waves & bow spray behind boats", "amb_boat_waves", true));
-            rows.add(sliderRow("Wake Width & Trail", "Size and spread of boat wake waves (0.5x - 2.5x)", "amb_boat_wake_size", 0.5, 2.5, 0.25, false));
-            rows.add(boolRow("Player Wading Ripples", "Expanding water rings when walking/swimming in water", "amb_water_ripples", true));
-        }
-        rows.add(accordionRow("amb_f", "FIREFLIES & SKY BIRDS"));
-        if (!foldedAccordions.contains("amb_f")) {
+            rows.add(boolRow("Visible Wind Ribbons", "Translucent curved breeze streaks across terrain", "amb_wind_ribbons", true));
+            rows.add(sliderRow("Wind Ribbon Frequency", "How often wind gusts appear (0.25x - 2.5x)", "amb_wind_ribbon_density", 0.25, 2.5, 0.25, false));
+            rows.add(boolRow("Morning Valley Mist", "Low-lying ground mist settling at dawn", "amb_ground_mist", true));
+            rows.add(boolRow("Crepuscular Sunbeams", "Warm angled sunbeams during sunrise & sunset", "amb_god_rays", true));
+        } else if ("wildlife".equals(ambientSubTab)) {
+            rows.add(boolRow("Soaring Sky Birds", "Animated flocks of birds gliding & banking overhead", "amb_birds", true));
+            rows.add(sliderRow("Bird Flock Count", "Max ambient birds circling in the sky (2 - 28)", "amb_bird_count", 2, 28, 2, true));
             rows.add(boolRow("Nighttime Fireflies", "Glowing wandering fireflies over grass & water at dusk/night", "amb_fireflies", true));
             rows.add(sliderRow("Firefly Density", "Amount of fireflies at night (0.25x - 3.0x)", "amb_firefly_density", 0.25, 3.0, 0.25, false));
             rows.add(sliderRow("Firefly Glow & Size", "Firefly brightness & pulse scale (0.5x - 2.0x)", "amb_firefly_glow", 0.5, 2.0, 0.1, false));
-            rows.add(boolRow("Soaring Sky Birds", "Animated flocks of birds gliding & banking overhead", "amb_birds", true));
-            rows.add(sliderRow("Bird Flock Count", "Max ambient birds circling in the sky (2 - 28)", "amb_bird_count", 2, 28, 2, true));
-        }
-        rows.add(accordionRow("amb_b", "BIOME & NETHER DETAILS"));
-        if (!foldedAccordions.contains("amb_b")) {
+            rows.add(boolRow("Schooling Fish Bubbles", "Rising micro-bubbles behind aquatic mobs", "amb_fish_bubbles", true));
+            rows.add(boolRow("Cave Bat Echo Shimmer", "Subtle acoustic echo rings around bats underground", "amb_cave_bats", true));
+        } else if ("water".equals(ambientSubTab)) {
+            rows.add(boolRow("Boat Wake Waves & Spray", "V-shaped Kelvin wake waves & bow spray behind boats", "amb_boat_waves", true));
+            rows.add(sliderRow("Wake Width & Trail", "Size and spread of boat wake waves (0.5x - 2.5x)", "amb_boat_wake_size", 0.5, 2.5, 0.25, false));
+            rows.add(boolRow("Player Wading Ripples", "Expanding water rings when walking/swimming in water", "amb_water_ripples", true));
+            rows.add(boolRow("Waterfall Mist & Spray", "Churning mist clouds & splash spray under waterfalls", "amb_waterfalls", true));
+            rows.add(boolRow("Shoreline Lapping Waves", "Gentle rhythmic ripples along water edges", "amb_shoreline_waves", true));
+            rows.add(boolRow("Volcanic Lava Bubbles", "Popping molten droplets above lava pools", "amb_lava_bubbles", true));
+        } else if ("player".equals(ambientSubTab)) {
+            rows.add(boolRow("Stepped Bootprint Trails", "Subtle bootprints on sand, snow, mud & dirt", "amb_footprints", true));
+            rows.add(boolRow("Sprint & Landing Dust Puffs", "Kick-up dust wisps when sprinting or landing", "amb_step_puffs", true));
+            rows.add(boolRow("Cold Biome Breath Vapor", "White breath condensation in freezing biomes", "amb_cold_breath", true));
+            rows.add(boolRow("Dynamic Eating Crumbs", "Falling food crumbs while eating", "amb_eating_fx", true));
+            rows.add(boolRow("Natural Hand Breathing Sway", "Subtle idle breathing motion on held items", "amb_hand_physics", true));
+        } else if ("dims".equals(ambientSubTab)) {
             rows.add(boolRow("Nether Floating Embers", "Rising glowing embers & ash drift in The Nether", "amb_nether_embers", true));
-            rows.add(boolRow("Biome Spores & Void Sparkles", "Cherry petals, cave dust & End void motes", "amb_biome_spores", true));
+            rows.add(boolRow("Biome Spores & End Stardust", "Cherry petals & End void motes", "amb_biome_spores", true));
+            rows.add(boolRow("Sculk Acoustic Waves", "Expanding cyan rings near sculk sensors & shriekers", "amb_sculk_waves", true));
+            rows.add(boolRow("Dripstone Liquid Droplets", "Falling droplets from cave stalactites", "amb_dripstone", true));
+            rows.add(boolRow("Deep Dark Cave Motes", "Bioluminescent particles drifting below Y=0", "amb_cave_motes", true));
+        } else {
+            rows.add(boolRow("Enable Ambient Effects", "Master toggle for all client-side world ambiance", "amb_enabled", true));
+            rows.add(ambientPresetsRow());
+            rows.add(sliderRow("Global Effect Intensity", "Master density & particle multiplier (0.25x - 2.0x)", "amb_intensity", 0.25, 2.0, 0.05, false));
+            rows.add(sliderRow("Wind Gust Strength", "Global wind speed driving leaves, rain slant & ribbons", "amb_wind_strength", 0.0, 3.0, 0.1, false));
         }
     }
     private void buildWorldEnvRows(List<SettingRow> rows) {

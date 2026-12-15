@@ -169,4 +169,61 @@ public final class AmbientParticles {
             this.xd *= 0.94; this.yd *= 0.96; this.zd *= 0.94;
         }
     }
+
+    public static final class MistWispParticle extends SingleQuadParticle {
+        private final float maxAlpha;
+        public MistWispParticle(ClientLevel level, double x, double y, double z, TextureAtlasSprite sprite, int rgb, float size, float maxAlpha, int life) {
+            super(level, x, y, z, (Math.random() - 0.5) * 0.015, 0.004, (Math.random() - 0.5) * 0.015, sprite);
+            this.gravity = 0.0F;
+            this.hasPhysics = false;
+            this.lifetime = life;
+            this.quadSize = size;
+            this.maxAlpha = maxAlpha;
+            this.rCol = ((rgb >> 16) & 0xFF) / 255.0F;
+            this.gCol = ((rgb >> 8) & 0xFF) / 255.0F;
+            this.bCol = (rgb & 0xFF) / 255.0F;
+            this.alpha = 0.02F;
+        }
+        @Override public SingleQuadParticle.Layer getLayer() { return SingleQuadParticle.Layer.bySprite(this.sprite); }
+        @Override public void tick() {
+            this.xo = this.x; this.yo = this.y; this.zo = this.z;
+            if (this.age++ >= this.lifetime) { this.remove(); return; }
+            float t = this.age / (float) Math.max(1, this.lifetime);
+            this.alpha = maxAlpha * (float) Math.sin(t * Math.PI);
+            this.xd += AmbientEffectsEngine.currentWindX() * 0.004;
+            this.zd += AmbientEffectsEngine.currentWindZ() * 0.004;
+            this.move(this.xd, this.yd, this.zd);
+            this.xd *= 0.96; this.zd *= 0.96;
+            this.quadSize += 0.004F;
+        }
+    }
+
+    public static final class FallingDripParticle extends SingleQuadParticle {
+        private final boolean emissive;
+        public FallingDripParticle(ClientLevel level, double x, double y, double z,
+                                   double xd, double yd, double zd, TextureAtlasSprite sprite, int rgb, float size, boolean emissive) {
+            super(level, x, y, z, xd, yd, zd, sprite);
+            this.gravity = 0.65F;
+            this.friction = 0.96F;
+            this.hasPhysics = true;
+            this.lifetime = 36 + this.random.nextInt(18);
+            this.quadSize = size;
+            this.emissive = emissive;
+            this.rCol = ((rgb >> 16) & 0xFF) / 255.0F;
+            this.gCol = ((rgb >> 8) & 0xFF) / 255.0F;
+            this.bCol = (rgb & 0xFF) / 255.0F;
+            this.alpha = 0.92F;
+            this.roll = this.random.nextFloat() * 6.28F;
+            this.oRoll = this.roll;
+        }
+        @Override public SingleQuadParticle.Layer getLayer() { return SingleQuadParticle.Layer.bySprite(this.sprite); }
+        @Override public int getLightCoords(float pt) { return emissive ? 0xF000F0 : super.getLightCoords(pt); }
+        @Override public void tick() {
+            this.oRoll = this.roll;
+            this.roll += 0.18F;
+            super.tick();
+            if (this.onGround && this.age > 6) this.alpha = Math.max(0.0F, this.alpha - 0.12F);
+            if (this.alpha <= 0.03F) this.remove();
+        }
+    }
 }

@@ -324,19 +324,26 @@ public class ClientConfig {
         setDefaultOpt("ui_menu_blur", Boolean.TRUE);
         setDefaultOpt("server_safe_mode", Boolean.FALSE);
         setDefaultOpt("amb_enabled", Boolean.TRUE);
+        setDefaultOpt("amb_intensity", Double.valueOf(1.0));
         setDefaultOpt("amb_leaves", Boolean.TRUE); setDefaultOpt("amb_leaf_density", Double.valueOf(1.2));
+        setDefaultOpt("amb_twigs", Boolean.TRUE); setDefaultOpt("amb_lily_drift", Boolean.TRUE);
         setDefaultOpt("amb_rain_dir", Boolean.TRUE); setDefaultOpt("amb_rain_splashes", Boolean.TRUE);
         setDefaultOpt("amb_wind_strength", Double.valueOf(1.0)); setDefaultOpt("amb_wind_ribbons", Boolean.TRUE);
+        setDefaultOpt("amb_ground_mist", Boolean.TRUE); setDefaultOpt("amb_god_rays", Boolean.TRUE);
         setDefaultOpt("amb_boat_waves", Boolean.TRUE); setDefaultOpt("amb_fireflies", Boolean.TRUE);
-        setDefaultOpt("amb_birds", Boolean.TRUE);
+        setDefaultOpt("amb_birds", Boolean.TRUE); setDefaultOpt("amb_fish_bubbles", Boolean.TRUE); setDefaultOpt("amb_cave_bats", Boolean.TRUE);
         setDefaultOpt("amb_leaf_size", Double.valueOf(1.0)); setDefaultOpt("amb_leaf_flutter", Double.valueOf(1.0));
         setDefaultOpt("amb_leaf_ground_time", Double.valueOf(1.0)); setDefaultOpt("amb_wind_ribbon_density", Double.valueOf(1.0));
         setDefaultOpt("amb_dust_motes", Boolean.TRUE); setDefaultOpt("amb_rain_density", Double.valueOf(1.0));
         setDefaultOpt("amb_rain_slant", Double.valueOf(1.0)); setDefaultOpt("amb_splash_density", Double.valueOf(1.0));
         setDefaultOpt("amb_boat_wake_size", Double.valueOf(1.0)); setDefaultOpt("amb_water_ripples", Boolean.TRUE);
+        setDefaultOpt("amb_waterfalls", Boolean.TRUE); setDefaultOpt("amb_lava_bubbles", Boolean.TRUE); setDefaultOpt("amb_shoreline_waves", Boolean.TRUE);
+        setDefaultOpt("amb_footprints", Boolean.TRUE); setDefaultOpt("amb_step_puffs", Boolean.TRUE);
+        setDefaultOpt("amb_cold_breath", Boolean.TRUE); setDefaultOpt("amb_eating_fx", Boolean.TRUE); setDefaultOpt("amb_hand_physics", Boolean.TRUE);
         setDefaultOpt("amb_firefly_density", Double.valueOf(1.0)); setDefaultOpt("amb_firefly_glow", Double.valueOf(1.0));
         setDefaultOpt("amb_bird_count", Integer.valueOf(14)); setDefaultOpt("amb_nether_embers", Boolean.TRUE);
-        setDefaultOpt("amb_biome_spores", Boolean.TRUE);
+        setDefaultOpt("amb_biome_spores", Boolean.TRUE); setDefaultOpt("amb_sculk_waves", Boolean.TRUE);
+        setDefaultOpt("amb_dripstone", Boolean.TRUE); setDefaultOpt("amb_cave_motes", Boolean.TRUE);
         setDefaultOpt("ui_custom_title", Boolean.TRUE); setDefaultOpt("ui_custom_pause", Boolean.TRUE);
         setDefaultOpt("ui_custom_servers", Boolean.TRUE); setDefaultOpt("ui_custom_loading", Boolean.TRUE);
         setDefaultOpt("ui_custom_options", Boolean.TRUE); setDefaultOpt("ui_custom_video", Boolean.TRUE);
@@ -612,7 +619,6 @@ public class ClientConfig {
 
     public synchronized void applyProfilePreset(String name) {
         if (name == null || name.isEmpty()) return;
-        // Save all edits made to the current profile BEFORE switching off it!
         snapshotActiveProfile();
         activeProfile = name;
         JsonObject saved = savedProfiles.get(name);

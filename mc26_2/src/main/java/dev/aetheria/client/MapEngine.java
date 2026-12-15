@@ -65,7 +65,7 @@ public final class MapEngine {
     private static final ExecutorService SEED_VIEW_WORKER = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "aetheria-seed-worldmap-worker"); t.setDaemon(true); return t;
     });
-    private static final ExecutorService SEED_3D_POOL = Executors.newFixedThreadPool(3, r -> {
+    private static final ExecutorService SEED_3D_POOL = Executors.newFixedThreadPool(4, r -> {
         Thread t = new Thread(r, "aetheria-seed-3d-mesher"); t.setDaemon(true); return t;
     });
 
@@ -104,6 +104,18 @@ public final class MapEngine {
     }
 
     private static long chunkKey(int cx, int cz) { return (((long) cx) << 32) | (cz & 0xFFFFFFFFL); }
+
+    public static DioramaEngine.Chunk3D peekChunk3D(int cx, int cz) {
+        return CHUNK_3D_CACHE.get(chunkKey(cx, cz));
+    }
+
+    private static void invalidateNeighborMeshes(int cx, int cz) {
+        int[][] dirs = {{0, -1}, {0, 1}, {-1, 0}, {1, 0}};
+        for (int[] d : dirs) {
+            DioramaEngine.Chunk3D n = CHUNK_3D_CACHE.get(chunkKey(cx + d[0], cz + d[1]));
+            if (n != null) n.mesh = null;
+        }
+    }
 
     private static synchronized void ensureContext(Minecraft mc) {
         if (mc == null || mc.level == null) return;
@@ -205,9 +217,9 @@ public final class MapEngine {
         lastTickScanMs = now;
 
         int sampled = 0;
-        for (int r = 0; r <= 14 && sampled < 24; r++) {
-            for (int dx = -r; dx <= r && sampled < 24; dx++) {
-                for (int dz = -r; dz <= r && sampled < 24; dz++) {
+        for (int r = 0; r <= 16 && sampled < 32; r++) {
+            for (int dx = -r; dx <= r && sampled < 32; dx++) {
+                for (int dz = -r; dz <= r && sampled < 32; dz++) {
                     if (Math.abs(dx) != r && Math.abs(dz) != r) continue;
                     int cx = pcx + dx, cz = pcz + dz;
                     long ck = chunkKey(cx, cz);
@@ -241,9 +253,9 @@ public final class MapEngine {
         boolean isNether = "minecraft:the_nether".equals(dim);
         int py = mc.player.blockPosition().getY();
         int sampled = 0;
-        for (int r = 0; r <= 8 && sampled < 16; r++) {
-            for (int dx = -r; dx <= r && sampled < 16; dx++) {
-                for (int dz = -r; dz <= r && sampled < 16; dz++) {
+        for (int r = 0; r <= 12 && sampled < 24; r++) {
+            for (int dx = -r; dx <= r && sampled < 24; dx++) {
+                for (int dz = -r; dz <= r && sampled < 24; dz++) {
                     int cx = centerCx + dx, cz = centerCz + dz;
                     long ck = chunkKey(cx, cz);
                     DioramaEngine.Chunk3D cur3d = CHUNK_3D_CACHE.get(ck);
@@ -289,17 +301,19 @@ public final class MapEngine {
                 int waterSurfY = Short.MIN_VALUE;
                 int floorLimit = (y <= minY + 1) ? minY : Math.max(minY, y - 64);
 
-                // Multi-layer span tracker (tracks ALL exposed blocks + overhangs/trees/roofs/under-blocks!)
                 int curSpanTop = Short.MIN_VALUE, curSpanBot = Short.MIN_VALUE;
                 short curSpanMat = 0;
                 int curSpanLight = 0;
+                boolean curSpanFoliage = false;
                 int firstSolidY = Short.MIN_VALUE;
+                int airGap = 0;
 
                 for (int yy = y; yy >= floorLimit; yy--) {
                     pos.set(wx, yy, wz);
                     BlockState st = chunk.getBlockState(pos);
                     if (st.isAir()) {
-                        if (curSpanMat > 0) {
+                        airGap++;
+                        if (curSpanMat > 0 && (curSpanFoliage || airGap >= 2)) {
                             c3d.addLayer(idx, curSpanTop, curSpanBot, curSpanMat, curSpanLight);
                             curSpanMat = 0;
                         }
@@ -307,7 +321,8 @@ public final class MapEngine {
                     }
                     String path = BuiltInRegistries.BLOCK.getKey(st.getBlock()).getPath();
                     if (isTinyPlant(path)) {
-                        if (curSpanMat > 0) {
+                        airGap++;
+                        if (curSpanMat > 0 && (curSpanFoliage || airGap >= 2)) {
                             c3d.addLayer(idx, curSpanTop, curSpanBot, curSpanMat, curSpanLight);
                             curSpanMat = 0;
                         }
@@ -329,11 +344,13 @@ public final class MapEngine {
                         continue;
                     }
 
+                    airGap = 0;
                     MapColor mcCol = st.getMapColor(mc.level, pos);
                     int mapCol = (mcCol != null && mcCol.col != 0) ? mcCol.col : 0x7D7D7D;
                     short mId = DioramaEngine.getOrRegisterBlock(mc, path, mapCol);
                     if (mId <= 0) continue;
 
+                    boolean isFoliage = path.contains("leaves") || path.contains("glass") || path.equals("ice");
                     if (firstSolidY == Short.MIN_VALUE) {
                         firstSolidY = yy;
                         if (!isWater) rgb = mapCol;
@@ -343,21 +360,29 @@ public final class MapEngine {
                         curSpanTop = yy;
                         curSpanBot = yy;
                         curSpanMat = mId;
+                        curSpanFoliage = isFoliage;
                         try {
                             pos.set(wx, Math.min(maxY, yy + 1), wz);
                             curSpanLight = Math.max(0, Math.min(15, mc.level.getBrightness(LightLayer.BLOCK, pos)));
                         } catch (Throwable ignored) { curSpanLight = 0; }
+                    } else if (curSpanFoliage && !isFoliage && (c3d.layerCount[idx] & 0xFF) < DioramaEngine.MAX_LAYERS - 1) {
+                        c3d.addLayer(idx, curSpanTop, curSpanBot, curSpanMat, curSpanLight);
+                        curSpanTop = yy;
+                        curSpanBot = yy;
+                        curSpanMat = mId;
+                        curSpanFoliage = false;
+                        curSpanLight = 0;
                     } else {
                         curSpanBot = yy;
                     }
                 }
                 if (curSpanMat > 0) {
-                    c3d.addLayer(idx, curSpanTop, curSpanBot, curSpanMat, curSpanLight);
+                    c3d.addLayer(idx, curSpanTop, Math.min(curSpanBot, floorLimit), curSpanMat, curSpanLight);
                 }
 
                 if ((c3d.layerCount[idx] & 0xFF) == 0 && waterSurfY != Short.MIN_VALUE) {
                     int sbY = waterSurfY - Math.max(1, waterDepth);
-                    c3d.addLayer(idx, sbY, sbY - 2, DioramaEngine.getOrRegisterBlock(mc, "sand", 0xDBD3A0), 0);
+                    c3d.addLayer(idx, sbY, sbY - 8, DioramaEngine.getOrRegisterBlock(mc, "sand", 0xDBD3A0), 0);
                 }
 
                 if (isWater) {
@@ -379,18 +404,19 @@ public final class MapEngine {
         CHUNK_PIXELS.put(ck, cols);
         CHUNK_HEIGHTS.put(ck, hgts);
         CHUNK_3D_CACHE.put(ck, c3d);
+        invalidateNeighborMeshes(cx, cz);
         miniTerrainDirty = true;
         worldTerrainDirty = true;
         DioramaEngine.markDirty();
-        if (CHUNK_PIXELS.size() > 8000) {
+        if (CHUNK_PIXELS.size() > 10000) {
             Iterator<Long> it = CHUNK_PIXELS.keySet().iterator();
-            for (int k = 0; k < 600 && it.hasNext(); k++) {
+            for (int k = 0; k < 800 && it.hasNext(); k++) {
                 Long rm = it.next(); it.remove(); CHUNK_HEIGHTS.remove(rm);
             }
         }
-        if (CHUNK_3D_CACHE.size() > 5000) {
+        if (CHUNK_3D_CACHE.size() > 8500) {
             Iterator<Long> it = CHUNK_3D_CACHE.keySet().iterator();
-            for (int k = 0; k < 400 && it.hasNext(); k++) { it.next(); it.remove(); }
+            for (int k = 0; k < 600 && it.hasNext(); k++) { it.next(); it.remove(); }
         }
     }
 
@@ -435,7 +461,8 @@ public final class MapEngine {
         String dim = mc.level.dimension().identifier().toString();
         boolean isNether = "minecraft:the_nether".equals(dim);
         int py = mc.player != null ? mc.player.blockPosition().getY() : 64;
-        for (int r = 0; r <= rad; r++) {
+        int effRad = Math.min(16, rad);
+        for (int r = 0; r <= effRad; r++) {
             for (int dx = -r; dx <= r; dx++) {
                 for (int dz = -r; dz <= r; dz++) {
                     if (Math.abs(dx) != r && Math.abs(dz) != r) continue;
@@ -478,8 +505,8 @@ public final class MapEngine {
                 if (sampler == null) return;
                 DioramaEngine.Chunk3D c3d = generateSeedChunk3D(mcRef, sampler, cx, cz, dim, seed);
                 if (epoch == dioramaEpoch && c3d != null) {
-                    c3d.mesh = DioramaEngine.buildChunkMesh(c3d, cx, cz);
                     CHUNK_3D_CACHE.putIfAbsent(ck, c3d);
+                    invalidateNeighborMeshes(cx, cz);
                     DioramaEngine.markDirty();
                 }
             } catch (Throwable ignored) {
@@ -567,21 +594,23 @@ public final class MapEngine {
                             if (!inside) { spanTop = curY; inside = true; if (topSolidY == Short.MIN_VALUE) topSolidY = curY; }
                         } else if (inside) {
                             short mat = (c3d.layerCount[idx] == 0) ? pickSeedSurfaceMat(mc, bName, dim, spanTop, seaLevel) : underStoneMat;
-                            c3d.addLayer(idx, spanTop, curY + 1, mat, 0);
+                            c3d.addLayer(idx, spanTop, Math.min(curY + 1, yEnd), mat, 0);
                             inside = false;
+                            break; // Surface-only envelope eliminates underground cave voids in seed terrain!
                         }
                     }
+                    if ((c3d.layerCount[idx] & 0xFF) > 0) break;
                 }
                 if (inside) {
                     short mat = (c3d.layerCount[idx] == 0) ? pickSeedSurfaceMat(mc, bName, dim, spanTop, seaLevel) : underStoneMat;
-                    c3d.addLayer(idx, spanTop, Math.max(yEnd, spanTop - 16), mat, 0);
+                    c3d.addLayer(idx, spanTop, Math.min(yEnd, spanTop - 32), mat, 0);
                 }
 
                 if ((c3d.layerCount[idx] & 0xFF) == 0) {
                     if (isEnd) continue;
                     int fallY = isNether ? 24 : 50;
                     topSolidY = fallY;
-                    c3d.addLayer(idx, fallY, fallY - 4, pickSeedSurfaceMat(mc, bName, dim, fallY, seaLevel), 0);
+                    c3d.addLayer(idx, fallY, fallY - 24, pickSeedSurfaceMat(mc, bName, dim, fallY, seaLevel), 0);
                 }
 
                 if (!isEnd && topSolidY < seaLevel) {
@@ -665,7 +694,6 @@ public final class MapEngine {
                 short leafMat = DioramaEngine.getOrRegisterBlock(mc, leafName, 0x59AE30);
                 short logMat = DioramaEngine.getOrRegisterBlock(mc, logName, 0x6B5132);
 
-                // Place trunk span & floating leaf canopy span (layer 0 = canopy, layer 1 = ground!)
                 for (int dz = -2; dz <= 2; dz++) {
                     for (int dx = -2; dx <= 2; dx++) {
                         if (Math.abs(dx) == 2 && Math.abs(dz) == 2) continue;
@@ -677,14 +705,7 @@ public final class MapEngine {
                         if (baseG <= Short.MIN_VALUE) continue;
 
                         if (dx == 0 && dz == 0) {
-                            // Trunk + crown top
-                            c3d.addLayer(i2, gy + treeH + 1, gy + 1, leafMat, 0);
-                            // Put trunk layer explicitly
-                            int cnt = c3d.layerCount[i2] & 0xFF;
-                            if (cnt > 0) {
-                                int topOff = i2 * DioramaEngine.MAX_LAYERS + (cnt - 1);
-                                c3d.botY[topOff] = (short) (gy + treeH - 1);
-                            }
+                            c3d.addLayer(i2, gy + treeH + 1, gy + treeH - 1, leafMat, 0);
                             c3d.addLayer(i2, gy + treeH - 2, gy + 1, logMat, 0);
                         } else {
                             int crownY = gy + treeH - (Math.abs(dx) + Math.abs(dz) >= 3 ? 1 : 0);
@@ -813,10 +834,7 @@ public final class MapEngine {
             for (int dx = -rad; dx <= rad; dx++) {
                 int cx = centerCx + dx, cz = centerCz + dz;
                 DioramaEngine.Chunk3D c3d = generateSeedChunk3D(mc, sampler, cx, cz, dim, seed);
-                if (c3d != null) {
-                    c3d.mesh = DioramaEngine.buildChunkMesh(c3d, cx, cz);
-                    out.put(Long.valueOf(chunkKey(cx, cz)), c3d);
-                }
+                if (c3d != null) out.put(Long.valueOf(chunkKey(cx, cz)), c3d);
             }
         }
         return out;

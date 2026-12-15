@@ -12,13 +12,15 @@ public class SharedWorldMap {
     private static final String[] LIGHT_LABELS = {"World", "Day", "Sunset", "Night"};
     private static final double DIORAMA_ENTER_BPP = 0.72;
     private static final double DIORAMA_DEFAULT_DIST = 56.0;
+    private static final double DIORAMA_MAX_AUTO_DIST = 245.0; // ~103 blocks up at 25 deg pitch
+    private static final double DIORAMA_MAX_MANUAL_DIST = 320.0;
     private static final double DIORAMA_DEFAULT_PITCH = 25.0;
     private static final double DIORAMA_FOV = 60.0;
 
     private boolean initialized = false, wpPopupOpen = false, seedPopupOpen = false, bgSlotPopupOpen = false;
     private long bgSavedFlashUntilMs = 0L;
     private String bgSavedFlashText = "";
-    private int dragBtn = -1; // 0=pan, 1=orbit yaw, 2=tilt pitch
+    private int dragBtn = -1; // 0=pan (Virtual Grab), 1=orbit yaw, 2=tilt pitch
     private boolean showWaypoints = true;
     private int dioramaPolicy = 0; // 0=Auto, 1=Force 3D, 2=Force 2D
     private int lightMode = 0;     // 0=Auto, 1=Day, 2=Sunset, 3=Night
@@ -33,8 +35,12 @@ public class SharedWorldMap {
     private float dioramaBlend = 0.0F;
 
     private long lastFrameNs = System.nanoTime();
+    private int lastSw = 854, lastSh = 480;
     private double dragStartMx = 0.0, dragStartMy = 0.0, dragStartCx = 0.0, dragStartCz = 0.0;
     private double dragStartYaw = 35.0, dragStartPitch = DIORAMA_DEFAULT_PITCH;
+    private double grabAnchorX = 0.0, grabAnchorZ = 0.0, grabPlaneY = 64.0;
+    private double inertiaVx = 0.0, inertiaVz = 0.0;
+    private long lastDragNs = 0L;
     private boolean dragMovedSignificant = false;
 
     private boolean isDioramaActive(UiBridge.UiDraw g) {
@@ -44,7 +50,31 @@ public class SharedWorldMap {
         return blocksPerPx <= DIORAMA_ENTER_BPP;
     }
 
+    private double[] cursorToGroundOffset(double mx, double my, int sw, int sh, double yawDeg, double pitchDeg, double dist, double targetYVal, double planeY) {
+        double yr = Math.toRadians(yawDeg), pr = Math.toRadians(pitchDeg);
+        double fx = Math.sin(yr) * Math.cos(pr), fy = -Math.sin(pr), fz = -Math.cos(yr) * Math.cos(pr);
+        double rx = Math.cos(yr), rz = Math.sin(yr);
+        double ux = Math.sin(yr) * Math.sin(pr), uy = Math.cos(pr), uz = -Math.cos(yr) * Math.sin(pr);
+
+        double tanHalf = Math.tan(Math.toRadians(DIORAMA_FOV) * 0.5);
+        double aspect = sw / (double) Math.max(1, sh);
+        double ndcX = 2.0 * (mx / (double) Math.max(1, sw)) - 1.0;
+        double ndcY = 1.0 - 2.0 * (my / (double) Math.max(1, sh));
+
+        double rdx = fx + rx * (ndcX * tanHalf * aspect) + ux * (ndcY * tanHalf);
+        double rdy = fy + uy * (ndcY * tanHalf);
+        double rdz = fz + rz * (ndcX * tanHalf * aspect) + uz * (ndcY * tanHalf);
+        if (rdy > -0.04) rdy = -0.04;
+
+        double camOffY = targetYVal - fy * dist;
+        double t = (planeY - camOffY) / rdy;
+        t = Math.max(1.0, Math.min(dist * 4.5, t));
+        return new double[] { -fx * dist + t * rdx, -fz * dist + t * rdz };
+    }
+
     public void render(UiBridge.UiDraw g, UiBridge.HudData d, int sw, int sh, int mx, int my) {
+        this.lastSw = Math.max(1, sw);
+        this.lastSh = Math.max(1, sh);
         if (!initialized && d.hasWorld()) {
             centerX = d.posX(); centerZ = d.posZ();
             smoothCx = centerX; smoothCz = centerZ; smoothBpp = blocksPerPx;
@@ -59,6 +89,16 @@ public class SharedWorldMap {
         float dt = Math.min(0.05F, Math.max(0.001F, (nowNs - lastFrameNs) / 1_000_000_000.0F));
         lastFrameNs = nowNs;
 
+        if (dragBtn < 0 && (Math.abs(inertiaVx) > 0.08 || Math.abs(inertiaVz) > 0.08)) {
+            centerX += inertiaVx * dt;
+            centerZ += inertiaVz * dt;
+            double damp = Math.pow(0.03, dt);
+            inertiaVx *= damp;
+            inertiaVz *= damp;
+            if (Math.abs(inertiaVx) < 0.08) inertiaVx = 0.0;
+            if (Math.abs(inertiaVz) < 0.08) inertiaVz = 0.0;
+        }
+
         boolean want3d = isDioramaActive(g);
         if (want3d && d.hasWorld()) {
             int sy = g.getSurfaceYAt((int) Math.floor(centerX), (int) Math.floor(centerZ), d.y());
@@ -66,9 +106,14 @@ public class SharedWorldMap {
         }
 
         boolean anim = cfg.getBool("ui_animations", true);
-        float k = anim ? Math.min(1.0F, dt * (dragBtn >= 0 ? 22.0F : 14.0F)) : 1.0F;
-        smoothCx += (centerX - smoothCx) * k;
-        smoothCz += (centerZ - smoothCz) * k;
+        float k = anim ? Math.min(1.0F, dt * (dragBtn >= 0 ? 28.0F : 15.0F)) : 1.0F;
+        if (dragBtn == 0) {
+            smoothCx = centerX;
+            smoothCz = centerZ;
+        } else {
+            smoothCx += (centerX - smoothCx) * k;
+            smoothCz += (centerZ - smoothCz) * k;
+        }
         smoothBpp += (blocksPerPx - smoothBpp) * k;
         smoothTargetY += (targetY - smoothTargetY) * Math.min(1.0F, dt * 8.0F);
         smoothCamYaw += shortestAngleDiff(smoothCamYaw, camYaw) * k;
@@ -82,7 +127,8 @@ public class SharedWorldMap {
         boolean render3d = g.supports3dDiorama() && dioramaBlend > 0.03F;
         double effPitch = 89.5 - (89.5 - smoothCamPitch) * dioramaBlend;
         double effDist = Math.max(8.0, smoothCamDist);
-        boolean movingCam = dragBtn >= 0 || Math.abs(centerX - smoothCx) > 0.25 || Math.abs(centerZ - smoothCz) > 0.25
+        boolean movingCam = dragBtn >= 0 || Math.abs(inertiaVx) > 0.1 || Math.abs(inertiaVz) > 0.1
+                || Math.abs(centerX - smoothCx) > 0.25 || Math.abs(centerZ - smoothCz) > 0.25
                 || Math.abs(camYaw - smoothCamYaw) > 0.3 || Math.abs(camPitch - smoothCamPitch) > 0.2 || Math.abs(camDist - smoothCamDist) > 0.3;
 
         if (!render3d || !g.drawWorldDiorama(0, 0, sw, sh, smoothCx, smoothTargetY, smoothCz, smoothCamYaw, effPitch, effDist, DIORAMA_FOV, lightMode, movingCam)) {
@@ -166,7 +212,8 @@ public class SharedWorldMap {
                 g.text(wp.name, sx - nw / 2 + 4, sy + 8, 0xFFF4F4F5, false);
                 if (Math.abs(mx - sx) <= 8 && Math.abs(my - sy) <= 8) {
                     long dist = Math.round(Math.hypot(pos[0] - d.posX(), pos[2] - d.posZ()));
-                    boolean hideC = wp.hideCoords || cfg.getBool("wp_hide_coords", false); hoverTooltip = "WP: " + wp.name + (hideC ? " (***, ***, ***)  " : (" (" + Math.round(pos[0]) + ", " + wp.y + ", " + Math.round(pos[2]) + ")  ")) + dist + "m";
+                    boolean hideC = wp.hideCoords || cfg.getBool("wp_hide_coords", false);
+                    hoverTooltip = "WP: " + wp.name + (hideC ? " (***, ***, ***)  " : (" (" + Math.round(pos[0]) + ", " + wp.y + ", " + Math.round(pos[2]) + ")  ")) + dist + "m";
                 }
             }
         }
@@ -193,12 +240,13 @@ public class SharedWorldMap {
         if (seedPopupOpen) drawOrHandleSeedBar(g, d, sw, mx, my, false, accent, accentFg);
         if (bgSlotPopupOpen) drawOrHandleBgSlotModal(g, d, sw, sh, mx, my, false, accent, accentFg);
 
+        long altUp = Math.round(smoothCamDist * Math.sin(Math.toRadians(effPitch)));
         String hint = render3d
-            ? String.format("DIORAMA 3D (%.0f\u00b0 | %.0fm away) | LDrag/WASD=Pan | RDrag/QE=Orbit | MidDrag/\u2191\u2193=Tilt | Scroll=Zoom | RClick=WP", Double.valueOf(smoothCamPitch), Double.valueOf(smoothCamDist))
+            ? String.format("DIORAMA 3D (%.0f\u00b0 | %dm up) | LDrag/WASD=Grab Pan | RDrag/QE=Orbit | MidDrag/\u2191\u2193=Tilt | Scroll=Zoom", Double.valueOf(smoothCamPitch), Long.valueOf(altUp))
             : ("Drag=Pan | Scroll=Zoom in for 3D Diorama (" + String.format("%.2fx", Double.valueOf(1.0 / blocksPerPx)) + ") | LClick Struct=Looted | RClick=Quick WP");
         int hw = g.textWidth(hint) + 16;
-        g.drawGlassCard(8, sh - 24, Math.min(sw - 120, hw), 18, 6, 0xD009090B, ClientState.UI_BORDER);
-        g.text(trimText(g, hint, Math.min(sw - 134, hw - 16)), 16, sh - 19, ClientState.UI_TEXT_MUTED, false);
+        g.drawGlassCard(8, sh - 24, Math.min(sw - 128, hw), 18, 6, 0xD009090B, ClientState.UI_BORDER);
+        g.text(trimText(g, hint, Math.min(sw - 142, hw - 16)), 16, sh - 19, ClientState.UI_TEXT_MUTED, false);
 
         int sby = sh - 24;
         if (!render3d) {
@@ -212,8 +260,9 @@ public class SharedWorldMap {
             g.fill(sbx + scalePx - 1, sby + 9, sbx + scalePx, sby + 14, accent);
             g.text(scaleTxt, sbx + (scalePx - g.textWidth(scaleTxt)) / 2, sby + 3, ClientState.UI_TEXT, false);
         } else {
-            String camBadge = String.format("%.0f\u00b0 | %.0fm", Double.valueOf(camPitch), Double.valueOf(camDist));
+            String camBadge = String.format("%.0f\u00b0 | %dm up", Double.valueOf(camPitch), Long.valueOf(Math.round(camDist * Math.sin(Math.toRadians(camPitch)))));
             int cbw = g.textWidth(camBadge) + 14;
+            g.drawGlassCard(sw - cbw - 56, sby, cbw, 18, 6, 0xD0090B, accent);
             g.drawGlassCard(sw - cbw - 56, sby, cbw, 18, 6, 0xD009090B, accent);
             g.text(camBadge, sw - cbw - 49, sby + 5, ClientState.UI_TEXT, false);
         }
@@ -259,8 +308,7 @@ public class SharedWorldMap {
     }
 
     private double shortestAngleDiff(double from, double to) {
-        double d = ((to - from) % 360.0 + 540.0) % 360.0 - 180.0;
-        return d;
+        return ((to - from) % 360.0 + 540.0) % 360.0 - 180.0;
     }
 
     private String trimText(UiBridge.UiDraw g, String s, int maxW) {
@@ -277,6 +325,8 @@ public class SharedWorldMap {
     }
 
     public boolean mouseClicked(UiBridge.UiDraw g, UiBridge.HudData d, int sw, int sh, double mx, double my, int btn, Actions actions) {
+        this.lastSw = Math.max(1, sw);
+        this.lastSh = Math.max(1, sh);
         boolean render3d = g.supports3dDiorama() && dioramaBlend > 0.03F;
         double effPitch = 89.5 - (89.5 - smoothCamPitch) * dioramaBlend;
         int[] hoveredBlock = render3d ? g.pickDioramaBlock(sw, sh, (int) mx, (int) my, smoothCx, smoothTargetY, smoothCz, smoothCamYaw, effPitch, smoothCamDist, DIORAMA_FOV) : null;
@@ -330,6 +380,15 @@ public class SharedWorldMap {
         dragStartMx = mx; dragStartMy = my;
         dragStartCx = centerX; dragStartCz = centerZ;
         dragStartYaw = camYaw; dragStartPitch = camPitch;
+        inertiaVx = 0.0; inertiaVz = 0.0;
+        lastDragNs = System.nanoTime();
+
+        if (btn == 0 && (isDioramaActive(g) || dioramaBlend > 0.1F)) {
+            grabPlaneY = hoveredBlock != null ? (hoveredBlock[1] + 0.5) : smoothTargetY;
+            double[] off = cursorToGroundOffset(mx, my, sw, sh, smoothCamYaw, effPitch, smoothCamDist, smoothTargetY, grabPlaneY);
+            grabAnchorX = centerX + off[0];
+            grabAnchorZ = centerZ + off[1];
+        }
         return true;
     }
 
@@ -349,17 +408,23 @@ public class SharedWorldMap {
                 return true;
             }
         } else if (dragBtn == 0) {
+            long nowNs = System.nanoTime();
+            double dt = Math.max(0.004, Math.min(0.08, (nowNs - lastDragNs) / 1_000_000_000.0));
+            lastDragNs = nowNs;
+            double prevX = centerX, prevZ = centerZ;
             if (isDioramaActive(g) || dioramaBlend > 0.1F) {
-                double panScale = Math.max(0.08, camDist * 0.0028);
-                double yr = Math.toRadians(camYaw);
-                double cosY = Math.cos(yr), sinY = Math.sin(yr);
-                // Screen right moves along camRight=(cosY, sinY); screen down moves backward along (-sinY, cosY)
-                centerX = dragStartCx - dx * panScale * cosY - dy * panScale * sinY;
-                centerZ = dragStartCz - dx * panScale * sinY + dy * panScale * cosY;
+                double effPitch = 89.5 - (89.5 - smoothCamPitch) * dioramaBlend;
+                double[] off = cursorToGroundOffset(mx, my, lastSw, lastSh, smoothCamYaw, effPitch, smoothCamDist, smoothTargetY, grabPlaneY);
+                centerX = grabAnchorX - off[0];
+                centerZ = grabAnchorZ - off[1];
             } else {
                 centerX = dragStartCx - dx * blocksPerPx;
                 centerZ = dragStartCz - dy * blocksPerPx;
             }
+            double ivx = Math.max(-400.0, Math.min(400.0, (centerX - prevX) / dt));
+            double ivz = Math.max(-400.0, Math.min(400.0, (centerZ - prevZ) / dt));
+            inertiaVx = inertiaVx * 0.45 + ivx * 0.55;
+            inertiaVz = inertiaVz * 0.45 + ivz * 0.55;
             return true;
         }
         return false;
@@ -368,6 +433,9 @@ public class SharedWorldMap {
     public boolean mouseReleased(UiBridge.UiDraw g, UiBridge.HudData d, int sw, int sh, double mx, double my, int btn) {
         if (dragBtn >= 0) {
             boolean wasRightClick = (dragBtn == 1 && !dragMovedSignificant);
+            if (dragBtn == 0 && (System.nanoTime() - lastDragNs) > 90_000_000L) {
+                inertiaVx = 0.0; inertiaVz = 0.0;
+            }
             dragBtn = -1;
             if (wasRightClick && d.hasWorld()) {
                 g.playClickSound();
@@ -401,11 +469,11 @@ public class SharedWorldMap {
                 camDist = Math.max(8.0, camDist * 0.85);
             } else {
                 double nextDist = camDist * 1.18;
-                if (dioramaPolicy == 0 && nextDist > 108.0) {
+                if (dioramaPolicy == 0 && nextDist > DIORAMA_MAX_AUTO_DIST) {
                     blocksPerPx = DIORAMA_ENTER_BPP * 1.15;
                     camDist = DIORAMA_DEFAULT_DIST;
                 } else {
-                    camDist = Math.min(180.0, nextDist);
+                    camDist = Math.min(dioramaPolicy == 0 ? DIORAMA_MAX_AUTO_DIST : DIORAMA_MAX_MANUAL_DIST, nextDist);
                 }
             }
             return true;
@@ -428,14 +496,14 @@ public class SharedWorldMap {
         double yr = Math.toRadians(camYaw);
         double fwdX = Math.sin(yr), fwdZ = -Math.cos(yr);
         double rightX = Math.cos(yr), rightZ = Math.sin(yr);
-        if (keyCode == 87) { centerX += fwdX * panStep; centerZ += fwdZ * panStep; return true; } // W
-        if (keyCode == 83) { centerX -= fwdX * panStep; centerZ -= fwdZ * panStep; return true; } // S
-        if (keyCode == 68) { centerX += rightX * panStep; centerZ += rightZ * panStep; return true; } // D
-        if (keyCode == 65) { centerX -= rightX * panStep; centerZ -= rightZ * panStep; return true; } // A
-        if (keyCode == 81 || keyCode == 263) { camYaw = (camYaw - 10.0) % 360.0; return true; } // Q / LEFT
-        if (keyCode == 69 || keyCode == 262) { camYaw = (camYaw + 10.0) % 360.0; return true; } // E / RIGHT
-        if (keyCode == 265) { camPitch = Math.min(89.0, camPitch + 4.0); return true; } // UP
-        if (keyCode == 264) { camPitch = Math.max(10.0, camPitch - 4.0); return true; } // DOWN
+        if (keyCode == 87) { centerX += fwdX * panStep; centerZ += fwdZ * panStep; return true; }
+        if (keyCode == 83) { centerX -= fwdX * panStep; centerZ -= fwdZ * panStep; return true; }
+        if (keyCode == 68) { centerX += rightX * panStep; centerZ += rightZ * panStep; return true; }
+        if (keyCode == 65) { centerX -= rightX * panStep; centerZ -= rightZ * panStep; return true; }
+        if (keyCode == 81 || keyCode == 263) { camYaw = (camYaw - 10.0) % 360.0; return true; }
+        if (keyCode == 69 || keyCode == 262) { camYaw = (camYaw + 10.0) % 360.0; return true; }
+        if (keyCode == 265) { camPitch = Math.min(89.0, camPitch + 4.0); return true; }
+        if (keyCode == 264) { camPitch = Math.max(10.0, camPitch - 4.0); return true; }
         return false;
     }
 
@@ -600,6 +668,7 @@ public class SharedWorldMap {
         if (btn(g, rx - 42, y0, 42, 16, "Center", accent, accentFg, mx, my, click)) {
             if (d.hasWorld()) {
                 centerX = d.posX(); centerZ = d.posZ();
+                inertiaVx = 0.0; inertiaVz = 0.0;
                 camPitch = DIORAMA_DEFAULT_PITCH;
                 camDist = DIORAMA_DEFAULT_DIST;
                 camYaw = (d.yaw() + 180.0) % 360.0;
