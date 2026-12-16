@@ -229,6 +229,7 @@ public class SharedModMenu {
                 if (modTextInputFocused) { modTextBuf = ""; commitModTextFieldSilent(); return true; }
             }
         }
+        if (ctrlDown && keyCode == 70 && listeningKeyOptId == null && !SharedChatFeatures.isShareModalOpen()) { searchFocused = true; accountInputFocused = false; msaInputFocused = false; waypointInputFocused = false; titleTextFocused = false; modTextInputFocused = false; return true; }
         if (listeningKeyOptId != null) {
             if (keyCode == 256) { listeningKeyOptId = null; return true; }
             if (keyCode == 259 || keyCode == 261) { ClientConfig.get().setOption(listeningKeyOptId, "NONE"); listeningKeyOptId = null; return true; }
@@ -255,6 +256,7 @@ public class SharedModMenu {
 
     public boolean keyPressed(boolean isBackspace, boolean isEscape) {
         if (SharedChatFeatures.isShareModalOpen()) return SharedChatFeatures.keyPressedShareModal(isBackspace, isEscape, false, uiHostBridge);
+        if (ctrlDown && keyCode == 70 && listeningKeyOptId == null && !SharedChatFeatures.isShareModalOpen()) { searchFocused = true; accountInputFocused = false; msaInputFocused = false; waypointInputFocused = false; titleTextFocused = false; modTextInputFocused = false; return true; }
         if (listeningKeyOptId != null) { if (isEscape) { listeningKeyOptId = null; return true; } if (isBackspace) { ClientConfig.get().setOption(listeningKeyOptId, "NONE"); listeningKeyOptId = null; return true; } }
         if (!editingWpField.isEmpty()) {
             if (isBackspace && wpEditBuf.length() > 0) { wpEditBuf = wpEditBuf.substring(0, wpEditBuf.length() - 1); return true; }
@@ -386,6 +388,30 @@ public class SharedModMenu {
             }
         };
     }
+    public boolean isCapturingInput() {
+        return listeningKeyOptId != null || searchFocused || accountInputFocused || msaInputFocused
+            || waypointInputFocused || titleTextFocused || modTextInputFocused || !editingWpField.isEmpty()
+            || seedInputFocused || SharedChatFeatures.isShareModalOpen();
+    }
+
+    public boolean handleEscape() {
+        if (SharedChatFeatures.isShareModalOpen()) { SharedChatFeatures.closeShareModal(); return true; }
+        if (listeningKeyOptId != null) { listeningKeyOptId = null; return true; }
+        if (!editingWpField.isEmpty()) { editingWpField = ""; wpEditBuf = ""; return true; }
+        if (modTextInputFocused) { modTextInputFocused = false; return true; }
+        if (titleTextFocused) { titleTextFocused = false; return true; }
+        if (seedInputFocused) { seedInputFocused = false; return true; }
+        if (accountInputFocused) { accountInputFocused = false; return true; }
+        if (msaInputFocused) { msaInputFocused = false; return true; }
+        if (waypointInputFocused) { waypointInputFocused = false; return true; }
+        if (searchFocused && !searchQuery.isEmpty()) { searchQuery = ""; resetScroll(); return true; }
+        if (editingWaypointId != null) { commitWpField(); editingWaypointId = null; resetScroll(); return true; }
+        if (editingTitleWidgetId != null || editingPauseWidgetId != null) { editingTitleWidgetId = null; editingPauseWidgetId = null; resetScroll(); return true; }
+        if (editingModId != null) { editingModId = null; resetScroll(); return true; }
+        ClientConfig.get().save();
+        return false;
+    }
+
     private void clearSubEdits() {
         editingModId = null; editingWaypointId = null; editingWpField = ""; wpEditBuf = "";
         editingTitleWidgetId = null; editingPauseWidgetId = null; titleTextFocused = false; modTextInputFocused = false; modTextFieldKey = ""; bgDropdownOpen = false; seedInputFocused = false;
@@ -1211,7 +1237,7 @@ public class SharedModMenu {
             }
             g.text(label, x + 9, y + (h - 7) / 2, sel || hov ? ClientState.UI_TEXT : ClientState.UI_TEXT_MUTED, false);
         }
-        if (hov && click) { g.playClickSound(); return true; }
+        if (hov && click) { modTextInputFocused = false; g.playClickSound(); return true; }
         return false;
     }
 
@@ -1309,8 +1335,8 @@ public class SharedModMenu {
                     for (int l = 0; l < w.size(); l++) g.text(w.get(l), bx + (cardW - g.textWidth(w.get(l))) / 2, by + 45 + l * 10, ClientState.UI_TEXT_MUTED, false);
                 }
             }
-            if (hm != null && true && drawBtn(g, "fav_" + m.id, bx + cardW - 20, by + 6, 14, 14, 7, fav ? "*" : ".", 0x00000000, fav ? accent : ClientState.UI_TEXT_DIM, false, mx, my, click)) { hm.favorite = !hm.favorite; ClientConfig.get().save(); return true; }
-            if (true) {
+            if (hm != null && (!click || (my >= cy && my <= cy + ch)) && drawBtn(g, "fav_" + m.id, bx + cardW - 20, by + 6, 14, 14, 7, fav ? "*" : ".", 0x00000000, fav ? accent : ClientState.UI_TEXT_DIM, false, mx, my, click)) { hm.favorite = !hm.favorite; ClientConfig.get().save(); return true; }
+            if (!click || (my >= cy && my <= cy + ch)) {
                 int btnW = cardW - 14;
                 if (drawBtn(g, "cfg_" + m.id, bx + 7, by + 74, btnW, 17, Math.max(2, menuRad / 2), "Config", 0xFF1B1B24, ClientState.UI_TEXT_MUTED, false, mx, my, click)) { editingModId = m.id; resetScroll(); return true; }
                 if (drawSwitch(g, "tog_" + m.id, bx + 7, by + 95, btnW, 18, enabled, accent, accentFg, mx, my, click)) { toggleMod(m.id); return true; }
@@ -1578,6 +1604,7 @@ public class SharedModMenu {
             rows.add(accordionRow("set_perf", "PERFORMANCE & ENGINE"));
             if (!foldedAccordions.contains("set_perf")) {
                 rows.add(boolRow("Unfocused FPS Saver", "Cap FPS when game window is unfocused", "perf_unfocused_fps", true));
+                rows.add(boolRow("Mute Audio When Unfocused", "Automatically mute master volume when Alt-Tabbed", "perf_mute_unfocused", false));
                 rows.add(boolRow("HUD String Cache Boost", "20Hz HUD data cache & zero-alloc boost for higher FPS", "perf_hud_throttle", true));
                 rows.add(boolRow("Smart Particle Frustum Cull", "Skip spawning invisible clutter particles behind camera", "perf_cull_particles", true));
             }
@@ -1603,6 +1630,7 @@ public class SharedModMenu {
             if (!foldedAccordions.contains("set_keys")) {
                 rows.add(keybindRow("Menu Keybind", "Open Aetheria Client menu", "ctl_menu_key", "RSHIFT"));
                 rows.add(keybindRow("Waypoints Menu Keybind", "Open dedicated Waypoints manager", "ctl_waypoints_key", "B"));
+                rows.add(keybindRow("Quick Waypoint Here", "Instantly drop a waypoint at your XYZ", "ctl_quick_wp_key", "NONE"));
                 rows.add(keybindRow("Worldmap Keybind", "Open full-screen interactive Worldmap", "ctl_worldmap_key", "M"));
                 rows.add(keybindRow("Fullbright Toggle Key", "Quick-toggle Fullbright in-game", "ctl_fullbright_key", "F7"));
                 rows.add(keybindRow("Profile Cycle Keybind", "Cycle active HUD profile preset", "ctl_profile_key", "F6"));
@@ -2693,7 +2721,7 @@ public class SharedModMenu {
     private boolean drawBtn(UiBridge.UiDraw g, String id, int x, int y, int w, int h, int rad, String txt, int bg, int fg, boolean solidAccent, int mx, int my, boolean click) {
         boolean hov = mx >= x && mx <= x + w && my >= y && my <= y + h;
         if (!click) { g.drawRoundedRect(x, y, w, h, rad, ClientState.lerpColor(bg, ClientState.brightenArgb(bg, solidAccent ? -20 : 18), animHover(id, hov))); g.text(txt, x + (w - g.textWidth(txt)) / 2, y + (h - 7) / 2, fg, false); }
-        if (hov && click) { g.playClickSound(); return true; } return false;
+        if (hov && click) { modTextInputFocused = false; g.playClickSound(); return true; } return false;
     }
     private boolean drawSwitch(UiBridge.UiDraw g, String id, int x, int y, int w, int h, boolean on, int accent, int accentFg, int mx, int my, boolean click) {
         boolean hov = mx >= x && mx <= x + w && my >= y && my <= y + h;
@@ -2708,6 +2736,6 @@ public class SharedModMenu {
                 g.drawCircleFilled(Math.round((x + 2 + (r - 2)) + (w - 4 - (r - 2) * 2) * t), y + r, r - 2, 0xFFFFFFFF);
             }
         }
-        if (hov && click) { g.playClickSound(); return true; } return false;
+        if (hov && click) { modTextInputFocused = false; g.playClickSound(); return true; } return false;
     }
 }

@@ -135,7 +135,7 @@ public class SharedServerList {
             }
             if (focusedInput == 4 && !directInput.trim().isEmpty()) {
                 String addr = directInput.trim();
-                ClientConfig.get().setOption("last_direct_ip", addr);
+                ClientConfig.get().recordDirectIp(addr);
                 triggerJoin(addr, addr);
                 return true;
             }
@@ -250,6 +250,20 @@ public class SharedServerList {
                 commitAddOrEdit(g);
                 return true;
             }
+            int recCount = cfg.recentDirectIps.size();
+            if (recCount > 0) {
+                int rx0 = px + 16, ry0 = fy + 38;
+                for (int ri = 0; ri < recCount; ri++) {
+                    String rip = cfg.recentDirectIps.get(ri);
+                    int rw0 = Math.min(120, g.textWidth(rip) + 12);
+                    if (rx0 + rw0 > px + pw - 16) break;
+                    if (drawBtn(g, "rdip_" + ri, rx0, ry0, rw0, 15, 4, trimText(g, rip, rw0 - 8), 0xFF1A1D2B, ClientState.UI_TEXT_MUTED, false, mx, my, click)) {
+                        directInput = rip; focusedInput = 4; return true;
+                    }
+                    rx0 += rw0 + 4;
+                }
+                listTop += 20;
+            }
             listTop += 40;
         } else if (directFormOpen) {
             int fy = listTop, fw = pw - 24;
@@ -263,10 +277,24 @@ public class SharedServerList {
             if (drawBtn(g, "sl_dir_go", px + fw - 68, fy + 7, 70, 20, 4, "Connect", accent, accentFg, true, mx, my, click)) {
                 if (!directInput.trim().isEmpty()) {
                     String addr = directInput.trim();
-                    cfg.setOption("last_direct_ip", addr);
+                    cfg.recordDirectIp(addr);
                     triggerJoin(addr, addr);
                 }
                 return true;
+            }
+            int recCount = cfg.recentDirectIps.size();
+            if (recCount > 0) {
+                int rx0 = px + 16, ry0 = fy + 38;
+                for (int ri = 0; ri < recCount; ri++) {
+                    String rip = cfg.recentDirectIps.get(ri);
+                    int rw0 = Math.min(120, g.textWidth(rip) + 12);
+                    if (rx0 + rw0 > px + pw - 16) break;
+                    if (drawBtn(g, "rdip_" + ri, rx0, ry0, rw0, 15, 4, trimText(g, rip, rw0 - 8), 0xFF1A1D2B, ClientState.UI_TEXT_MUTED, false, mx, my, click)) {
+                        directInput = rip; focusedInput = 4; return true;
+                    }
+                    rx0 += rw0 + 4;
+                }
+                listTop += 20;
             }
             listTop += 40;
         }
@@ -344,6 +372,9 @@ public class SharedServerList {
             }
             if (drawBtn(g, "sjoin_" + s.id, btnRight - 74, ry + 24, 42, 18, 4, "Join", accent, accentFg, true, mx, my, click)) {
                 triggerJoin(s.name, s.address); return true;
+            }
+            if (drawBtn(g, "scpy_" + s.id, btnRight - 204, ry + 24, 32, 18, 4, "Copy", 0xFF1A1D2B, ClientState.UI_TEXT_MUTED, false, mx, my, click)) {
+                g.setClipboardText(s.address); return true;
             }
             if (drawBtn(g, "sedit_" + s.id, btnRight - 108, ry + 24, 30, 18, 4, "Edit", 0xFF1E2232, ClientState.UI_TEXT, false, mx, my, click)) {
                 addFormOpen = true; directFormOpen = false;

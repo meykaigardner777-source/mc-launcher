@@ -67,7 +67,7 @@ public class ChatScreenMixin {
         if (event.button() == InputConstants.MOUSE_BUTTON_LEFT) {
             Minecraft mc = Minecraft.getInstance();
             Screen scr = (Screen) (Object) this;
-            if (ChatCoordBridge.clickSearchOverlay(McBridge.draw(null, mc), scr.width, event.x(), event.y())) { cir.setReturnValue(Boolean.TRUE); return; }
+            if (ChatCoordBridge.clickSearchOverlay(McBridge.draw(null, mc), scr.width, event.x(), event.y())) { ClientState.triggerToast("Copied chat line!"); cir.setReturnValue(Boolean.TRUE); return; }
             if (SharedChatFeatures.mouseClickedChatScreenOverlay(McBridge.draw(null, mc), scr.width, scr.height, event.x(), event.y(), 0, aetheria$host(mc))) {
                 cir.setReturnValue(Boolean.TRUE);
                 return;
@@ -87,10 +87,8 @@ public class ChatScreenMixin {
             cir.setReturnValue(Boolean.TRUE);
             return;
         }
-        if (ChatCoordBridge.isSearchOpen() && ChatCoordBridge.keySearchOverlay(event.key() == InputConstants.KEY_BACKSPACE, event.key() == InputConstants.KEY_ESCAPE)) {
-            cir.setReturnValue(Boolean.TRUE);
-            return;
-        }
+        if (event.key() == InputConstants.KEY_ESCAPE && SharedChatFeatures.isEmojiPickerOpen()) { SharedChatFeatures.closeEmojiPicker(); cir.setReturnValue(Boolean.TRUE); return; }
+        if (ChatCoordBridge.isSearchOpen() && ChatCoordBridge.keySearchOverlay(event.key() == InputConstants.KEY_BACKSPACE, event.key() == InputConstants.KEY_ESCAPE)) { cir.setReturnValue(Boolean.TRUE); return; }
         if (ChatCoordBridge.picker().isInputFocused()) {
             Minecraft mc = Minecraft.getInstance();
             if (ChatCoordBridge.picker().keyPressed(event.key() == InputConstants.KEY_BACKSPACE, event.key() == InputConstants.KEY_ESCAPE, event.key() == 257 || event.key() == 335, McBridge.data(mc))) {

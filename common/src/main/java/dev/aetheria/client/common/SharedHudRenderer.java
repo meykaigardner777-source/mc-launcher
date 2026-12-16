@@ -42,6 +42,7 @@ public final class SharedHudRenderer {
             renderAppleSkinHungerOverlay(g, d, cfg, sw, sh);
             renderPingAboveHotbar(g, d, cfg, sw, sh);
             renderLowDurabilityBanner(g, sw);
+            renderToastBanner(g, sw);
         }
 
         boolean globalShadow = cfg.cachedHudShadow;
@@ -168,6 +169,15 @@ public final class SharedHudRenderer {
                 else { g.fill(sx + 4, y, sx + 9, y + 1, gold); g.fill(sx + 4, y + 8, sx + 9, y + 9, gold); g.fill(sx + 8, y + 1, sx + 9, y + 8, gold); }
             }
         } finally { if (customHb) g.popTransform(); }
+    }
+
+    private static void renderToastBanner(UiBridge.UiDraw g, int sw) {
+        String msg = ClientState.getToastBanner();
+        if (msg == null || msg.isEmpty()) return;
+        int accent = ClientState.getAccentColor();
+        int w = g.textWidth(msg) + 20, x = (sw - w) / 2, y = 6;
+        g.drawGlassCard(x, y, w, 16, 6, 0xD8090B12, accent);
+        g.text(msg, x + 10, y + 4, accent, true);
     }
 
     private static void renderLowDurabilityBanner(UiBridge.UiDraw g, int sw) {

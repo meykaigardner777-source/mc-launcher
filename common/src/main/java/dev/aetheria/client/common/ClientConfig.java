@@ -24,6 +24,7 @@ public class ClientConfig {
     public final List<Waypoint> waypoints = new ArrayList<Waypoint>();
     public final List<AccountEntry> accounts = new ArrayList<AccountEntry>();
     public final List<ServerEntry> savedServers = new ArrayList<ServerEntry>();
+    public final List<String> recentDirectIps = new ArrayList<String>();
     public final Set<String> lootedStructures = new LinkedHashSet<String>();
     public final Set<String> visitedStructures = new LinkedHashSet<String>();
     public final Map<String, String> worldSeeds = new LinkedHashMap<String, String>();
@@ -212,6 +213,15 @@ public class ClientConfig {
         s.address = address.trim();
         s.pinned = pinned;
         savedServers.add(s);
+    }
+
+    public synchronized void recordDirectIp(String ip) {
+        if (ip == null || ip.trim().isEmpty()) return;
+        String clean = ip.trim();
+        recentDirectIps.removeIf(s -> clean.equalsIgnoreCase(s));
+        recentDirectIps.add(0, clean);
+        while (recentDirectIps.size() > 5) recentDirectIps.remove(recentDirectIps.size() - 1);
+        setOption("last_direct_ip", clean);
     }
 
     public synchronized void addServer(String name, String address) {
@@ -403,7 +413,7 @@ public class ClientConfig {
         setDefaultOpt("armor_style", "hotbar_slots"); setDefaultOpt("armor_show_held", Boolean.FALSE); setDefaultOpt("armor_hide_full", Boolean.FALSE);
         setDefaultOpt("ui_animations", Boolean.TRUE); setDefaultOpt("ui_anim_speed", Double.valueOf(1.0)); setDefaultOpt("ui_anim_curve", "smooth");
         setDefaultOpt("ui_click_sound", Boolean.TRUE); setDefaultOpt("ui_tooltips", Boolean.TRUE);
-        setDefaultOpt("perf_unfocused_fps", Boolean.TRUE); setDefaultOpt("perf_hud_throttle", Boolean.TRUE); setDefaultOpt("perf_cull_particles", Boolean.TRUE);
+        setDefaultOpt("perf_unfocused_fps", Boolean.TRUE); setDefaultOpt("perf_mute_unfocused", Boolean.FALSE); setDefaultOpt("perf_hud_throttle", Boolean.TRUE); setDefaultOpt("perf_cull_particles", Boolean.TRUE);
         setDefaultOpt("hud_snap_grid", Boolean.TRUE); setDefaultOpt("hud_align_guides", Boolean.TRUE); setDefaultOpt("hud_shadow", Boolean.TRUE);
         setDefaultOpt("sb_hide_vanilla", Boolean.TRUE); setDefaultOpt("sb_hide_numbers", Boolean.FALSE);
         setDefaultOpt("pvp_low_fire", Boolean.TRUE); setDefaultOpt("pvp_low_fire_offset", Double.valueOf(-0.32));
@@ -456,7 +466,7 @@ public class ClientConfig {
         setDefaultOpt("cam_zoom_scroll", Boolean.TRUE); setDefaultOpt("cam_zoom_reset_scroll", Boolean.TRUE); setDefaultOpt("cam_zoom_key", "C");
         setDefaultOpt("util_fullbright", Boolean.FALSE); setDefaultOpt("util_fullbright_level", Double.valueOf(12.0));
         setDefaultOpt("util_freelook", Boolean.TRUE); setDefaultOpt("util_freelook_key", "LALT");
-        setDefaultOpt("ctl_menu_key", "RSHIFT"); setDefaultOpt("ctl_waypoints_key", "B"); setDefaultOpt("ctl_fullbright_key", "F7"); setDefaultOpt("ctl_profile_key", "F6"); setDefaultOpt("ctl_worldmap_key", "M");
+        setDefaultOpt("ctl_menu_key", "RSHIFT"); setDefaultOpt("ctl_waypoints_key", "B"); setDefaultOpt("ctl_fullbright_key", "F7"); setDefaultOpt("ctl_profile_key", "F6"); setDefaultOpt("ctl_worldmap_key", "M"); setDefaultOpt("ctl_quick_wp_key", "NONE");
         setDefaultOpt("ctl_stopwatch_key", "NONE"); setDefaultOpt("ctl_countdown_key", "NONE"); setDefaultOpt("ctl_split_key", "NONE");
         setDefaultOpt("ctl_light_key", "NONE"); setDefaultOpt("ctl_chunk_key", "NONE");
         setDefaultOpt("chat_buttons_enabled", Boolean.TRUE);
@@ -783,6 +793,8 @@ public class ClientConfig {
             }
             if (root.has("titleWidgets") && root.get("titleWidgets").isJsonObject()) readWidgetMap(root.getAsJsonObject("titleWidgets"), titleWidgets);
             if (root.has("pauseWidgets") && root.get("pauseWidgets").isJsonObject()) readWidgetMap(root.getAsJsonObject("pauseWidgets"), pauseWidgets);
+            recentDirectIps.clear();
+            if (root.has("recentDirectIps") && root.get("recentDirectIps").isJsonArray()) { for (JsonElement el : root.getAsJsonArray("recentDirectIps")) if (el.isJsonPrimitive()) recentDirectIps.add(el.getAsString()); }
             if (root.has("savedServers") && root.get("savedServers").isJsonArray()) {
                 savedServers.clear();
                 for (JsonElement el : root.getAsJsonArray("savedServers")) {
@@ -909,6 +921,7 @@ public class ClientConfig {
             srvArr.add(so);
         }
         root.add("savedServers", srvArr);
+        JsonArray rdArr = new JsonArray(); for (String rip : recentDirectIps) rdArr.add(new JsonPrimitive(rip)); root.add("recentDirectIps", rdArr);
 
         JsonObject mods = new JsonObject();
         for (Map.Entry<String, HudModule> e : hudModules.entrySet()) {

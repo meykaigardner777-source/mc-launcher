@@ -3,6 +3,7 @@ package dev.aetheria.client.mixin;
 import dev.aetheria.client.common.ClientConfig;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.OptionInstance;
+import net.minecraft.sounds.SoundSource;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -22,6 +23,10 @@ public class OptionInstanceMixin {
         } else if ((Object) this == mc.options.framerateLimit()) {
             if (mc.getWindow() != null && !mc.isWindowActive() && ClientConfig.get().getBool("perf_unfocused_fps", true)) {
                 cir.setReturnValue(Integer.valueOf(30));
+            }
+        } else if ((Object) this == mc.options.getSoundSourceOptionInstance(SoundSource.MASTER)) {
+            if (mc.getWindow() != null && !mc.isWindowActive() && ClientConfig.get().getBool("perf_mute_unfocused", false)) {
+                cir.setReturnValue(Double.valueOf(0.0));
             }
         }
     }

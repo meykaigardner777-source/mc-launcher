@@ -301,7 +301,8 @@ public class SharedTitleScreen {
         return false;
     }
 
-    public boolean keyPressed(boolean isBackspace, boolean isEscape) {
+    public boolean keyPressed(boolean isBackspace, boolean isEscape) { return keyPressed(isBackspace, isEscape, null); }
+    public boolean keyPressed(boolean isBackspace, boolean isEscape, HostActions actions) {
         if (accInputFocused) {
             if (isBackspace && accInput.length() > 0) { accInput = accInput.substring(0, accInput.length() - 1); return true; }
             if (isEscape) { accInputFocused = false; return true; }
@@ -318,7 +319,7 @@ public class SharedTitleScreen {
             if (catalogOpen) { catalogOpen = false; return true; }
             if (accountOpen) { accountOpen = false; return true; }
             if (serverOpen) { serverOpen = false; return true; }
-            if (editorMode) { editorMode = false; ClientConfig.get().save(); return true; }
+            if (editorMode) { editorMode = false; ClientConfig.get().save(); if (actions != null) actions.exitEditor(); return true; }
         }
         return false;
     }

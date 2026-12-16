@@ -3,7 +3,13 @@ package dev.aetheria.client.mixin;
 import dev.aetheria.client.ChatCoordBridge;
 import dev.aetheria.client.common.SharedChatFeatures;
 import dev.aetheria.client.InventoryScaleHelper;
+import dev.aetheria.client.McBridge;
+import dev.aetheria.client.common.ClientConfig;
+import dev.aetheria.client.common.ClientState;
+import dev.aetheria.client.common.UiBridge;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.ChatScreen;
+import net.minecraft.client.gui.screens.DeathScreen;
 import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
@@ -66,6 +72,21 @@ public class ScreenMixin {
 
     @Inject(method = "extractRenderState", at = @At("RETURN"), require = 0)
     private void aetheria$scrRenderPost(GuiGraphicsExtractor g, int mx, int my, float pt, CallbackInfo ci) {
+        if ((Object) this instanceof DeathScreen scr) {
+            Minecraft mc = Minecraft.getInstance();
+            UiBridge.UiDraw u = McBridge.draw(g, mc);
+            int accent = ClientState.getAccentColor(), accentFg = ClientState.getAccentFg();
+            String coords = "Death Coords: " + ClientState.getPlayerX() + ", " + ClientState.getPlayerY() + ", " + ClientState.getPlayerZ() + " (" + ClientState.getPlayerDim().replace("minecraft:", "") + ")";
+            int bw = Math.max(250, u.textWidth(coords) + 24), bx = (scr.width - bw) / 2, by = 14;
+            u.drawGlassCard(bx, by, bw, 46, 8, 0xDF0B0D14, accent);
+            u.text(coords, bx + (bw - u.textWidth(coords)) / 2, by + 8, ClientState.UI_TEXT, false);
+            boolean cHov = mx >= bx + 12 && mx <= bx + bw / 2 - 4 && my >= by + 22 && my <= by + 40;
+            u.drawGlassCard(bx + 12, by + 22, bw / 2 - 16, 18, 4, cHov ? 0xFF232838 : 0xFF171A24, ClientState.UI_BORDER);
+            u.text("Copy Coords", bx + 12 + ((bw / 2 - 16) - u.textWidth("Copy Coords")) / 2, by + 27, ClientState.UI_TEXT, false);
+            boolean wHov = mx >= bx + bw / 2 + 4 && mx <= bx + bw - 12 && my >= by + 22 && my <= by + 40;
+            u.drawGlassCard(bx + bw / 2 + 4, by + 22, bw / 2 - 16, 18, 4, wHov ? ClientState.brightenArgb(accent, -18) : accent, accent);
+            u.text("+ Save Death WP", bx + bw / 2 + 4 + ((bw / 2 - 16) - u.textWidth("+ Save Death WP")) / 2, by + 27, accentFg, false);
+        }
         if ((Object) this instanceof AbstractContainerScreen<?>) {
             InventoryScaleHelper.exitRender(g, aetheria$scrDirectPushed);
             aetheria$scrDirectPushed = false;
@@ -76,6 +97,26 @@ public class ScreenMixin {
     private MouseButtonEvent aetheria$scrClick(MouseButtonEvent ev) {
         return ((Object) this instanceof AbstractContainerScreen<?>) ? InventoryScaleHelper.unscaleClick(ev, (Screen) (Object) this) : ev;
     }
+    @Inject(method = "mouseClicked", at = @At("HEAD"), cancellable = true, order = 950, require = 0)
+    private void aetheria$deathClick(MouseButtonEvent ev, boolean dbl, CallbackInfoReturnable<Boolean> cir) {
+        if ((Object) this instanceof DeathScreen scr && ev.button() == 0) {
+            Minecraft mc = Minecraft.getInstance();
+            UiBridge.UiDraw u = McBridge.draw(null, mc);
+            String coords = "Death Coords: " + ClientState.getPlayerX() + ", " + ClientState.getPlayerY() + ", " + ClientState.getPlayerZ() + " (" + ClientState.getPlayerDim().replace("minecraft:", "") + ")";
+            int bw = Math.max(250, u.textWidth(coords) + 24), bx = (scr.width - bw) / 2, by = 14;
+            double mx = ev.x(), my = ev.y();
+            if (mx >= bx + 12 && mx <= bx + bw / 2 - 4 && my >= by + 22 && my <= by + 40) {
+                u.playClickSound();
+                u.setClipboardText(ClientState.getPlayerX() + " " + ClientState.getPlayerY() + " " + ClientState.getPlayerZ());
+                cir.setReturnValue(Boolean.TRUE);
+            } else if (mx >= bx + bw / 2 + 4 && mx <= bx + bw - 12 && my >= by + 22 && my <= by + 40) {
+                u.playClickSound();
+                ClientConfig.get().addWaypointAt("Death (" + ClientState.getPlayerX() + "," + ClientState.getPlayerZ() + ")", ClientState.getPlayerX(), ClientState.getPlayerY(), ClientState.getPlayerZ(), ClientState.getPlayerDim(), ClientState.getCurrentWorldKey());
+                cir.setReturnValue(Boolean.TRUE);
+            }
+        }
+    }
+
     @Inject(method = "mouseClicked", at = @At("HEAD"), order = 1100, require = 0)
     private void aetheria$scrClickEnter(MouseButtonEvent ev, boolean dbl, CallbackInfoReturnable<Boolean> cir) {
         if ((Object) this instanceof AbstractContainerScreen<?>) InventoryScaleHelper.enterClick();

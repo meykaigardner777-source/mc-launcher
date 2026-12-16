@@ -260,4 +260,32 @@ public final class AmbientParticles {
             this.x += this.xd; this.y += this.yd; this.z += this.zd;
         }
     }
+    public static final class WaterBubbleParticle extends SingleQuadParticle {
+        private final float subU0, subU1, subV0, subV1, phase;
+        public WaterBubbleParticle(ClientLevel level, double x, double y, double z, TextureAtlasSprite sprite) {
+            super(level, x, y, z, (Math.random() - 0.5) * 0.02, 0.035 + Math.random() * 0.03, (Math.random() - 0.5) * 0.02, sprite);
+            this.gravity = 0.0F;
+            this.hasPhysics = false;
+            this.lifetime = 26 + this.random.nextInt(18);
+            this.quadSize = 0.035F + this.random.nextFloat() * 0.025F;
+            float du = sprite.getU1() - sprite.getU0(), dv = sprite.getV1() - sprite.getV0();
+            this.subU0 = sprite.getU0() + du * 0.30F; this.subU1 = this.subU0 + du * 0.25F;
+            this.subV0 = sprite.getV0() + dv * 0.30F; this.subV1 = this.subV0 + dv * 0.25F;
+            this.rCol = 0.85F; this.gCol = 0.96F; this.bCol = 1.0F; this.alpha = 0.85F;
+            this.phase = this.random.nextFloat() * 6.28F;
+        }
+        @Override protected float getU0() { return subU0; }
+        @Override protected float getU1() { return subU1; }
+        @Override protected float getV0() { return subV0; }
+        @Override protected float getV1() { return subV1; }
+        @Override public SingleQuadParticle.Layer getLayer() { return SingleQuadParticle.Layer.bySprite(this.sprite); }
+        @Override public void tick() {
+            this.xo = this.x; this.yo = this.y; this.zo = this.z;
+            if (this.age++ >= this.lifetime) { this.remove(); return; }
+            this.x += Math.sin(this.age * 0.35 + phase) * 0.012 + this.xd;
+            this.y += this.yd;
+            this.z += Math.cos(this.age * 0.35 + phase) * 0.012 + this.zd;
+            if (this.level.getFluidState(BlockPos.containing(this.x, this.y + 0.05, this.z)).isEmpty()) this.remove();
+        }
+    }
 }

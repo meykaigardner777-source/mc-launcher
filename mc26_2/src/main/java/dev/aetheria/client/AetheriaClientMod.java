@@ -26,7 +26,8 @@ public class AetheriaClientMod implements ClientModInitializer {
     }
     private static CameraType savedFreeLookCam = null;
     private static boolean prevMenuDown = false, prevWpDown = false, prevFbDown = false, prevProfDown = false, prevMapDown = false, prevSneakDown = false, prevShieldCd = false;
-    private static boolean prevSwDown = false, prevCdDown = false, prevSplitDown = false, prevLightDown = false, prevChunkDown = false;
+    private static boolean prevSwDown = false, prevCdDown = false, prevSplitDown = false, prevLightDown = false, prevChunkDown = false, prevQuickWpDown = false, prevWindowActive = true;
+    private static String lastAutoWorldKey = "";
     private static final boolean[] prevChatBtnDown = new boolean[4];
     private static final Map<String, Integer> PREV_INV_COUNTS = new HashMap<String, Integer>();
     private static long lastLowArmorChimeMs = 0L;
@@ -97,6 +98,25 @@ public class AetheriaClientMod implements ClientModInitializer {
         boolean chDown = mc.isWindowActive() && isKeyHeld(mc, cfg.getString("ctl_chunk_key", "NONE"), -1);
         if (chDown && !prevChunkDown && mc.gui.screen() == null) cfg.setOption("vis_chunk_borders", Boolean.valueOf(!cfg.getBool("vis_chunk_borders", false)));
         prevChunkDown = chDown;
+
+        boolean qwpDown = mc.isWindowActive() && isKeyHeld(mc, cfg.getString("ctl_quick_wp_key", "NONE"), -1);
+        if (qwpDown && !prevQuickWpDown && mc.gui.screen() == null && mc.player != null && mc.level != null) {
+            int wx = mc.player.blockPosition().getX(), wy = mc.player.blockPosition().getY(), wz = mc.player.blockPosition().getZ();
+            cfg.addWaypointAt("Quick WP #" + (cfg.waypoints.size() + 1), wx, wy, wz, mc.level.dimension().identifier().toString(), McBridge.data(mc).worldKey());
+            ClientState.triggerToast("+ Waypoint saved (" + wx + ", " + wy + ", " + wz + ")");
+        }
+        prevQuickWpDown = qwpDown;
+
+        boolean winActive = mc.isWindowActive();
+        if (winActive != prevWindowActive) {
+            prevWindowActive = winActive;
+            if (cfg.getBool("perf_mute_unfocused", false)) {
+                try {
+                    float vol = winActive ? mc.options.getSoundSourceVolume(net.minecraft.sounds.SoundSource.MASTER) : 0.0F;
+                    mc.getSoundManager().updateSourceVolume(net.minecraft.sounds.SoundSource.MASTER, vol);
+                } catch (Throwable ignored) {}
+            }
+        }
 
         if (mc.player != null && mc.gui.screen() == null && mc.isWindowActive()) {
             for (int bi = 1; bi <= 3; bi++) {
@@ -221,6 +241,17 @@ public class AetheriaClientMod implements ClientModInitializer {
                 }
             }
 
+            String wk = McBridge.data(mc).worldKey();
+            if (!wk.equals(lastAutoWorldKey)) {
+                lastAutoWorldKey = wk;
+                if (cfg.getBool("profile_auto_world", true) && !"global".equals(wk)) {
+                    String savedProf = cfg.getWorldProfile(wk);
+                    if (savedProf != null && !savedProf.isEmpty() && !savedProf.equalsIgnoreCase(cfg.activeProfile)) {
+                        cfg.applyProfilePreset(savedProf);
+                        ClientState.triggerToast("Profile: " + savedProf);
+                    }
+                }
+            }
             MapEngine.tick(mc);
             AmbientEffectsEngine.tick(mc);
             if (!cfg.getBool("perf_unfocused_fps", true) || mc.isWindowActive()) McBridge.emitWorldGizmos(mc);

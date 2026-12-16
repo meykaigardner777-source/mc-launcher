@@ -31,6 +31,7 @@ public final class SharedChatFeatures {
     private SharedChatFeatures() {}
 
     public static boolean isEmojiPickerOpen() { return emojiPickerOpen; }
+    public static void closeEmojiPicker() { emojiPickerOpen = false; }
     public static boolean isShareModalOpen() { return shareTargetWp != null; }
     public static boolean isShareInputFocused() { return shareTargetWp != null && shareSearchFocused; }
 
@@ -330,6 +331,7 @@ public final class SharedChatFeatures {
                 }
             }
             if (click && mx >= epX && mx <= epX + epW && my >= epY && my <= epY + epH) return true;
+            if (click && (mx < bx || mx > sw - 10 || my < by || my > by + 17)) emojiPickerOpen = false;
         }
 
         int cx = bx;

@@ -29,7 +29,7 @@ public class AetheriaVideoSettingsScreen extends Screen {
         super(Component.literal("Aetheria Video Settings"));
         this.parent = parent;
     }
-    @Override public boolean isPauseScreen() { return false; }
+    @Override public boolean isPauseScreen() { return true; }
 
     @Override public void extractRenderState(GuiGraphicsExtractor g, int mx, int my, float pt) {
         Minecraft mc = Minecraft.getInstance();

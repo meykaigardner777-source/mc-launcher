@@ -14,8 +14,8 @@ public final class ClientState {
     private static boolean leftDown = false, rightDown = false, zooming = false, freeLook = false, toggleSneaking = false;
     private static float currentZoomDivisor = 1.0f, scrollZoomOffset = 0.0f, freeLookYaw = 0.0f, freeLookPitch = 0.0f, thirdPersonDist = 4.0f;
     private static boolean freeLookReturning = false;
-    private static String lowDurabilityBanner = "";
-    private static long lowDurabilityUntilMs = 0L;
+    private static String lowDurabilityBanner = "", toastBanner = "";
+    private static long lowDurabilityUntilMs = 0L, toastUntilMs = 0L;
     private static long lastZoomFrameNs = 0L, lastHitTimeMs = 0L, lastOnePctSortMs = 0L;
     private static final Map<String, Integer> HEX_COLOR_CACHE = new HashMap<String, Integer>();
     private static int comboCount = 0, swingsTotal = 0, swingsLanded = 0, killCount = 0, deathCount = 0, lastAttackedEntityId = -1;
@@ -358,6 +358,8 @@ public final class ClientState {
     public static void setThirdPersonDist(float d) { thirdPersonDist = Math.max(2.0f, Math.min(12.0f, d)); }
     public static void triggerLowDurabilityAlert(String text) { lowDurabilityBanner = text; lowDurabilityUntilMs = System.currentTimeMillis() + 3600L; }
     public static String getLowDurabilityBanner() { return System.currentTimeMillis() <= lowDurabilityUntilMs ? lowDurabilityBanner : ""; }
+    public static void triggerToast(String text) { toastBanner = text == null ? "" : text; toastUntilMs = System.currentTimeMillis() + 2600L; }
+    public static String getToastBanner() { return System.currentTimeMillis() <= toastUntilMs ? toastBanner : ""; }
     public static void beginFreeLookReturn() { freeLookReturning = true; }
     public static boolean isFreeLookActiveOrReturning() { return freeLook || freeLookReturning; }
     public static void stepFreeLookReturn(float realYaw, float realPitch) {

@@ -18,6 +18,7 @@ public class ModMenuScreen extends Screen {
     public ModMenuScreen(String initialModId) { this(initialModId, "all"); }
     public ModMenuScreen(String initialModId, String initialTab) { super(Component.literal("Aetheria Client")); this.menu = new SharedModMenu(initialModId, initialTab); }
     @Override public boolean isPauseScreen() { return false; }
+    @Override public void onClose() { ClientConfig.get().save(); super.onClose(); }
 
     @Override public void extractRenderState(GuiGraphicsExtractor g, int mx, int my, float pt) {
         Minecraft mc = Minecraft.getInstance();
@@ -52,6 +53,15 @@ public class ModMenuScreen extends Screen {
     @Override public boolean mouseReleased(MouseButtonEvent event) { return (event.button() == InputConstants.MOUSE_BUTTON_LEFT && menu.mouseReleased()) || super.mouseReleased(event); }
     @Override public boolean mouseScrolled(double mx, double my, double sx, double sy) { return menu.mouseScrolled(sy) || super.mouseScrolled(mx, my, sx, sy); }
     @Override public boolean keyPressed(KeyEvent event) { boolean ctrl = InputConstants.isKeyDown(Minecraft.getInstance().getWindow(), InputConstants.KEY_LCONTROL) || InputConstants.isKeyDown(Minecraft.getInstance().getWindow(), InputConstants.KEY_RCONTROL);
-        return menu.keyPressedCode(event.key(), ctrl) || menu.keyPressed(event.key() == InputConstants.KEY_BACKSPACE, event.key() == InputConstants.KEY_ESCAPE) || super.keyPressed(event); }
+                if (menu.keyPressedCode(event.key(), ctrl) || menu.keyPressed(event.key() == InputConstants.KEY_BACKSPACE, event.key() == InputConstants.KEY_ESCAPE)) return true;
+        if (event.key() == InputConstants.KEY_ESCAPE && menu.handleEscape()) return true;
+        int mKey = ClientState.nameToGlfwKey(ClientConfig.get().menuKey, InputConstants.KEY_RSHIFT);
+        int wpKey = ClientState.nameToGlfwKey(ClientConfig.get().getString("ctl_waypoints_key", "B"), InputConstants.KEY_B);
+        if (!menu.isCapturingInput() && (event.key() == mKey || event.key() == wpKey)) {
+            ClientConfig.get().save();
+            Minecraft.getInstance().gui.setScreen(null);
+            return true;
+        }
+        return super.keyPressed(event); }
     @Override public boolean charTyped(CharacterEvent event) { String s = event.codepointAsString(); return (s != null && s.length() == 1 && menu.charTyped(s.charAt(0))) || super.charTyped(event); }
 }
