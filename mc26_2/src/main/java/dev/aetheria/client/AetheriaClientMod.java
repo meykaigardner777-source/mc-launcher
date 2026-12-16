@@ -112,8 +112,7 @@ public class AetheriaClientMod implements ClientModInitializer {
             prevWindowActive = winActive;
             if (cfg.getBool("perf_mute_unfocused", false)) {
                 try {
-                    float vol = winActive ? mc.options.getSoundSourceVolume(net.minecraft.sounds.SoundSource.MASTER) : 0.0F;
-                    mc.getSoundManager().updateSourceVolume(net.minecraft.sounds.SoundSource.MASTER, vol);
+                    mc.getSoundManager().refreshCategoryVolume(net.minecraft.sounds.SoundSource.MASTER);
                 } catch (Throwable ignored) {}
             }
         }

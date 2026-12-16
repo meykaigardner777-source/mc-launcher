@@ -578,7 +578,7 @@ public class ClientConfig {
         if (t.startsWith("AETH1:")) t = t.substring(6);
         try {
             String json = new String(Base64.getDecoder().decode(t), StandardCharsets.UTF_8);
-            JsonObject root = new JsonParser.parseString(json).getAsJsonObject();
+            JsonObject root = JsonParser.parseString(json).getAsJsonObject();
             if (root.has("profile")) activeProfile = root.get("profile").getAsString();
             restoreProfileSnapshot(root);
             snapshotActiveProfile();
@@ -937,7 +937,7 @@ public class ClientConfig {
         if (configPath == null || !Files.exists(configPath)) { if (configPath != null) save(); return; }
         try {
             lastFileMtimeMs = Files.getLastModifiedTime(configPath).toMillis();
-            JsonObject root = new JsonParser.parseString(new String(Files.readAllBytes(configPath), StandardCharsets.UTF_8)).getAsJsonObject();
+            JsonObject root = JsonParser.parseString(new String(Files.readAllBytes(configPath), StandardCharsets.UTF_8)).getAsJsonObject();
             if (root.has("menuKey") && !root.get("menuKey").isJsonNull()) menuKey = root.get("menuKey").getAsString();
             if (root.has("activeProfile") && !root.get("activeProfile").isJsonNull()) activeProfile = root.get("activeProfile").getAsString();
             if (root.has("activeAccountId") && !root.get("activeAccountId").isJsonNull()) activeAccountId = root.get("activeAccountId").getAsString();

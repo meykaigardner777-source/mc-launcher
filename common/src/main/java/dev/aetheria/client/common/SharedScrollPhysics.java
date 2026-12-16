@@ -29,6 +29,7 @@ public final class SharedScrollPhysics {
     public float maxScroll() { return maxScroll; }
     public float pos() { return pos; }
     public int posInt() { return Math.round(pos); }
+    public float velocity() { return Math.abs(velocity); }
 
     public void onWheel(double scrollY, boolean animEnabled) {
         if (scrollY == 0.0) return;

@@ -675,7 +675,7 @@ public final class SkyboxEngine {
                 ? (GpuBufferSlice) mWriteTransform4.invoke(RenderSystem.getDynamicUniforms(), new Matrix4f(poseMat), new Vector4f(1, 1, 1, 1), new Vector3f(0, 0, 0), new Matrix4f())
                 : RenderSystem.getDynamicUniforms().writeTransform(new Matrix4f(poseMat), new Vector4f(1, 1, 1, 1), new Vector3f(0, 0, 0), new Matrix4f());
 
-            var target = mc.getMainRenderTarget();
+            var target = mc.gameRenderer.mainRenderTarget();
             try (RenderPass pass = openRenderPass(encoder, target.getColorTextureView(), target.getDepthTextureView())) {
                 if (pass == null) return;
                 pass.setPipeline(RenderPipelines.CELESTIAL);

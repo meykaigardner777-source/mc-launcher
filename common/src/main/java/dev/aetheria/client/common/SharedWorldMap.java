@@ -538,7 +538,6 @@ public class SharedWorldMap {
             if (isEnter) { applyGotoCoords(); return true; }
             return true;
         }
-        if (gotoPopupOpen) { if (((ch >= '0' && ch <= '9') || ch == '-' || ch == ' ' || ch == ',') && gotoInputBuf.length() < 28) gotoInputBuf += ch; return true; }
         if (seedPopupOpen) {
             if (isEscape) { seedPopupOpen = false; return true; }
             if (isBackspace && seedInputBuf.length() > 0) { seedInputBuf = seedInputBuf.substring(0, seedInputBuf.length() - 1); return true; }
@@ -815,7 +814,6 @@ public class SharedWorldMap {
         }
         if (btn(g, rx - 36, y0, 36, 16, "Seed", seedPopupOpen ? accent : 0xFF1E293B, seedPopupOpen ? accentFg : ClientState.UI_TEXT, mx, my, click)) {
             seedPopupOpen = !seedPopupOpen;
-            if (gotoPopupOpen) { if (((ch >= '0' && ch <= '9') || ch == '-' || ch == ' ' || ch == ',') && gotoInputBuf.length() < 28) gotoInputBuf += ch; return true; }
         if (seedPopupOpen) { wpPopupOpen = false; seedInputBuf = cfg.getWorldSeed(d.worldKey()); }
             return true;
         }

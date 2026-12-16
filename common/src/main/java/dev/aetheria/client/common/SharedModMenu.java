@@ -259,7 +259,6 @@ public class SharedModMenu {
 
     public boolean keyPressed(boolean isBackspace, boolean isEscape) {
         if (SharedChatFeatures.isShareModalOpen()) return SharedChatFeatures.keyPressedShareModal(isBackspace, isEscape, false, uiHostBridge);
-        if (ctrlDown && keyCode == 70 && listeningKeyOptId == null && !SharedChatFeatures.isShareModalOpen()) { searchFocused = true; accountInputFocused = false; msaInputFocused = false; waypointInputFocused = false; titleTextFocused = false; modTextInputFocused = false; return true; }
         if (listeningKeyOptId != null) { if (isEscape) { listeningKeyOptId = null; return true; } if (isBackspace) { ClientConfig.get().setOption(listeningKeyOptId, "NONE"); listeningKeyOptId = null; return true; } }
         if (!editingWpField.isEmpty()) {
             if (isBackspace && wpEditBuf.length() > 0) { wpEditBuf = wpEditBuf.substring(0, wpEditBuf.length() - 1); return true; }
@@ -1465,7 +1464,7 @@ public class SharedModMenu {
 
         if (paletteList) {
             int rowH = 34, gap = 5, totalH = Math.max(0, list.size() * (rowH + gap) - gap); maxScrollPx = Math.max(0, totalH - ch); scrollPhys.setMaxScroll(maxScrollPx);
-            int curScroll = Math.round(scrollPx), rw = cw - 10;
+            int curScroll = scrollPhys.posInt(), rw = cw - 10;
             for (int i = 0; i < list.size(); i++) {
                 ModEntry m = list.get(i); int ry = cy + i * (rowH + gap) - curScroll; if (ry < cy || ry + rowH > cy + ch) continue;
                 boolean en = isModEnabled(m.id);
@@ -1487,7 +1486,7 @@ public class SharedModMenu {
             return false;
         }
         boolean doScrollFx = !click && ClientConfig.get().getBool("ui_scroll_blur", true);
-        float squishNorm = doScrollFx ? Math.min(1.0F, smoothScrollVel / 85.0F) * (float) ClientConfig.get().getDouble("ui_scroll_blur_strength", 0.65) : 0.0F;
+        float squishNorm = doScrollFx ? Math.min(1.0F, (scrollPhys.velocity() / 2200.0F)) * (float) ClientConfig.get().getDouble("ui_scroll_blur_strength", 0.65) : 0.0F;
         float scrollSx = 1.0F + squishNorm * 0.042F;
         float scrollSy = 1.0F - squishNorm * 0.115F;
         float pageSlide = !click && ClientConfig.get().getBool("ui_animations", true) ? (1.0F - pageFadeT) * 10.0F : 0.0F;
@@ -1895,14 +1894,14 @@ public class SharedModMenu {
         int totalH = 0; for (int i = 0; i < rows.size(); i++) totalH += rows.get(i).height() + 6;
         maxScrollPx = Math.max(0, totalH - listH); scrollPhys.setMaxScroll(maxScrollPx);
         boolean doScrollFx = !click && ClientConfig.get().getBool("ui_scroll_blur", true);
-        float squishNorm = doScrollFx ? Math.min(1.0F, smoothScrollVel / 85.0F) * (float) ClientConfig.get().getDouble("ui_scroll_blur_strength", 0.65) : 0.0F;
+        float squishNorm = doScrollFx ? Math.min(1.0F, (scrollPhys.velocity() / 2200.0F)) * (float) ClientConfig.get().getDouble("ui_scroll_blur_strength", 0.65) : 0.0F;
         float scrollSx = 1.0F + squishNorm * 0.036F;
         float scrollSy = 1.0F - squishNorm * 0.105F;
         float pageSlide = !click && ClientConfig.get().getBool("ui_animations", true) ? (1.0F - pageFadeT) * 8.0F : 0.0F;
         boolean pushedZoom = !click && (squishNorm > 0.004F || pageSlide > 0.2F);
         if (!click) g.enableScissor(cx - 2, listY, cx + rw + 2, listY + listH);
         if (pushedZoom) g.pushTransform((cx + rw * 0.5F) * (1.0F - scrollSx), (listY + listH * 0.5F) * (1.0F - scrollSy) + pageSlide, scrollSx, scrollSy);
-        int curScroll = Math.round(scrollPx), ry = listY - curScroll;
+        int curScroll = scrollPhys.posInt(), ry = listY - curScroll;
         for (int i = 0; i < rows.size(); i++) {
             SettingRow row = rows.get(i); int rh = row.height();
             if (ry + rh >= listY && ry <= listY + listH && (!click || (my >= listY && my <= listY + listH)) && row.renderOrHandle(g, cx, ry, rw, mx, my, click, accent, accentFg, menuRad)) {
@@ -2386,11 +2385,11 @@ public class SharedModMenu {
             @Override public int height() { return 36; }
             @Override public boolean renderOrHandle(UiBridge.UiDraw g, int x, int y, int w, int mx, int my, boolean click, int accent, int accentFg, int menuRad) {
                 ClientConfig.HudModule m = ClientConfig.get().hudModules.get(modId); if (m == null) return false;
-                String cur = "anchor".equals(field) ? m.anchor : "borderStyle".equals(field) ? m.borderStyle : "bracketStyle".equals(field) ? m.bracketStyle : "displayMode".equals(field) ? m.displayMode : m.fontWeight;
+                String cur = "anchor".equals(field) ? m.anchor : "borderStyle".equals(field) ? m.borderStyle : "bracketStyle".equals(field) ? m.bracketStyle : m.fontWeight;
                 if (!click) { g.drawGlassCard(x, y, w, 36, menuRad, ClientState.getThemeCardBg(), ClientState.getThemeBorder()); g.text(label, x + 12, y + 8, ClientState.UI_TEXT, false); g.text(desc, x + 12, y + 20, ClientState.UI_TEXT_DIM, false); }
                 if (drawBtn(g, "mc_" + modId + "_" + field, x + w - 102, y + 8, 92, 20, Math.max(2, menuRad / 2), cur.toUpperCase(), 0xFF1E1E28, ClientState.UI_TEXT, false, mx, my, click)) {
                     int next = 0; for (int i = 0; i < vals.length; i++) if (vals[i].equalsIgnoreCase(cur)) next = (i + 1) % vals.length;
-                    if ("anchor".equals(field)) m.anchor = vals[next]; else if ("borderStyle".equals(field)) m.borderStyle = vals[next]; else if ("bracketStyle".equals(field)) m.bracketStyle = vals[next]; else if ("displayMode".equals(field)) m.displayMode = vals[next]; else m.fontWeight = vals[next];
+                    if ("anchor".equals(field)) m.anchor = vals[next]; else if ("borderStyle".equals(field)) m.borderStyle = vals[next]; else if ("bracketStyle".equals(field)) m.bracketStyle = vals[next]; else m.fontWeight = vals[next];
                     ClientConfig.get().save(); return true;
                 }
                 return false;

@@ -90,7 +90,6 @@ public class ChatScreenMixin {
         if (event.key() == InputConstants.KEY_ESCAPE && SharedChatFeatures.isEmojiPickerOpen()) { SharedChatFeatures.closeEmojiPicker(); cir.setReturnValue(Boolean.TRUE); return; }
         if (ChatCoordBridge.isSearchOpen() && ChatCoordBridge.keySearchOverlay(event.key() == InputConstants.KEY_BACKSPACE, event.key() == InputConstants.KEY_ESCAPE)) { cir.setReturnValue(Boolean.TRUE); return; }
         if (ChatCoordBridge.picker().isInputFocused()) {
-            Minecraft mc = Minecraft.getInstance();
             if (ChatCoordBridge.picker().keyPressed(event.key() == InputConstants.KEY_BACKSPACE, event.key() == InputConstants.KEY_ESCAPE, event.key() == 257 || event.key() == 335, McBridge.data(mc))) {
                 cir.setReturnValue(Boolean.TRUE);
             }

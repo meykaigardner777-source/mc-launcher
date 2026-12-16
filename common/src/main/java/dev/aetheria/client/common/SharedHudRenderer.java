@@ -325,7 +325,7 @@ public final class SharedHudRenderer {
             int brdCol = (m.border && !skipMinimapBox) ? (m.chroma ? baseTextCol : ClientState.parseHexColor(m.borderColor, 0xFF27272A)) : 0;
             int brdCol2 = (m.border && !skipMinimapBox) ? (m.chroma ? ClientState.getChromaColor(m.chromaSpeed, m.chromaSat, m.chromaAngle, Math.min(1.0, m.x + 0.15), m.y) : ClientState.parseHexColor(m.borderColor2, brdCol)) : 0;
             if (!skipMinimapBox && (m.bg || m.border)) {
-                if (m.shadow && m.bg) g.drawSoftShadow(0, 0, boxW, boxH, rad, m.dropShadowX, m.dropShadowY, Math.max(4, m.dropShadowBlur > 0 ? m.dropShadowBlur : m.blurRadius / 2), 0x42000000);
+                if (m.shadow && m.bg) g.drawSoftShadow(0, 0, boxW, boxH, rad, m.dropShadowX, m.dropShadowY, Math.max(4, m.blurRadius / 2), 0x42000000);
                 g.drawGlassCard(0, 0, boxW, boxH, rad, m.border ? Math.max(1, m.borderWidth) : 0, m.borderStyle, bgCol, brdCol, brdCol2);
             }
 
