@@ -35,6 +35,7 @@
     "ClientClockManagerMixin",
     "LevelMixin",
     "FogRendererMixin",
+    "FogEnvironmentMixin",
     "SkyRendererMixin",
     "LevelRendererMixin",
     "ParticleEngineMixin",
