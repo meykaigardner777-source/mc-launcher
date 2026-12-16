@@ -20,9 +20,9 @@ public final class SharedHudRenderer {
 
     private static final SimpleDateFormat CLOCK_12 = new SimpleDateFormat("hh:mm a"), CLOCK_12S = new SimpleDateFormat("hh:mm:ss a");
     private static final SimpleDateFormat CLOCK_24 = new SimpleDateFormat("HH:mm"), CLOCK_24S = new SimpleDateFormat("HH:mm:ss");
-    private static long lastClockSec = -1L, lastSysCacheMs = 0L;
+    private static long lastClockSec = -1L, lastSysCacheMs = 0L, lastDurSec = -1L;
     private static boolean lastClock24 = false, lastClockSecFlag = false;
-    private static String cachedClockStr = "", cachedRamStr = "RAM: --", cachedCpuStr = "CPU: --", cachedGcStr = "GC: --";
+    private static String cachedClockStr = "", cachedRamStr = "RAM: --", cachedCpuStr = "CPU: --", cachedGcStr = "GC: --", cachedDurStr = "00:00";
     private static final Map<String, Float> KEY_FADE = new HashMap<String, Float>();
 
     private SharedHudRenderer() {}
@@ -70,6 +70,9 @@ public final class SharedHudRenderer {
         double fx = -sinY * cosP, fy = -sinP, fz = cosY * cosP, rx = -cosY, rz = -sinY, ux = -sinY * sinP, uy = cosP, uz = cosY * sinP;
         double effFov = Math.max(10.0, d.fovDegrees() / Math.max(1.0F, ClientState.getSmoothedZoomDivisor()));
         double tanHalf = Math.tan(Math.toRadians(effFov) * 0.5), halfH = sh * 0.5;
+        boolean anyWp = false;
+        for (int i = 0; i < cfg.waypoints.size(); i++) if (cfg.waypoints.get(i).enabled) { anyWp = true; break; }
+        if (!anyWp) return;
         String curDim = d.dimensionId();
         boolean proxFade = cfg.getBool("wp_proximity_fade", true);
         boolean declutter = cfg.getBool("wp_declutter", true);
@@ -272,7 +275,9 @@ public final class SharedHudRenderer {
 
     public static int[] getModulePixelBounds(UiBridge.UiDraw g, UiBridge.HudData d, ClientConfig.HudModule m, int sw, int sh) { return getModulePixelBounds(g, d, m, sw, sh, false); }
     public static int[] getModulePixelBounds(UiBridge.UiDraw g, UiBridge.HudData d, ClientConfig.HudModule m, int sw, int sh, boolean editorPreview) {
-        int[] base = getBaseBoxSize(g, d, m, editorPreview);
+        return computeBoundsFromBase(getBaseBoxSize(g, d, m, editorPreview), m, sw, sh);
+    }
+    private static int[] computeBoundsFromBase(int[] base, ClientConfig.HudModule m, int sw, int sh) {
         if (base[0] <= 0 || base[1] <= 0) return new int[]{0, 0, 0, 0};
         double sc = Math.max(0.25, Math.min(4.0, m.scale));
         int scaledW = (int) Math.round(base[0] * sc), scaledH = (int) Math.round(base[1] * sc);
@@ -286,7 +291,7 @@ public final class SharedHudRenderer {
     public static void renderModule(UiBridge.UiDraw g, UiBridge.HudData d, ClientConfig.HudModule m, int sw, int sh, boolean shadow, boolean editorPreview) {
         int[] base = getBaseBoxSize(g, d, m, editorPreview);
         if (base[0] <= 0 || base[1] <= 0) return;
-        int[] bounds = getModulePixelBounds(g, d, m, sw, sh, editorPreview);
+        int[] bounds = computeBoundsFromBase(base, m, sw, sh);
         int boxW = base[0], boxH = base[1]; float scale = (float) Math.max(0.25, Math.min(4.0, m.scale));
         int baseTextCol = m.chroma ? ClientState.getChromaColor(m.chromaSpeed, m.chromaSat, m.chromaAngle, m.x, m.y) : ClientState.parseHexColor(m.color, 0xFFFFFFFF);
         int textCol = ClientState.scaleAlpha(baseTextCol, m.textOpacity);
@@ -845,7 +850,7 @@ public final class SharedHudRenderer {
         }
         return cachedClockStr;
     }
-    private static String formatDuration(long totalSec) { long h = totalSec / 3600L, m = (totalSec % 3600L) / 60L, s = totalSec % 60L; return h > 0L ? String.format("%d:%02d:%02d", Long.valueOf(h), Long.valueOf(m), Long.valueOf(s)) : String.format("%02d:%02d", Long.valueOf(m), Long.valueOf(s)); }
+    private static String formatDuration(long totalSec) { if (totalSec != lastDurSec) { lastDurSec = totalSec; long h = totalSec / 3600L, m = (totalSec % 3600L) / 60L, s = totalSec % 60L; cachedDurStr = h > 0L ? String.format("%d:%02d:%02d", Long.valueOf(h), Long.valueOf(m), Long.valueOf(s)) : String.format("%02d:%02d", Long.valueOf(m), Long.valueOf(s)); } return cachedDurStr; }
     private static boolean isSlimeChunk(int cx, int cz) { long seed = ClientState.hasActiveSeed() ? ClientState.getActiveSeed() : 0L; return new Random((seed + ((long) cx * cx * 0x4c1906L) + ((long) cx * 0x5ac0dbL) + ((long) cz * cz * 0x4307a7L) + ((long) cz * 0x5f24fL)) ^ 0x3ad8025fL).nextInt(10) == 0; }
     private static int textWidthSpaced(UiBridge.UiDraw g, String s, int spacing) { return (s == null || s.isEmpty()) ? 0 : (spacing <= 0 ? g.textWidth(s) : (g.textWidth(s) + (s.length() - 1) * spacing)); }
     private static void drawTextSpaced(UiBridge.UiDraw g, String s, int x, int y, int col, boolean shadow, int spacing) {

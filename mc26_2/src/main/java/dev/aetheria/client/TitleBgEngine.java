@@ -12,6 +12,7 @@ import net.minecraft.server.packs.resources.Resource;
 
 import java.io.InputStream;
 import java.util.*;
+import java.util.stream.IntStream;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -322,7 +323,9 @@ public final class TitleBgEngine {
         int[][] faces = cube.faces;
         float maxCoord = res - 1.001F;
 
-        for (int py = 0; py < TEX_H; py++) {
+        IntStream.range(0, 4).parallel().forEach(strip -> {
+            int y0s = (strip * TEX_H) / 4, y1s = ((strip + 1) * TEX_H) / 4;
+            for (int py = y0s; py < y1s; py++) {
             double ndcY = 1.0 - 2.0 * ((py + 0.5) / TEX_H);
             double vy = ndcY * scaleY;
             double bx = fx + ux * vy, by = fy + uy * vy, bz = fz + uz * vy;
@@ -366,7 +369,8 @@ public final class TitleBgEngine {
                 int b = bilerp(c00 & 0xFF, c10 & 0xFF, c01 & 0xFF, c11 & 0xFF, tx, ty);
                 BUF[rowOff + px] = 0xFF000000 | (r << 16) | (g << 8) | b;
             }
-        }
+            }
+        });
     }
 
     private static int bilerp(int c00, int c10, int c01, int c11, float tx, float ty) {

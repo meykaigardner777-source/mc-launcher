@@ -23,6 +23,7 @@ import net.minecraft.world.level.biome.MultiNoiseBiomeSource;
 import net.minecraft.world.level.biome.MultiNoiseBiomeSourceParameterList;
 import net.minecraft.world.level.biome.MultiNoiseBiomeSourceParameterLists;
 import net.minecraft.world.level.biome.TheEndBiomeSource;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunk;
@@ -52,6 +53,8 @@ public final class MapEngine {
     private static final Set<Long> SCANNED_STRUCT_CHUNKS = ConcurrentHashMap.newKeySet();
 
     private static volatile short cachedWaterId = -1;
+    private static final Map<Block, String> BLOCK_PATH_CACHE = new IdentityHashMap<Block, String>();
+    private static synchronized String blockPath(Block b) { return BLOCK_PATH_CACHE.computeIfAbsent(b, k -> BuiltInRegistries.BLOCK.getKey(k).getPath()); }
 
     private static final int[] SEED_VIEW_PIXELS = new int[WORLD_W * WORLD_H];
     private static volatile double svCenterX = 0.0, svCenterZ = 0.0, svBlocksPerPx = -1.0;
@@ -321,7 +324,7 @@ public final class MapEngine {
                         }
                         continue;
                     }
-                    String path = BuiltInRegistries.BLOCK.getKey(st.getBlock()).getPath();
+                    String path = blockPath(st.getBlock());
                     if (isTinyPlant(path)) {
                         airGap++;
                         if (curSpanMat > 0 && (curSpanFoliage || airGap >= 2)) {

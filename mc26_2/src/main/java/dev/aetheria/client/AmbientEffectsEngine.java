@@ -53,6 +53,7 @@ public final class AmbientEffectsEngine {
     private static final class RainStreak {
         double x, y, z, speed;
         float len;
+        int lastBx = Integer.MIN_VALUE, lastBz = Integer.MIN_VALUE, cachedTopY = 64;
         RainStreak(double x, double y, double z, double speed, float len) {
             this.x = x; this.y = y; this.z = z; this.speed = speed; this.len = len;
         }
@@ -222,8 +223,9 @@ public final class AmbientEffectsEngine {
     }
 
     public static void tick(Minecraft mc) {
-        if (mc == null || mc.player == null || mc.level == null) return;
+        if (mc == null || mc.player == null || mc.level == null || mc.isPaused()) return;
         ClientConfig cfg = ClientConfig.get();
+        if (!mc.isWindowActive() && cfg.getBool("perf_unfocused_fps", true)) return;
         if (!cfg.getBool("amb_enabled", true)) {
             RIPPLES.clear(); SHORE_WAVES.clear(); RAIN_STREAKS.clear(); BOAT_WAKES.clear(); WIND_RIBBONS.clear(); BIRDS.clear(); FOOTPRINTS.clear();
             return;
@@ -611,7 +613,9 @@ public final class AmbientEffectsEngine {
             for (int i = 0; i < RAIN_STREAKS.size(); i++) {
                 RainStreak r = RAIN_STREAKS.get(i);
                 r.x += vx * dt; r.y -= r.speed * dt; r.z += vz * dt;
-                int topY = mc.level.getHeight(Heightmap.Types.MOTION_BLOCKING, (int) Math.floor(r.x), (int) Math.floor(r.z));
+                int bx = (int) Math.floor(r.x), bz = (int) Math.floor(r.z);
+                if (bx != r.lastBx || bz != r.lastBz) { r.lastBx = bx; r.lastBz = bz; r.cachedTopY = mc.level.getHeight(Heightmap.Types.MOTION_BLOCKING, bx, bz); }
+                int topY = r.cachedTopY;
                 if (r.y < topY || Math.hypot(r.x - px, r.z - pz) > 17.0) {
                     r.x = px + (RNG.nextDouble() - 0.5) * 24.0 - windX * 4.0;
                     r.y = Math.max(py + 10.0, topY + 12.0 + RNG.nextDouble() * 8.0);

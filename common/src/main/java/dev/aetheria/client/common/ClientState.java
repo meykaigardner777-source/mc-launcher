@@ -3,6 +3,7 @@ package dev.aetheria.client.common;
 import java.lang.management.GarbageCollectorMXBean;
 import java.lang.management.ManagementFactory;
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.*;
 
 public final class ClientState {
@@ -16,7 +17,8 @@ public final class ClientState {
     private static volatile boolean freeLookReturning = false;
     private static volatile String lowDurabilityBanner = "";
     private static volatile long lowDurabilityUntilMs = 0L;
-    private static long lastZoomFrameNs = 0L, lastHitTimeMs = 0L;
+    private static long lastZoomFrameNs = 0L, lastHitTimeMs = 0L, lastOnePctSortMs = 0L;
+    private static final Map<String, Integer> HEX_COLOR_CACHE = new ConcurrentHashMap<String, Integer>();
     private static int comboCount = 0, swingsTotal = 0, swingsLanded = 0, killCount = 0, deathCount = 0, lastAttackedEntityId = -1;
     private static long lastAttackedEntityMs = 0L;
     private static double lastReachBlocks = 0.0;
@@ -377,8 +379,13 @@ public final class ClientState {
         if (prevFrameNs > 0L) {
             FRAMETIMES[frameIdx] = Math.min(100.0f, (now - prevFrameNs) / 1_000_000.0f);
             frameIdx = (frameIdx + 1) % FRAMETIMES.length;
-            float[] sorted = FRAMETIMES.clone(); Arrays.sort(sorted);
-            onePctLowFps = Math.max(1, Math.round(1000.0f / Math.max(1.0f, sorted[sorted.length - 1])));
+            long nowMs = System.currentTimeMillis();
+            if (nowMs - lastOnePctSortMs >= 150L) {
+                lastOnePctSortMs = nowMs;
+                float maxFt = 1.0f;
+                for (int i = 0; i < FRAMETIMES.length; i++) if (FRAMETIMES[i] > maxFt) maxFt = FRAMETIMES[i];
+                onePctLowFps = Math.max(1, Math.round(1000.0f / maxFt));
+            }
         }
         prevFrameNs = now;
         if (currentFps > 0) { if (currentFps < minFps) minFps = currentFps; if (currentFps > maxFps) maxFps = currentFps; }
@@ -486,7 +493,14 @@ public final class ClientState {
     }
     public static int parseHexColor(String hex, int fallback) {
         if (hex == null || hex.isEmpty()) return fallback;
-        try { return 0xFF000000 | Integer.parseInt(hex.startsWith("#") ? hex.substring(1) : hex, 16); } catch (Exception e) { return fallback; }
+        Integer cached = HEX_COLOR_CACHE.get(hex);
+        if (cached != null) return cached.intValue();
+        try {
+            int val = 0xFF000000 | Integer.parseInt(hex.startsWith("#") ? hex.substring(1) : hex, 16);
+            if (HEX_COLOR_CACHE.size() > 256) HEX_COLOR_CACHE.clear();
+            HEX_COLOR_CACHE.put(hex, Integer.valueOf(val));
+            return val;
+        } catch (Exception e) { return fallback; }
     }
     public static boolean isServerSafeRestricted() {
         if (!ClientConfig.get().getBool("server_safe_mode", false)) return false;

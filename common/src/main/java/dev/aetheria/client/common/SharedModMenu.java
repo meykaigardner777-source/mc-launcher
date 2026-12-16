@@ -1566,7 +1566,8 @@ public class SharedModMenu {
             rows.add(accordionRow("set_perf", "PERFORMANCE & ENGINE"));
             if (!foldedAccordions.contains("set_perf")) {
                 rows.add(boolRow("Unfocused FPS Saver", "Cap FPS when game window is unfocused", "perf_unfocused_fps", true));
-                rows.add(boolRow("HUD String Cache Boost", "Throttle RAM/CPU/Clock polling for FPS", "perf_hud_throttle", true));
+                rows.add(boolRow("HUD String Cache Boost", "20Hz HUD data cache & zero-alloc boost for higher FPS", "perf_hud_throttle", true));
+                rows.add(boolRow("Smart Particle Frustum Cull", "Skip spawning invisible clutter particles behind camera", "perf_cull_particles", true));
             }
             rows.add(accordionRow("set_anim", "ANIMATIONS & AUDIO"));
             if (!foldedAccordions.contains("set_anim")) {

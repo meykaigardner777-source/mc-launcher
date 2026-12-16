@@ -47,6 +47,18 @@ public final class McBridge {
     private static Object debugTarget = null;
     private static Object lastBlurredFrameCtx = null;
     private static final Identifier FIRE_PREVIEW_TEX = Identifier.fromNamespaceAndPath("minecraft", "textures/block/fire_0.png");
+    private static GuiGraphicsExtractor curDrawG = null;
+    private static UiBridge.UiDraw SINGLETON_DRAW = null;
+    private static UiBridge.HudData SINGLETON_DATA = null;
+    private static long lastTargetCheckMs = 0L;
+    private static boolean cachedTargetPlayer = false, cachedTargetEntity = false;
+    private static int cachedHudTick = -1;
+    private static long lastHudCacheMs = 0L;
+    private static Object lastPlayerRef = null;
+    private static String cBiome = "Unknown", cWeather = "Clear", cLookBlk = "Air", cLookEnt = "None", cHeldDur = "Tool: --", cOffDur = "Off: --", cArmorStr = "Armor: None", cSbTitle = "", cServerIp = "Singleplayer", cDimId = "minecraft:overworld", cWorldKey = "global";
+    private static String[] cPotions = new String[]{"No Potions"}, cSbLines = new String[0], cArmorSlots = new String[4], cOnlineNames = new String[0];
+    private static int cPingMs = 0, cBlockLight = 15, cSkyLight = 15, cOnlinePlayers = 1, cRenderedEnts = 0, cFreeSlots = 36;
+    private static int cInvPotion = 0, cInvApple = 0, cInvArrow = 0, cInvTotem = 0, cInvIron = 0, cInvGold = 0, cInvDiamond = 0, cInvEmerald = 0;
     private static int fireTexW = 16, fireTexH = 512;
     private static boolean fireTexChecked = false;
 
@@ -244,41 +256,187 @@ public final class McBridge {
             Entity hit = ehr.getEntity();
             if (hit != null && hit != mc.player && (!playersOnly || hit instanceof Player) && mc.player.distanceTo(hit) <= range) return true;
         }
+        long nowMs = System.currentTimeMillis();
+        if (nowMs - lastTargetCheckMs < 25L) return playersOnly ? cachedTargetPlayer : cachedTargetEntity;
+        lastTargetCheckMs = nowMs;
+        cachedTargetPlayer = computeTargetInView(mc, range, true);
+        cachedTargetEntity = cachedTargetPlayer || (!playersOnly && computeTargetInView(mc, range, false));
+        return playersOnly ? cachedTargetPlayer : cachedTargetEntity;
+    }
+
+    private static boolean computeTargetInView(Minecraft mc, double range, boolean playersOnly) {
         Vec3 eye = mc.player.getEyePosition(1.0F), look = mc.player.getViewVector(1.0F), end = eye.add(look.scale(range));
         double maxDistSq = range * range;
         for (Entity e : (playersOnly ? mc.level.players() : mc.level.entitiesForRendering())) {
             if (e == mc.player || !e.isAlive() || e.isSpectator()) continue;
             if (playersOnly && !(e instanceof Player)) continue;
             if (!playersOnly && !(e instanceof LivingEntity)) continue;
-            if (e.distanceToSqr(mc.player) <= maxDistSq && e.getBoundingBox().inflate(0.18).clip(eye, end).isPresent() && mc.player.hasLineOfSight(e)) return true;
+            if (e.distanceToSqr(mc.player) > maxDistSq) continue;
+            // Fast view-cone check before allocating AABB.inflate + full world line-of-sight raytrace!
+            double ex = e.getX() - eye.x, ey = (e.getY() + e.getBbHeight() * 0.5) - eye.y, ez = e.getZ() - eye.z;
+            double fwd = ex * look.x + ey * look.y + ez * look.z;
+            if (fwd < 0.0 || fwd > range + 1.0) continue;
+            double perpSq = (ex * ex + ey * ey + ez * ez) - (fwd * fwd);
+            if (perpSq > 2.2) continue;
+            if (e.getBoundingBox().inflate(0.18).clip(eye, end).isPresent() && mc.player.hasLineOfSight(e)) return true;
         }
         return false;
     }
 
-    public static UiBridge.UiDraw draw(GuiGraphicsExtractor g, Minecraft mc) {
-        return new UiBridge.UiDraw() {
-            @Override public void fill(int x1, int y1, int x2, int y2, int argb) { if (g != null) g.fill(x1, y1, x2, y2, argb); }
+    private static void refreshTickHudCache(Minecraft mc) {
+        if (mc == null || mc.player == null || mc.level == null) return;
+        long nowMs = System.currentTimeMillis();
+        boolean throttle = ClientConfig.get().getBool("perf_hud_throttle", true);
+        if (throttle && mc.player == lastPlayerRef && mc.player.tickCount == cachedHudTick && (nowMs - lastHudCacheMs) < 50L) return;
+        lastPlayerRef = mc.player;
+        cachedHudTick = mc.player.tickCount;
+        lastHudCacheMs = nowMs;
+
+        ClientConfig cfg = ClientConfig.get();
+        cDimId = mc.level.dimension().identifier().toString();
+        if (mc.getSingleplayerServer() != null) {
+            String lvlName = "";
+            try { lvlName = mc.getSingleplayerServer().getWorldData().getLevelName(); } catch (Throwable ignored) {}
+            cWorldKey = (lvlName != null && !lvlName.isEmpty()) ? ("sp:" + lvlName.toLowerCase()) : "sp:local";
+        } else if (mc.getCurrentServer() != null && mc.getCurrentServer().ip != null && !mc.getCurrentServer().ip.isEmpty()) {
+            cWorldKey = "srv:" + mc.getCurrentServer().ip.trim().toLowerCase();
+        } else {
+            cWorldKey = "global";
+        }
+        cServerIp = mc.getCurrentServer() != null ? mc.getCurrentServer().ip : "Singleplayer";
+
+        BlockPos pPos = mc.player.blockPosition();
+        String bk = mc.level.getBiome(pPos).unwrapKey().map(x -> x.identifier().getPath()).orElse("unknown");
+        StringBuilder bsb = new StringBuilder();
+        for (String p : bk.replace('_', ' ').split(" ")) if (!p.isEmpty()) bsb.append(Character.toUpperCase(p.charAt(0))).append(p.substring(1)).append(' ');
+        cBiome = bsb.toString().trim();
+
+        cWeather = mc.level.isThundering() ? "Thunder" : (mc.level.isRaining() ? "Rain" : "Clear");
+        cBlockLight = mc.level.getBrightness(net.minecraft.world.level.LightLayer.BLOCK, pPos);
+        cSkyLight = mc.level.getBrightness(net.minecraft.world.level.LightLayer.SKY, pPos);
+
+        if (mc.getConnection() != null) {
+            PlayerInfo pi = mc.getConnection().getPlayerInfo(mc.player.getUUID());
+            if (pi == null && mc.getUser() != null) pi = mc.getConnection().getPlayerInfo(mc.getUser().getProfileId());
+            if (pi == null) pi = mc.getConnection().getPlayerInfo(mc.player.getName().getString());
+            cPingMs = pi != null ? pi.getLatency() : 0;
+            cOnlinePlayers = mc.getConnection().getOnlinePlayers().size();
+        } else {
+            cPingMs = 0; cOnlinePlayers = 1;
+        }
+
+        // Potions
+        List<String> potOut = new ArrayList<>();
+        boolean numerals = cfg.getBool("potions_numerals", true), timers = cfg.getBool("potions_timers", true);
+        for (MobEffectInstance eff : mc.player.getActiveEffects()) {
+            String name = eff.getEffect().value().getDisplayName().getString();
+            if (numerals && eff.getAmplifier() > 0) name += " " + toRoman(eff.getAmplifier() + 1);
+            if (timers) name += eff.isInfiniteDuration() ? " **:**" : (" " + (Math.max(0, eff.getDuration() / 20) / 60) + ":" + String.format("%02d", Math.max(0, eff.getDuration() / 20) % 60));
+            potOut.add(name);
+        }
+        cPotions = potOut.isEmpty() ? new String[]{"No Potions"} : potOut.toArray(new String[0]);
+
+        // Held & Armor
+        ItemStack mh = mc.player.getMainHandItem();
+        cHeldDur = (!mh.isEmpty() && mh.isDamageableItem()) ? mh.getHoverName().getString() + ": " + (mh.getMaxDamage() - mh.getDamageValue()) + "/" + mh.getMaxDamage() : "Tool: --";
+        ItemStack oh = mc.player.getOffhandItem();
+        cOffDur = (!oh.isEmpty() && oh.isDamageableItem()) ? "Off: " + (oh.getMaxDamage() - oh.getDamageValue()) + "/" + oh.getMaxDamage() : "Off: --";
+
+        boolean pct = cfg.getBool("armor_percent", true);
+        EquipmentSlot[] slots = {EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET};
+        List<String> armList = new ArrayList<>();
+        for (int i = 0; i < 4; i++) {
+            ItemStack st = mc.player.getItemBySlot(slots[i]);
+            if (st.isEmpty()) cArmorSlots[i] = null;
+            else if (!st.isDamageableItem()) cArmorSlots[i] = "";
+            else {
+                int rem = st.getMaxDamage() - st.getDamageValue();
+                String v = pct ? (Math.round(100.0 * rem / st.getMaxDamage()) + "%") : (rem + "/" + st.getMaxDamage());
+                cArmorSlots[i] = v;
+                armList.add(slots[i].getName().substring(0, 1).toUpperCase() + ": " + v);
+            }
+        }
+        cArmorStr = armList.isEmpty() ? "Armor: None" : String.join(" | ", armList);
+
+        // Scoreboard
+        try {
+            Scoreboard sb = mc.level.getScoreboard();
+            Objective obj = sb.getDisplayObjective(DisplaySlot.SIDEBAR);
+            if (obj == null) { cSbTitle = ""; cSbLines = new String[0]; }
+            else {
+                cSbTitle = obj.getDisplayName().getString();
+                List<PlayerScoreEntry> scores = new ArrayList<>();
+                for (PlayerScoreEntry e : sb.listPlayerScores(obj)) if (!e.isHidden()) scores.add(e);
+                scores.sort((a, b) -> Integer.compare(b.value(), a.value()));
+                int limit = Math.min(15, scores.size()); cSbLines = new String[limit];
+                for (int i = 0; i < limit; i++) {
+                    PlayerScoreEntry e = scores.get(i);
+                    Component nameComp = e.display() != null ? e.display() : PlayerTeam.formatNameForTeam(sb.getPlayersTeam(e.owner()), e.ownerName());
+                    cSbLines[i] = nameComp.getString() + "\t" + e.value();
+                }
+            }
+        } catch (Throwable ignored) {}
+
+        // Single-pass inventory counts + free slots
+        cFreeSlots = 0; cInvPotion = 0; cInvApple = 0; cInvArrow = 0; cInvTotem = 0; cInvIron = 0; cInvGold = 0; cInvDiamond = 0; cInvEmerald = 0;
+        for (int i = 0; i < 36; i++) {
+            ItemStack s = mc.player.getInventory().getItem(i);
+            if (s.isEmpty()) { cFreeSlots++; continue; }
+            int cnt = s.getCount();
+            if (s.is(Items.TOTEM_OF_UNDYING)) cInvTotem += cnt;
+            else if (s.is(Items.GOLDEN_APPLE) || s.is(Items.ENCHANTED_GOLDEN_APPLE)) cInvApple += cnt;
+            else if (s.is(Items.ARROW) || s.is(Items.SPECTRAL_ARROW) || s.is(Items.TIPPED_ARROW)) cInvArrow += cnt;
+            else if (s.is(Items.POTION) || s.is(Items.SPLASH_POTION) || s.is(Items.LINGERING_POTION)) cInvPotion += cnt;
+            else if (s.is(Items.IRON_INGOT)) cInvIron += cnt;
+            else if (s.is(Items.GOLD_INGOT)) cInvGold += cnt;
+            else if (s.is(Items.DIAMOND)) cInvDiamond += cnt;
+            else if (s.is(Items.EMERALD)) cInvEmerald += cnt;
+        }
+        if (!oh.isEmpty()) {
+            int cnt = oh.getCount();
+            if (oh.is(Items.TOTEM_OF_UNDYING)) cInvTotem += cnt;
+            else if (oh.is(Items.GOLDEN_APPLE) || oh.is(Items.ENCHANTED_GOLDEN_APPLE)) cInvApple += cnt;
+            else if (oh.is(Items.ARROW) || oh.is(Items.SPECTRAL_ARROW) || oh.is(Items.TIPPED_ARROW)) cInvArrow += cnt;
+            else if (oh.is(Items.POTION) || oh.is(Items.SPLASH_POTION) || oh.is(Items.LINGERING_POTION)) cInvPotion += cnt;
+        }
+
+        // Entity count (only if entity_counter HUD is enabled!)
+        ClientConfig.HudModule entMod = cfg.hudModules.get("entity_counter");
+        if (entMod != null && entMod.enabled) {
+            int ec = 0; for (Entity ignored : mc.level.entitiesForRendering()) ec++;
+            cRenderedEnts = ec;
+        }
+        cLookBlk = mc.hitResult instanceof BlockHitResult bhr ? mc.level.getBlockState(bhr.getBlockPos()).getBlock().getName().getString() : "Air";
+        cLookEnt = mc.hitResult instanceof EntityHitResult ehr ? ehr.getEntity().getName().getString() : "None";
+    }
+
+    public static UiBridge.UiDraw draw(GuiGraphicsExtractor gIn, Minecraft mcIn) {
+        curDrawG = gIn;
+        if (SINGLETON_DRAW != null) return SINGLETON_DRAW;
+        final Minecraft mc = Minecraft.getInstance();
+        SINGLETON_DRAW = new UiBridge.UiDraw() {
+            @Override public void fill(int x1, int y1, int x2, int y2, int argb) { if (curDrawG != null) curDrawG.fill(x1, y1, x2, y2, argb); }
             @Override public void text(String txt, int x, int y, int argb, boolean shadow) {
-                if (g == null || txt == null) return;
-                if (ClientConfig.get().getBool("ui_clean_font", true)) AetheriaCleanFont.draw(g, mc, txt, x, y, argb, shadow);
-                else g.text(mc.font, txt, x, y, argb, shadow);
+                if (curDrawG == null || txt == null) return;
+                if (ClientConfig.get().getBool("ui_clean_font", true)) AetheriaCleanFont.draw(curDrawG, mc, txt, x, y, argb, shadow);
+                else curDrawG.text(mc.font, txt, x, y, argb, shadow);
             }
             @Override public int textWidth(String txt) {
                 if (txt == null) return 0;
                 return ClientConfig.get().getBool("ui_clean_font", true) ? AetheriaCleanFont.width(mc, txt) : mc.font.width(txt);
             }
-            @Override public void pushTransform(float tx, float ty, float scale) { if (g != null) { g.pose().pushMatrix(); g.pose().translate(tx, ty); g.pose().scale(scale, scale); } }
-            @Override public void pushTransform(float tx, float ty, float sx, float sy) { if (g != null) { g.pose().pushMatrix(); g.pose().translate(tx, ty); g.pose().scale(sx, sy); } }
-            @Override public void popTransform() { if (g != null) g.pose().popMatrix(); }
+            @Override public void pushTransform(float tx, float ty, float scale) { if (curDrawG != null) { curDrawG.pose().pushMatrix(); curDrawG.pose().translate(tx, ty); curDrawG.pose().scale(scale, scale); } }
+            @Override public void pushTransform(float tx, float ty, float sx, float sy) { if (curDrawG != null) { curDrawG.pose().pushMatrix(); curDrawG.pose().translate(tx, ty); curDrawG.pose().scale(sx, sy); } }
+            @Override public void popTransform() { if (curDrawG != null) curDrawG.pose().popMatrix(); }
             @Override public boolean drawFirstPersonPreview(String kind, int x, int y, int w, int h) {
-                if (g == null || mc == null) return false;
+                if (curDrawG == null || mc == null) return false;
                 ClientConfig cfg = ClientConfig.get();
                 // Clean sky/ground POV backdrop + subtle crosshair
-                g.fill(x, y, x + w, y + h / 2, 0xFF1A2942);
-                g.fill(x, y + h / 2, x + w, y + h, 0xFF1C2B1E);
+                curDrawG.fill(x, y, x + w, y + h / 2, 0xFF1A2942);
+                curDrawG.fill(x, y + h / 2, x + w, y + h, 0xFF1C2B1E);
                 drawBorder(x, y, w, h, 0xFF27272A);
-                g.fill(x + w / 2 - 3, y + h / 2, x + w / 2 + 4, y + h / 2 + 1, 0xAAFFFFFF);
-                g.fill(x + w / 2, y + h / 2 - 3, x + w / 2 + 1, y + h / 2 + 4, 0xAAFFFFFF);
+                curDrawG.fill(x + w / 2 - 3, y + h / 2, x + w / 2 + 4, y + h / 2 + 1, 0xAAFFFFFF);
+                curDrawG.fill(x + w / 2, y + h / 2 - 3, x + w / 2 + 1, y + h / 2 + 4, 0xAAFFFFFF);
 
                 if ("viewmodel".equals(kind)) {
                     boolean vmOn = cfg.getBool("vm_enabled", false);
@@ -291,21 +449,21 @@ public final class McBridge {
                     float mSc = (float) Math.max(0.25, Math.min(1.80, vmOn ? cfg.getDouble("vm_main_scale", 1.0) : 1.0));
                     float mx = (float) (x + w - 42 + (vmOn ? cfg.getDouble("vm_main_x", 0.0) : 0.0) * 44.0);
                     float my = (float) (y + h - 30 - (vmOn ? cfg.getDouble("vm_main_y", 0.0) : 0.0) * 34.0);
-                    g.pose().pushMatrix();
-                    g.pose().translate(mx, my);
-                    g.pose().scale(1.65F * mSc, 1.65F * mSc);
-                    g.item(mainItem, -8, -8);
-                    g.pose().popMatrix();
+                    curDrawG.pose().pushMatrix();
+                    curDrawG.pose().translate(mx, my);
+                    curDrawG.pose().scale(1.65F * mSc, 1.65F * mSc);
+                    curDrawG.item(mainItem, -8, -8);
+                    curDrawG.pose().popMatrix();
 
                     float oSc = (float) Math.max(0.25, Math.min(1.80, (vmOn ? cfg.getDouble("vm_off_scale", 1.0) : 1.0) * (smTotem ? cfg.getDouble("pvp_small_totem_scale", 0.60) : 1.0)));
                     double tyOff = smTotem ? cfg.getDouble("pvp_small_totem_y", -0.12) : 0.0;
                     float ox = (float) (x + 42 + (vmOn ? cfg.getDouble("vm_off_x", 0.0) : 0.0) * 44.0);
                     float oy = (float) (y + h - 28 - ((vmOn ? cfg.getDouble("vm_off_y", 0.0) : 0.0) + tyOff) * 34.0);
-                    g.pose().pushMatrix();
-                    g.pose().translate(ox, oy);
-                    g.pose().scale(1.55F * oSc, 1.55F * oSc);
-                    g.item(offItem, -8, -8);
-                    g.pose().popMatrix();
+                    curDrawG.pose().pushMatrix();
+                    curDrawG.pose().translate(ox, oy);
+                    curDrawG.pose().scale(1.55F * oSc, 1.55F * oSc);
+                    curDrawG.item(offItem, -8, -8);
+                    curDrawG.pose().popMatrix();
                     return true;
                 }
 
@@ -316,11 +474,11 @@ public final class McBridge {
                     double xOff = en ? cfg.getDouble("pvp_low_shield_x", 0.0) : 0.0;
                     float sx = (float) (x + 46 + xOff * 48.0);
                     float sy = (float) (y + h - 24 - yOff * 38.0);
-                    g.pose().pushMatrix();
-                    g.pose().translate(sx, sy);
-                    g.pose().scale(1.8F * sc, 1.8F * sc);
-                    g.item(new ItemStack(Items.SHIELD), -8, -8);
-                    g.pose().popMatrix();
+                    curDrawG.pose().pushMatrix();
+                    curDrawG.pose().translate(sx, sy);
+                    curDrawG.pose().scale(1.8F * sc, 1.8F * sc);
+                    curDrawG.item(new ItemStack(Items.SHIELD), -8, -8);
+                    curDrawG.pose().popMatrix();
                     String lbl = Math.round(sc * 100) + "%";
                     text(lbl, x + w - textWidth(lbl) - 8, y + h / 2 - 4, 0xFFD4D4D8, true);
                     return true;
@@ -348,7 +506,7 @@ public final class McBridge {
                     int tileW = Math.max(24, h);
                     for (int tx = x; tx < x + w; tx += tileW) {
                         int dw = Math.min(tileW, (x + w) - tx);
-                        g.blit(RenderPipelines.GUI_TEXTURED, FIRE_PREVIEW_TEX, tx, y + h - fh, 0.0F, v0, dw, fh, fireTexW, fireTexW, fireTexW, fireTexH, 0xE6FFFFFF);
+                        curDrawG.blit(RenderPipelines.GUI_TEXTURED, FIRE_PREVIEW_TEX, tx, y + h - fh, 0.0F, v0, dw, fh, fireTexW, fireTexW, fireTexW, fireTexH, 0xE6FFFFFF);
                     }
                     String pctTxt = "Covered: " + Math.round((fh / (float) h) * 100) + "%";
                     text(pctTxt, x + 8, y + 6, 0xFFFFFFFF, true);
@@ -358,7 +516,7 @@ public final class McBridge {
             }
             @Override public boolean supportsPotionIcons() { return true; }
             @Override public void drawPotionIcon(int effectIndex, int x, int y, int size) {
-                if (g == null || mc.player == null) return;
+                if (curDrawG == null || mc.player == null) return;
                 int idx = 0;
                 MobEffectInstance target = null;
                 for (MobEffectInstance eff : mc.player.getActiveEffects()) {
@@ -377,7 +535,7 @@ public final class McBridge {
                             }
                         } catch (Throwable ignored) {}
                         try {
-                            for (Method m : g.getClass().getMethods()) {
+                            for (Method m : curDrawG.getClass().getMethods()) {
                                 if ("blitSprite".equals(m.getName()) && m.getParameterCount() == 6
                                         && m.getParameterTypes()[1] == Identifier.class) {
                                     blitSpriteMethod = m; break;
@@ -388,43 +546,43 @@ public final class McBridge {
                     if (getMobEffectSpriteMethod != null && blitSpriteMethod != null) {
                         Object sprite = getMobEffectSpriteMethod.invoke(null, target.getEffect());
                         if (sprite instanceof Identifier id) {
-                            blitSpriteMethod.invoke(g, RenderPipelines.GUI_TEXTURED, id, x, y, size, size);
+                            blitSpriteMethod.invoke(curDrawG, RenderPipelines.GUI_TEXTURED, id, x, y, size, size);
                             return;
                         }
                     }
                 } catch (Throwable ignored) {}
                 float sc = size / 16.0F;
-                g.pose().pushMatrix();
-                g.pose().translate(x, y);
-                g.pose().scale(sc, sc);
-                g.item(new ItemStack(Items.POTION), 0, 0);
-                g.pose().popMatrix();
+                curDrawG.pose().pushMatrix();
+                curDrawG.pose().translate(x, y);
+                curDrawG.pose().scale(sc, sc);
+                curDrawG.item(new ItemStack(Items.POTION), 0, 0);
+                curDrawG.pose().popMatrix();
             }
             @Override public boolean supportsItemIcons() { return true; }
             @Override public boolean supportsModIcons() { return true; }
-            @Override public void drawModIcon(String modId, int x, int y, float scale, int col) { AetheriaIcons.draw(g, mc, modId, x, y, scale, col); }
-            @Override public void enableScissor(int x1, int y1, int x2, int y2) { if (g != null && x2 > x1 && y2 > y1) g.enableScissor(x1, y1, x2, y2); }
-            @Override public void disableScissor() { if (g != null) g.disableScissor(); }
+            @Override public void drawModIcon(String modId, int x, int y, float scale, int col) { AetheriaIcons.draw(curDrawG, mc, modId, x, y, scale, col); }
+            @Override public void enableScissor(int x1, int y1, int x2, int y2) { if (curDrawG != null && x2 > x1 && y2 > y1) curDrawG.enableScissor(x1, y1, x2, y2); }
+            @Override public void disableScissor() { if (curDrawG != null) curDrawG.disableScissor(); }
             @Override public void sendChatMessage(String text) {
                 if (mc == null || mc.player == null || mc.player.connection == null || text == null || text.trim().isEmpty()) return;
                 String msg = text.trim();
                 if (msg.startsWith("/")) mc.player.connection.sendCommand(msg.substring(1));
                 else mc.player.connection.sendChat(msg);
             }
-            @Override public void blurBackground() { if (g != null && mc.level != null && lastBlurredFrameCtx != g) { lastBlurredFrameCtx = g; try { g.blurBeforeThisStratum(); } catch (Throwable ignored) {} } }
-            @Override public boolean renderServerIcon(String address, int x, int y, int size) { return ServerListBridge.drawServerIcon(g, mc, address, x, y, size); }
+            @Override public void blurBackground() { if (curDrawG != null && mc.level != null && lastBlurredFrameCtx != g) { lastBlurredFrameCtx = g; try { curDrawG.blurBeforeThisStratum(); } catch (Throwable ignored) {} } }
+            @Override public boolean renderServerIcon(String address, int x, int y, int size) { return ServerListBridge.drawServerIcon(curDrawG, mc, address, x, y, size); }
             @Override public String getLiveServerMotd(String address) { return ServerListBridge.getLiveMotd(address); }
             @Override public boolean supportsPlayerHead() { return true; }
             @Override public void drawPlayerHead(String name, String uuid, int x, int y, int size) {
-                if (g == null || mc == null || name == null || name.isEmpty()) return;
+                if (curDrawG == null || mc == null || name == null || name.isEmpty()) return;
                 try {
                     PlayerInfo pi = mc.getConnection() != null ? mc.getConnection().getPlayerInfo(name) : null;
-                    if (pi != null) { net.minecraft.client.gui.components.PlayerFaceExtractor.extractRenderState(g, pi.getSkin(), x, y, size); return; }
-                    PlayerHeadCache.drawHead(g, mc, name, uuid, x, y, size);
+                    if (pi != null) { net.minecraft.client.gui.components.PlayerFaceExtractor.extractRenderState(curDrawG, pi.getSkin(), x, y, size); return; }
+                    PlayerHeadCache.drawHead(curDrawG, mc, name, uuid, x, y, size);
                 } catch (Throwable ignored) {}
             }
             @Override public boolean drawTitleBackground(String style, int sw, int sh, float parX, float parY, int accent, double speed, double blur, double dim, String panoPreset) {
-                return TitleBgEngine.draw(g, mc, style, sw, sh, parX, parY, accent, speed, blur, dim, panoPreset);
+                return TitleBgEngine.draw(curDrawG, mc, style, sw, sh, parX, parY, accent, speed, blur, dim, panoPreset);
             }
             @Override public void triggerBgTransition(float yawImpulse, float fovImpulse) {
                 TitleBgEngine.triggerTransition(yawImpulse, fovImpulse);
@@ -469,10 +627,10 @@ public final class McBridge {
                 } catch (Throwable ignored) {}
                 return "26.2";
             }
-            @Override public void drawMinimapTerrain(int x, int y, int size, boolean circle, double zoom) { MapEngine.drawMinimap(g, mc, x, y, size, circle, zoom); }
+            @Override public void drawMinimapTerrain(int x, int y, int size, boolean circle, double zoom) { MapEngine.drawMinimap(curDrawG, mc, x, y, size, circle, zoom); }
             @Override public boolean supportsStructureIcons() { return true; }
             @Override public void drawStructureIcon(String type, int x, int y, float scale, boolean dimmed) {
-                if (g == null) return;
+                if (curDrawG == null) return;
                 ItemStack st;
                 if ("ancient_city".equals(type)) st = new ItemStack(Items.SCULK);
                 else if ("village".equals(type)) st = new ItemStack(Items.BELL);
@@ -487,23 +645,23 @@ public final class McBridge {
                 else if ("temple".equals(type)) st = new ItemStack(Items.CHISELED_SANDSTONE);
                 else if ("end_city".equals(type)) st = new ItemStack(Items.PURPUR_BLOCK);
                 else st = new ItemStack(Items.COMPASS);
-                g.pose().pushMatrix();
-                g.pose().translate(x, y);
-                g.pose().scale(scale, scale);
-                g.item(st, 0, 0);
-                g.pose().popMatrix();
+                curDrawG.pose().pushMatrix();
+                curDrawG.pose().translate(x, y);
+                curDrawG.pose().scale(scale, scale);
+                curDrawG.item(st, 0, 0);
+                curDrawG.pose().popMatrix();
                 if (dimmed) {
                     int sz = Math.max(6, Math.round(16.0F * scale));
-                    g.fill(x, y, x + sz, y + sz, 0x9909090B);
+                    curDrawG.fill(x, y, x + sz, y + sz, 0x9909090B);
                 }
             }
-            @Override public void drawWorldMapTiles(int x, int y, int w, int h, double centerX, double centerZ, double blocksPerPx) { MapEngine.drawWorldMap(g, mc, x, y, w, h, centerX, centerZ, blocksPerPx); }
+            @Override public void drawWorldMapTiles(int x, int y, int w, int h, double centerX, double centerZ, double blocksPerPx) { MapEngine.drawWorldMap(curDrawG, mc, x, y, w, h, centerX, centerZ, blocksPerPx); }
             @Override public boolean supports3dDiorama() { return true; }
             @Override public boolean drawWorldDiorama(int x, int y, int w, int h, double targetX, double targetY, double targetZ, double yawDeg, double pitchDeg, double distance, double fovDeg, int lightMode, boolean moving) {
-                return DioramaEngine.draw(g, mc, x, y, w, h, targetX, targetY, targetZ, yawDeg, pitchDeg, distance, fovDeg, lightMode, moving);
+                return DioramaEngine.draw(curDrawG, mc, x, y, w, h, targetX, targetY, targetZ, yawDeg, pitchDeg, distance, fovDeg, lightMode, moving);
             }
             @Override public boolean drawWorldDiorama(int x, int y, int w, int h, double targetX, double targetY, double targetZ, double yawDeg, double pitchDeg, double distance, double fovDeg, int lightMode, boolean moving, int cutawayY) {
-                return DioramaEngine.draw(g, mc, x, y, w, h, targetX, targetY, targetZ, yawDeg, pitchDeg, distance, fovDeg, lightMode, moving, cutawayY);
+                return DioramaEngine.draw(curDrawG, mc, x, y, w, h, targetX, targetY, targetZ, yawDeg, pitchDeg, distance, fovDeg, lightMode, moving, cutawayY);
             }
             @Override public int[] pickDioramaBlock(int sw, int sh, int mx, int my, double targetX, double targetY, double targetZ, double yawDeg, double pitchDeg, double distance, double fovDeg) {
                 return DioramaEngine.pickBlock(mc, sw, sh, mx, my, targetX, targetY, targetZ, yawDeg, pitchDeg, distance, fovDeg);
@@ -567,153 +725,116 @@ public final class McBridge {
             }
             @Override public void playClickSound() { if (ClientConfig.get().getBool("ui_click_sound", true)) mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F)); }
             @Override public void drawArmorSlot(int slotIndex, int x, int y) {
-                if (g == null || mc.player == null) return;
+                if (curDrawG == null || mc.player == null) return;
                 EquipmentSlot[] slots = {EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET, EquipmentSlot.MAINHAND, EquipmentSlot.OFFHAND};
                 if (slotIndex < 0 || slotIndex >= slots.length) return;
                 ItemStack st = mc.player.getItemBySlot(slots[slotIndex]);
-                if (!st.isEmpty()) { g.item(st, x, y); g.itemDecorations(mc.font, st, x, y); }
+                if (!st.isEmpty()) { curDrawG.item(st, x, y); curDrawG.itemDecorations(mc.font, st, x, y); }
             }
             @Override public void drawRoundedRect(int x, int y, int w, int h, int r, int argb) {
-                if (g == null || w <= 0 || h <= 0 || ((argb >>> 24) & 0xFF) == 0) return;
+                if (curDrawG == null || w <= 0 || h <= 0 || ((argb >>> 24) & 0xFF) == 0) return;
                 r = Math.max(0, Math.min(r, Math.min(w, h) / 2));
-                if (r <= 1) { g.fill(x, y, x + w, y + h, argb); return; }
+                if (r <= 1) { curDrawG.fill(x, y, x + w, y + h, argb); return; }
                 ensureTextures(mc);
-                g.fill(x + r, y, x + w - r, y + h, argb);
-                if (h > r * 2) { g.fill(x, y + r, x + r, y + h - r, argb); g.fill(x + w - r, y + r, x + w, y + h - r, argb); }
-                g.blit(RenderPipelines.GUI_TEXTURED, CIRCLE_TEX, x, y, 0.0F, 0.0F, r, r, 256, 256, 512, 512, argb);
-                g.blit(RenderPipelines.GUI_TEXTURED, CIRCLE_TEX, x + w - r, y, 256.0F, 0.0F, r, r, 256, 256, 512, 512, argb);
-                g.blit(RenderPipelines.GUI_TEXTURED, CIRCLE_TEX, x + w - r, y + h - r, 256.0F, 256.0F, r, r, 256, 256, 512, 512, argb);
-                g.blit(RenderPipelines.GUI_TEXTURED, CIRCLE_TEX, x, y + h - r, 0.0F, 256.0F, r, r, 256, 256, 512, 512, argb);
+                if (w > r * 2) curDrawG.fill(x + r, y, x + w - r, y + h, argb);
+                if (h > r * 2 && r > 0) { curDrawG.fill(x, y + r, x + r, y + h - r, argb); curDrawG.fill(x + w - r, y + r, x + w, y + h - r, argb); }
+                curDrawG.blit(RenderPipelines.GUI_TEXTURED, CIRCLE_TEX, x, y, 0.0F, 0.0F, r, r, 256, 256, 512, 512, argb);
+                curDrawG.blit(RenderPipelines.GUI_TEXTURED, CIRCLE_TEX, x + w - r, y, 256.0F, 0.0F, r, r, 256, 256, 512, 512, argb);
+                curDrawG.blit(RenderPipelines.GUI_TEXTURED, CIRCLE_TEX, x + w - r, y + h - r, 256.0F, 256.0F, r, r, 256, 256, 512, 512, argb);
+                curDrawG.blit(RenderPipelines.GUI_TEXTURED, CIRCLE_TEX, x, y + h - r, 0.0F, 256.0F, r, r, 256, 256, 512, 512, argb);
             }
             @Override public void drawRoundedOutline(int x, int y, int w, int h, int r, int thickness, String style, int argb, int argb2) {
-                if (g == null || w <= 1 || h <= 1 || thickness <= 0 || ((argb >>> 24) & 0xFF) == 0) return;
+                if (curDrawG == null || w <= 1 || h <= 1 || thickness <= 0 || ((argb >>> 24) & 0xFF) == 0) return;
                 int t = Math.max(1, Math.min(3, thickness)); r = Math.max(0, Math.min(r, Math.min(w, h) / 2));
                 if ("dashed".equalsIgnoreCase(style)) {
                     for (int sx = x + r; sx < x + w - r; sx += 6) {
                         int ex = Math.min(x + w - r, sx + 3);
-                        g.fill(sx, y, ex, y + t, argb);
-                        g.fill(sx, y + h - t, ex, y + h, argb2);
+                        curDrawG.fill(sx, y, ex, y + t, argb);
+                        curDrawG.fill(sx, y + h - t, ex, y + h, argb2);
                     }
                     for (int sy = y + r; sy < y + h - r; sy += 6) {
                         int ey = Math.min(y + h - r, sy + 3);
-                        g.fill(x, sy, x + t, ey, argb);
-                        g.fill(x + w - t, sy, x + w, ey, argb2);
+                        curDrawG.fill(x, sy, x + t, ey, argb);
+                        curDrawG.fill(x + w - t, sy, x + w, ey, argb2);
                     }
                 } else {
-                    g.fill(x + r, y, x + w - r, y + t, argb);
-                    g.fill(x + r, y + h - t, x + w - r, y + h, argb2);
-                    g.fill(x, y + r, x + t, y + h - r, argb);
-                    g.fill(x + w - t, y + r, x + w, y + h - r, argb2);
+                    curDrawG.fill(x + r, y, x + w - r, y + t, argb);
+                    curDrawG.fill(x + r, y + h - t, x + w - r, y + h, argb2);
+                    curDrawG.fill(x, y + r, x + t, y + h - r, argb);
+                    curDrawG.fill(x + w - t, y + r, x + w, y + h - r, argb2);
                 }
                 if (r > 1) {
                     int cr = Math.min(r, 128);
                     Identifier ring = getRingTex(mc, cr, t);
                     int sc = 2, quad = cr * sc, texSz = quad * 2;
                     int midCol = ClientState.lerpColor(argb, argb2, 0.5F);
-                    g.blit(RenderPipelines.GUI_TEXTURED, ring, x, y, 0.0F, 0.0F, r, r, quad, quad, texSz, texSz, argb);
-                    g.blit(RenderPipelines.GUI_TEXTURED, ring, x + w - r, y, quad, 0.0F, r, r, quad, quad, texSz, texSz, "gradient".equalsIgnoreCase(style) ? midCol : argb2);
-                    g.blit(RenderPipelines.GUI_TEXTURED, ring, x + w - r, y + h - r, quad, quad, r, r, quad, quad, texSz, texSz, argb2);
-                    g.blit(RenderPipelines.GUI_TEXTURED, ring, x, y + h - r, 0.0F, quad, r, r, quad, quad, texSz, texSz, "gradient".equalsIgnoreCase(style) ? midCol : argb);
+                    curDrawG.blit(RenderPipelines.GUI_TEXTURED, ring, x, y, 0.0F, 0.0F, r, r, quad, quad, texSz, texSz, argb);
+                    curDrawG.blit(RenderPipelines.GUI_TEXTURED, ring, x + w - r, y, quad, 0.0F, r, r, quad, quad, texSz, texSz, "gradient".equalsIgnoreCase(style) ? midCol : argb2);
+                    curDrawG.blit(RenderPipelines.GUI_TEXTURED, ring, x + w - r, y + h - r, quad, quad, r, r, quad, quad, texSz, texSz, argb2);
+                    curDrawG.blit(RenderPipelines.GUI_TEXTURED, ring, x, y + h - r, 0.0F, quad, r, r, quad, quad, texSz, texSz, "gradient".equalsIgnoreCase(style) ? midCol : argb);
                 }
             }
-            @Override public void drawCircleFilled(int cx, int cy, int r, int argb) { if (g != null && r > 0 && ((argb >>> 24) & 0xFF) != 0) { ensureTextures(mc); g.blit(RenderPipelines.GUI_TEXTURED, CIRCLE_TEX, cx - r, cy - r, 0.0F, 0.0F, r * 2, r * 2, 512, 512, 512, 512, argb); } }
+            @Override public void drawCircleFilled(int cx, int cy, int r, int argb) { if (curDrawG != null && r > 0 && ((argb >>> 24) & 0xFF) != 0) { ensureTextures(mc); curDrawG.blit(RenderPipelines.GUI_TEXTURED, CIRCLE_TEX, cx - r, cy - r, 0.0F, 0.0F, r * 2, r * 2, 512, 512, 512, 512, argb); } }
             @Override public void drawCircle(int cx, int cy, int r, int t, int col) {
-                if (g != null && r > 0 && ((col >>> 24) & 0xFF) != 0) {
+                if (curDrawG != null && r > 0 && ((col >>> 24) & 0xFF) != 0) {
                     int cr = Math.max(2, Math.min(128, r));
                     int ct = Math.max(1, Math.min(3, t));
                     Identifier ring = getRingTex(mc, cr, ct);
                     int texSz = cr * 4;
-                    g.blit(RenderPipelines.GUI_TEXTURED, ring, cx - r, cy - r, 0.0F, 0.0F, r * 2, r * 2, texSz, texSz, texSz, texSz, col);
+                    curDrawG.blit(RenderPipelines.GUI_TEXTURED, ring, cx - r, cy - r, 0.0F, 0.0F, r * 2, r * 2, texSz, texSz, texSz, texSz, col);
                 }
             }
             @Override public void drawPaperdoll(int x1, int y1, int x2, int y2, int size, float mouseX, float mouseY) {
-                if (g == null || mc.player == null) return;
+                if (curDrawG == null || mc.player == null) return;
                 try {
                     int sw = mc.getWindow().getGuiScaledWidth();
                     float lx = mouseX != 0.0F ? mouseX : (((x1 + x2) * 0.5F < sw * 0.5F) ? (x2 + 20.0F) : (x1 - 20.0F));
                     float ly = mouseY != 0.0F ? mouseY : ((y1 + y2) * 0.45F);
-                    InventoryScreen.extractEntityInInventoryFollowsMouse(g, x1, y1, x2, y2, Math.max(14, size), 0.0625F, lx, ly, mc.player);
+                    InventoryScreen.extractEntityInInventoryFollowsMouse(curDrawG, x1, y1, x2, y2, Math.max(14, size), 0.0625F, lx, ly, mc.player);
                 } catch (Throwable ignored) {}
             }
         };
+        return SINGLETON_DRAW;
     }
 
-    public static UiBridge.HudData data(Minecraft mc) {
-        return new UiBridge.HudData() {
+    public static UiBridge.HudData data(Minecraft mcIn) {
+        final Minecraft mc = Minecraft.getInstance();
+        refreshTickHudCache(mc);
+        if (SINGLETON_DATA != null) return SINGLETON_DATA;
+        SINGLETON_DATA = new UiBridge.HudData() {
             @Override public boolean isFirstPerson() { return mc.options.getCameraType().isFirstPerson(); }
             @Override public boolean hasWorld() { return mc.player != null && mc.level != null; }
-            @Override public String dimensionId() { return mc.level.dimension().identifier().toString(); }
+            @Override public String dimensionId() { return cDimId; }
             @Override public boolean isSingleplayer() { return mc.getSingleplayerServer() != null; }
-            @Override public String worldKey() {
-                if (mc.getSingleplayerServer() != null) {
-                    try { String n = mc.getSingleplayerServer().getWorldData().getLevelName(); if (n != null && !n.isEmpty()) return "sp:" + n.toLowerCase(); } catch (Throwable ignored) {}
-                    return "sp:local";
-                }
-                if (mc.getCurrentServer() != null && mc.getCurrentServer().ip != null && !mc.getCurrentServer().ip.isEmpty()) {
-                    return "srv:" + mc.getCurrentServer().ip.trim().toLowerCase();
-                }
-                return "global";
-            }
+            @Override public String worldKey() { return cWorldKey; }
             @Override public boolean showSurvivalBars() { return mc.player != null && !mc.player.getAbilities().instabuild && !mc.player.isSpectator(); }
             @Override public int fps() { return mc.getFps(); }
-            @Override public int x() { return mc.player.blockPosition().getX(); } @Override public int y() { return mc.player.blockPosition().getY(); } @Override public int z() { return mc.player.blockPosition().getZ(); }
+            @Override public int x() { return mc.player.blockPosition().getX(); }
+            @Override public int y() { return mc.player.blockPosition().getY(); }
+            @Override public int z() { return mc.player.blockPosition().getZ(); }
             @Override public String facing() { String n = mc.player.getDirection().getName(); return n.substring(0, 1).toUpperCase() + n.substring(1); }
-            @Override public String biome() {
-                String k = mc.level.getBiome(mc.player.blockPosition()).unwrapKey().map(x -> x.identifier().getPath()).orElse("unknown");
-                StringBuilder sb = new StringBuilder(); for (String p : k.replace('_', ' ').split(" ")) if (!p.isEmpty()) sb.append(Character.toUpperCase(p.charAt(0))).append(p.substring(1)).append(' ');
-                return sb.toString().trim();
-            }
-            @Override public int pingMs() {
-                if (mc.getConnection() == null || mc.player == null) return 0;
-                PlayerInfo pi = mc.getConnection().getPlayerInfo(mc.player.getUUID());
-                if (pi == null && mc.getUser() != null) pi = mc.getConnection().getPlayerInfo(mc.getUser().getProfileId());
-                if (pi == null) pi = mc.getConnection().getPlayerInfo(mc.player.getName().getString());
-                if (pi == null && mc.getUser() != null) pi = mc.getConnection().getPlayerInfo(mc.getUser().getName());
-                return pi != null ? pi.getLatency() : 0;
-            }
+            @Override public String biome() { return cBiome; }
+            @Override public int pingMs() { return cPingMs; }
             @Override public boolean isSprinting() { return mc.player.isSprinting(); }
-            @Override public String[] activePotions() {
-                List<String> out = new ArrayList<>();
-                boolean numerals = ClientConfig.get().getBool("potions_numerals", true), timers = ClientConfig.get().getBool("potions_timers", true);
-                for (MobEffectInstance eff : mc.player.getActiveEffects()) {
-                    String name = eff.getEffect().value().getDisplayName().getString();
-                    if (numerals && eff.getAmplifier() > 0) name += " " + toRoman(eff.getAmplifier() + 1);
-                    if (timers) name += eff.isInfiniteDuration() ? " **:**" : (" " + (Math.max(0, eff.getDuration() / 20) / 60) + ":" + String.format("%02d", Math.max(0, eff.getDuration() / 20) % 60));
-                    out.add(name);
-                }
-                return out.isEmpty() ? new String[]{"No Potions"} : out.toArray(new String[0]);
-            }
+            @Override public String[] activePotions() { return cPotions; }
             @Override public float yaw() { return mc.player.getYRot(); }
-            @Override public String serverIp() { return mc.getCurrentServer() != null ? mc.getCurrentServer().ip : "Singleplayer"; }
+            @Override public String serverIp() { return cServerIp; }
             @Override public long dayCount() { return mc.level.getOverworldClockTime() / 24000L; }
             @Override public long worldTime() { return mc.level.getOverworldClockTime(); }
-            @Override public String heldToolDurability() { ItemStack h = mc.player.getMainHandItem(); return (!h.isEmpty() && h.isDamageableItem()) ? h.getHoverName().getString() + ": " + (h.getMaxDamage() - h.getDamageValue()) + "/" + h.getMaxDamage() : "Tool: --"; }
-            @Override public String offhandDurability() { ItemStack h = mc.player.getOffhandItem(); return (!h.isEmpty() && h.isDamageableItem()) ? "Off: " + (h.getMaxDamage() - h.getDamageValue()) + "/" + h.getMaxDamage() : "Off: --"; }
-            @Override public String[] armorSlotReadouts() {
-                boolean pct = ClientConfig.get().getBool("armor_percent", true);
-                EquipmentSlot[] slots = {EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET};
-                String[] out = new String[4];
-                for (int i = 0; i < 4; i++) {
-                    ItemStack st = mc.player.getItemBySlot(slots[i]);
-                    if (st.isEmpty()) out[i] = null; else if (!st.isDamageableItem()) out[i] = "";
-                    else { int rem = st.getMaxDamage() - st.getDamageValue(); out[i] = pct ? (Math.round(100.0 * rem / st.getMaxDamage()) + "%") : (rem + "/" + st.getMaxDamage()); }
-                }
-                return out;
-            }
-            @Override public String armorStatus() {
-                boolean pct = ClientConfig.get().getBool("armor_percent", true); List<String> list = new ArrayList<>();
-                for (EquipmentSlot s : new EquipmentSlot[]{EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET}) {
-                    ItemStack st = mc.player.getItemBySlot(s);
-                    if (!st.isEmpty() && st.isDamageableItem()) { int rem = st.getMaxDamage() - st.getDamageValue(); list.add(s.getName().substring(0, 1).toUpperCase() + ": " + (pct ? (Math.round(100.0 * rem / st.getMaxDamage()) + "%") : (rem + "/" + st.getMaxDamage()))); }
-                }
-                return list.isEmpty() ? "Armor: None" : String.join(" | ", list);
-            }
-            @Override public boolean isMoveW() { return mc.options.keyUp.isDown(); } @Override public boolean isMoveA() { return mc.options.keyLeft.isDown(); }
-            @Override public boolean isMoveS() { return mc.options.keyDown.isDown(); } @Override public boolean isMoveD() { return mc.options.keyRight.isDown(); }
+            @Override public String heldToolDurability() { return cHeldDur; }
+            @Override public String offhandDurability() { return cOffDur; }
+            @Override public String[] armorSlotReadouts() { return cArmorSlots; }
+            @Override public String armorStatus() { return cArmorStr; }
+            @Override public boolean isMoveW() { return mc.options.keyUp.isDown(); }
+            @Override public boolean isMoveA() { return mc.options.keyLeft.isDown(); }
+            @Override public boolean isMoveS() { return mc.options.keyDown.isDown(); }
+            @Override public boolean isMoveD() { return mc.options.keyRight.isDown(); }
             @Override public boolean isJumpDown() { return mc.options.keyJump.isDown(); }
             @Override public boolean targetPlayerInView(double range) { return targetInView(mc, range, true); }
             @Override public boolean targetEntityInView(double range) { return targetInView(mc, range, false); }
-            @Override public double posX() { return mc.player.getX(); } @Override public double posY() { return mc.player.getY(); } @Override public double posZ() { return mc.player.getZ(); }
+            @Override public double posX() { return mc.player.getX(); }
+            @Override public double posY() { return mc.player.getY(); }
+            @Override public double posZ() { return mc.player.getZ(); }
             @Override public float pitch() { return mc.player.getXRot(); }
             @Override public boolean isSneaking() { return mc.player.isShiftKeyDown(); }
             @Override public boolean isMoveCtrl() { return mc.options.keySprint.isDown(); }
@@ -722,52 +843,32 @@ public final class McBridge {
             @Override public double camZ() { Camera c = mc.gameRenderer.mainCamera(); return c != null ? c.position().z : posZ(); }
             @Override public float camYaw() { Camera c = mc.gameRenderer.mainCamera(); return c != null ? c.yRot() : yaw(); }
             @Override public float camPitch() { Camera c = mc.gameRenderer.mainCamera(); return c != null ? c.xRot() : pitch(); }
-            @Override public String scoreboardTitle() {
-                try {
-                    if (mc.level == null) return "";
-                    Objective obj = mc.level.getScoreboard().getDisplayObjective(DisplaySlot.SIDEBAR);
-                    return obj != null ? obj.getDisplayName().getString() : "";
-                } catch (Throwable t) { return ""; }
-            }
-            @Override public String[] scoreboardLines() {
-                try {
-                    if (mc.level == null) return new String[0];
-                    Scoreboard sb = mc.level.getScoreboard();
-                    Objective obj = sb.getDisplayObjective(DisplaySlot.SIDEBAR);
-                    if (obj == null) return new String[0];
-                    List<PlayerScoreEntry> scores = new ArrayList<>();
-                    for (PlayerScoreEntry e : sb.listPlayerScores(obj)) if (!e.isHidden()) scores.add(e);
-                    scores.sort((a, b) -> Integer.compare(b.value(), a.value()));
-                    int limit = Math.min(15, scores.size()); String[] out = new String[limit];
-                    for (int i = 0; i < limit; i++) {
-                        PlayerScoreEntry e = scores.get(i);
-                        Component nameComp = e.display() != null ? e.display() : PlayerTeam.formatNameForTeam(sb.getPlayersTeam(e.owner()), e.ownerName());
-                        out[i] = nameComp.getString() + "\t" + e.value();
-                    }
-                    return out;
-                } catch (Throwable t) { return new String[0]; }
-            }
+            @Override public String scoreboardTitle() { return cSbTitle; }
+            @Override public String[] scoreboardLines() { return cSbLines; }
             @Override public int moonPhase() { return (int) (((worldTime() / 24000L) % 8L + 8L) % 8L); }
-            @Override public String weather() { return mc.level.isThundering() ? "Thunder" : (mc.level.isRaining() ? "Rain" : "Clear"); }
-            @Override public int blockLight() { return mc.level.getBrightness(net.minecraft.world.level.LightLayer.BLOCK, mc.player.blockPosition()); }
-            @Override public int skyLight() { return mc.level.getBrightness(net.minecraft.world.level.LightLayer.SKY, mc.player.blockPosition()); }
-            @Override public float health() { return mc.player.getHealth(); } @Override public float maxHealth() { return mc.player.getMaxHealth(); }
+            @Override public String weather() { return cWeather; }
+            @Override public int blockLight() { return cBlockLight; }
+            @Override public int skyLight() { return cSkyLight; }
+            @Override public float health() { return mc.player.getHealth(); }
+            @Override public float maxHealth() { return mc.player.getMaxHealth(); }
             @Override public float absorption() { return mc.player.getAbsorptionAmount(); }
-            @Override public int foodLevel() { return mc.player.getFoodData().getFoodLevel(); } @Override public float saturation() { return mc.player.getFoodData().getSaturationLevel(); }
-            @Override public int airSupply() { return mc.player.getAirSupply(); } @Override public int maxAirSupply() { return mc.player.getMaxAirSupply(); }
-            @Override public int onlinePlayers() { return mc.getConnection() != null ? mc.getConnection().getOnlinePlayers().size() : 1; }
+            @Override public int foodLevel() { return mc.player.getFoodData().getFoodLevel(); }
+            @Override public float saturation() { return mc.player.getFoodData().getSaturationLevel(); }
+            @Override public int airSupply() { return mc.player.getAirSupply(); }
+            @Override public int maxAirSupply() { return mc.player.getMaxAirSupply(); }
+            @Override public int onlinePlayers() { return cOnlinePlayers; }
             @Override public String[] onlinePlayerNames() {
                 if (mc.getConnection() == null) return new String[0];
-                List<String> out = new ArrayList<String>();
+                List<String> out = new ArrayList<>();
                 for (PlayerInfo pi : mc.getConnection().getOnlinePlayers()) {
                     try { Object prof = pi.getProfile(); if (prof != null) { String pn = null; try { pn = String.valueOf(prof.getClass().getMethod("name").invoke(prof)); } catch (Throwable t) { pn = String.valueOf(prof.getClass().getMethod("getName").invoke(prof)); } if (pn != null && !pn.isEmpty() && !"null".equals(pn)) out.add(pn); } } catch (Throwable ignored) {}
                 }
                 return out.toArray(new String[0]);
             }
-            @Override public int renderedEntities() { int c = 0; for (Entity ignored : mc.level.entitiesForRendering()) c++; return c; }
-            @Override public int totalEntities() { return renderedEntities(); }
-            @Override public String lookingAtBlock() { return mc.hitResult instanceof BlockHitResult bhr ? mc.level.getBlockState(bhr.getBlockPos()).getBlock().getName().getString() : "Air"; }
-            @Override public String lookingAtEntity() { return mc.hitResult instanceof EntityHitResult ehr ? ehr.getEntity().getName().getString() : "None"; }
+            @Override public int renderedEntities() { return cRenderedEnts; }
+            @Override public int totalEntities() { return cRenderedEnts; }
+            @Override public String lookingAtBlock() { return cLookBlk; }
+            @Override public String lookingAtEntity() { return cLookEnt; }
             @Override public String targetName() {
                 if (mc.hitResult instanceof EntityHitResult ehr && ehr.getEntity() instanceof LivingEntity le) {
                     if (ClientConfig.get().getBool("target_sticky", true)) {
@@ -789,24 +890,19 @@ public final class McBridge {
                 if (mc.hitResult instanceof EntityHitResult ehr) return mc.player.distanceTo(ehr.getEntity());
                 return ClientConfig.get().getBool("target_sticky", true) && ClientState.hasStickyTarget() ? ClientState.getStickyTargetDist() : 0.0;
             }
-            @Override public int[] nearbyEntityRadar() {
-                List<Integer> pts = new ArrayList<>(); double rad = Math.toRadians(mc.player.getYRot()), cos = Math.cos(rad), sin = Math.sin(rad);
-                for (Entity e : mc.level.entitiesForRendering()) {
-                    if (e == mc.player || !(e instanceof LivingEntity) || !e.isAlive()) continue;
-                    double dx = e.getX() - mc.player.getX(), dz = e.getZ() - mc.player.getZ();
-                    if (dx * dx + dz * dz > 48.0 * 48.0) continue;
-                    pts.add(-(int) Math.round((dx * cos + dz * sin) * 0.55)); pts.add((int) Math.round((-dx * sin + dz * cos) * 0.55));
-                    if (pts.size() >= 64) break;
-                }
-                int[] out = new int[pts.size()]; for (int i = 0; i < pts.size(); i++) out[i] = pts.get(i); return out;
-            }
             @Override public int countItem(String kw) {
-                int c = 0; String l = kw.toLowerCase();
-                for (int i = 0; i < 36; i++) { ItemStack s = mc.player.getInventory().getItem(i); if (!s.isEmpty() && s.getItem().toString().toLowerCase().contains(l)) c += s.getCount(); }
-                ItemStack off = mc.player.getOffhandItem(); if (!off.isEmpty() && off.getItem().toString().toLowerCase().contains(l)) c += off.getCount(); return c;
+                if ("potion".equals(kw)) return cInvPotion;
+                if ("apple".equals(kw)) return cInvApple;
+                if ("arrow".equals(kw)) return cInvArrow;
+                if ("totem".equals(kw)) return cInvTotem;
+                if ("iron".equals(kw)) return cInvIron;
+                if ("gold".equals(kw)) return cInvGold;
+                if ("diamond".equals(kw)) return cInvDiamond;
+                if ("emerald".equals(kw)) return cInvEmerald;
+                return 0;
             }
-            @Override public int freeSlots() { int f = 0; for (int i = 0; i < 36; i++) if (mc.player.getInventory().getItem(i).isEmpty()) f++; return f; }
-            @Override public int usedSlots() { return 36 - freeSlots(); }
+            @Override public int freeSlots() { return cFreeSlots; }
+            @Override public int usedSlots() { return 36 - cFreeSlots; }
             @Override public float attackCooldownPct() { return mc.player.getAttackStrengthScale(0.0F); }
             @Override public boolean isBlockingOrCooling() { return mc.player.isBlocking(); }
             @Override public double fovDegrees() { return ((Number) mc.options.fov().get()).doubleValue(); }
@@ -816,8 +912,8 @@ public final class McBridge {
             @Override public boolean isInventoryOpen() { return mc.gui.screen() != null && !isChatOpen(); }
             @Override public boolean isF3Open() { return checkDebugOverlayVisible(mc); }
         };
+        return SINGLETON_DATA;
     }
-
     private static Object resolveUserType(Class<?> enumCls, boolean isMsa) {
         if (!enumCls.isEnum()) return null;
         Object[] vals = enumCls.getEnumConstants();
