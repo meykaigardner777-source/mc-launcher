@@ -96,7 +96,7 @@ public class SharedModMenu {
     private String seedInput = "";
     private boolean foldMods = false, foldScreens = false, foldSettings = false, editingTargetPixels = false, pixelMirrorX = true, pixelMirrorY = false;
     private final Set<String> foldedAccordions = new HashSet<String>();
-    private float scrollPx = 0.0F, targetScrollPx = 0.0F, smoothScrollVel = 0.0F;
+    private final SharedScrollPhysics scrollPhys = new SharedScrollPhysics();
     private float sideIndY = -1.0F, modTabIndX = -1.0F, modTabIndW = 0.0F, setTabIndX = -1.0F, setTabIndW = 0.0F, pageFadeT = 1.0F;
     private boolean hsBgPanelOpen = false, psCfgPanelOpen = false;
     private int maxScrollPx = 0, sliderX, sliderW, scrollTrackY = 0, scrollTrackH = 100, lastSw = 854, colorSqX, colorSqY, colorSqW, colorSqH, colorHueX, colorHueW, pxGridX, pxGridY;
@@ -126,10 +126,7 @@ public class SharedModMenu {
         long now = System.nanoTime(); frameDt = Math.min(0.05F, Math.max(0.001F, (now - lastFrameNs) / 1_000_000_000.0F)); lastFrameNs = now;
         ClientConfig cfg = ClientConfig.get(); boolean anim = cfg.getBool("ui_animations", true);
         float mult = (float) (Math.max(0.5, cfg.getDouble("ui_anim_speed", 1.0)) * ("snappy".equalsIgnoreCase(cfg.getString("ui_anim_curve", "smooth")) ? 1.5 : 1.0));
-        float prevScroll = scrollPx;
-        if (anim) scrollPx += (targetScrollPx - scrollPx) * Math.min(1.0F, frameDt * 18.0F * mult); else scrollPx = targetScrollPx;
-        float instVel = Math.abs(targetScrollPx - scrollPx) * 0.75F + Math.abs(scrollPx - prevScroll) * 3.0F;
-        smoothScrollVel += (instVel - smoothScrollVel) * Math.min(1.0F, frameDt * 18.0F);
+        scrollPhys.step(frameDt * Math.max(0.65F, mult * 0.85F), anim && cfg.cachedScrollPhysics);
         if (anim && pageFadeT < 1.0F) pageFadeT = Math.min(1.0F, pageFadeT + frameDt * 7.0F * mult); else if (!anim) pageFadeT = 1.0F;
         float openT = anim ? Math.min(1.0F, ((now - openedNs) / 150_000_000.0F) * mult) : 1.0F;
         float ease = 1.0F - (float) Math.pow(1.0F - openT, 3);
@@ -172,12 +169,12 @@ public class SharedModMenu {
         if (activeSliderId.startsWith("hsb_sq:")) { applyColorSquare(activeSliderId.substring(7), umx, (int) Math.round(my)); return true; }
         if (activeSliderId.startsWith("hsb_hue:")) { applyColorHue(activeSliderId.substring(8), umx); return true; }
         if ("px_paint".equals(activeSliderId)) { applyCrosshairPaintDrag(umx, (int) Math.round(my)); return true; }
-        if ("scroll_bar".equals(activeSliderId)) { double pct = Math.max(0.0, Math.min(1.0, (umy - scrollTrackY) / (double) Math.max(1, scrollTrackH))); targetScrollPx = scrollPx = (float) (pct * maxScrollPx); return true; }
+        if ("scroll_bar".equals(activeSliderId)) { scrollPhys.setDragNormalized((umy - scrollTrackY) / (double) Math.max(1, scrollTrackH)); return true; }
         applySliderValue(activeSliderId, umx);
         return true;
     }
-    public boolean mouseReleased() { if (activeSliderId != null) { activeSliderId = null; ClientConfig.get().save(); return true; } return false; }
-    public boolean mouseScrolled(double scrollY) { if (scrollY == 0) return false; targetScrollPx = Math.max(0.0F, Math.min(maxScrollPx, targetScrollPx - (float) (scrollY * 36.0))); return true; }
+    public boolean mouseReleased() { scrollPhys.endDrag(); if (activeSliderId != null) { activeSliderId = null; ClientConfig.get().save(); return true; } return false; }
+    public boolean mouseScrolled(double scrollY) { if (SharedChatFeatures.isShareModalOpen()) return SharedChatFeatures.mouseScrolledShareModal(scrollY); if (scrollY == 0) return false; scrollPhys.onWheel(scrollY, ClientConfig.get().cachedScrollPhysics && ClientConfig.get().cachedUiAnims); return true; }
 
     private void commitWpField() {
         if (editingWaypointId == null || editingWpField.isEmpty()) return;
@@ -401,7 +398,7 @@ public class SharedModMenu {
         return null;
     }
 
-    private void resetScroll() { scrollPx = 0.0F; targetScrollPx = 0.0F; smoothScrollVel = 0.0F; pageFadeT = 0.0F; }
+    private void resetScroll() { scrollPhys.reset(); pageFadeT = 0.0F; }
     private float animHover(String key, boolean hov) { Float p = hoverAnim.get(key); float cur = p != null ? p.floatValue() : 0.0F; cur = ClientConfig.get().getBool("ui_animations", true) ? (cur + ((hov ? 1.0F : 0.0F) - cur) * Math.min(1.0F, frameDt * 16.0F)) : (hov ? 1.0F : 0.0F); hoverAnim.put(key, Float.valueOf(cur)); return cur; }
     private float animPill(String key, boolean on) { Float p = pillAnim.get(key); float t = on ? 1.0F : 0.0F, cur = p != null ? p.floatValue() : t; cur = ClientConfig.get().getBool("ui_animations", true) ? (cur + (t - cur) * Math.min(1.0F, frameDt * 18.0F)) : t; pillAnim.put(key, Float.valueOf(cur)); return cur; }
 
@@ -658,8 +655,8 @@ public class SharedModMenu {
             if (wpShowAllWorlds || ClientState.isWaypointInWorld(wp, curW)) shown.add(wp);
         }
         int listY = cy + 92, listH = ch - 92, rowH = 38, gap = 6, rw = cw - 10;
-        int totalH = Math.max(0, shown.size() * (rowH + gap) - gap); maxScrollPx = Math.max(0, totalH - listH); if (targetScrollPx > maxScrollPx) targetScrollPx = maxScrollPx;
-        int curScroll = Math.round(scrollPx);
+        int totalH = Math.max(0, shown.size() * (rowH + gap) - gap); maxScrollPx = Math.max(0, totalH - listH); scrollPhys.setMaxScroll(maxScrollPx);
+        int curScroll = scrollPhys.posInt();
         if (!click && shown.isEmpty()) g.text("No waypoints in this server/world yet. Type a name and click + Save Here!", cx + 8, listY + 14, ClientState.UI_TEXT_MUTED, false);
         for (int i = 0; i < shown.size(); i++) {
             int ry = listY + i * (rowH + gap) - curScroll;
@@ -858,7 +855,7 @@ public class SharedModMenu {
         List<ClientConfig.AccountEntry> shown = new ArrayList<ClientConfig.AccountEntry>();
         for (int pass = 0; pass < 2; pass++) for (ClientConfig.AccountEntry a : cfg.accounts) { if ((pass == 0) != a.pinned) continue; if (!"All".equalsIgnoreCase(accTagFilter) && !accTagFilter.equalsIgnoreCase(a.tag)) continue; shown.add(a); }
         int listY = cy + 115, listH = ch - 115, rowH = 34, gap = 5, rw = cw - 10, totalH = Math.max(0, shown.size() * (rowH + gap) - gap);
-        maxScrollPx = Math.max(0, totalH - listH); if (targetScrollPx > maxScrollPx) targetScrollPx = maxScrollPx; int curScroll = Math.round(scrollPx);
+        maxScrollPx = Math.max(0, totalH - listH); scrollPhys.setMaxScroll(maxScrollPx); int curScroll = scrollPhys.posInt();
         if (!click && shown.isEmpty()) g.text("No accounts yet. Click 'Sync MSA', 'MS Login', or add an Offline Alt above!", cx + 8, listY + 14, ClientState.UI_TEXT_MUTED, false);
         for (int i = 0; i < shown.size(); i++) {
             ClientConfig.AccountEntry a = shown.get(i); int ry = listY + i * (rowH + gap) - curScroll; if (ry < listY || ry + rowH > listY + listH) continue;
@@ -1008,8 +1005,8 @@ public class SharedModMenu {
         List<ClientConfig.TitleWidget> list = new ArrayList<ClientConfig.TitleWidget>(cfg.titleWidgets.values());
         int listY = cy + (hsBgPanelOpen ? 138 : 64), listH = ch - (hsBgPanelOpen ? 138 : 64), rowH = 34, gap = 5, rw = cw - 10;
         int totalH = Math.max(0, list.size() * (rowH + gap) - gap);
-        maxScrollPx = Math.max(0, totalH - listH); if (targetScrollPx > maxScrollPx) targetScrollPx = maxScrollPx;
-        int curScroll = Math.round(scrollPx);
+        maxScrollPx = Math.max(0, totalH - listH); scrollPhys.setMaxScroll(maxScrollPx);
+        int curScroll = scrollPhys.posInt();
 
         for (int i = 0; i < list.size(); i++) {
             ClientConfig.TitleWidget tw = list.get(i);
@@ -1077,8 +1074,8 @@ public class SharedModMenu {
         List<ClientConfig.TitleWidget> list = new ArrayList<ClientConfig.TitleWidget>(cfg.pauseWidgets.values());
         int listY = cy + (psCfgPanelOpen ? 90 : 64), listH = ch - (psCfgPanelOpen ? 90 : 64), rowH = 34, gap = 5, rw = cw - 10;
         int totalH = Math.max(0, list.size() * (rowH + gap) - gap);
-        maxScrollPx = Math.max(0, totalH - listH); if (targetScrollPx > maxScrollPx) targetScrollPx = maxScrollPx;
-        int curScroll = Math.round(scrollPx);
+        maxScrollPx = Math.max(0, totalH - listH); scrollPhys.setMaxScroll(maxScrollPx);
+        int curScroll = scrollPhys.posInt();
 
         for (int i = 0; i < list.size(); i++) {
             ClientConfig.TitleWidget pw = list.get(i);
@@ -1202,8 +1199,12 @@ public class SharedModMenu {
             if (sel) {
                 if (sideIndY < 0.0F || !ClientConfig.get().getBool("ui_sidebar_anim", true)) sideIndY = y;
                 else sideIndY += (y - sideIndY) * Math.min(1.0F, frameDt * 22.0F);
-                g.drawRoundedRect(x, Math.round(sideIndY), w, h, rad, ClientState.withAlpha(accent, 34));
-                g.drawRoundedRect(x + 2, Math.round(sideIndY) + 3, 2, h - 6, 1, accent);
+                int indY = Math.round(sideIndY);
+                g.drawRoundedRect(x, indY, w, h, rad, ClientState.withAlpha(accent, 34));
+                g.drawRoundedOutline(x, indY, w, h, rad, 1, "solid", ClientState.withAlpha(accent, 110), ClientState.withAlpha(accent, 110));
+                g.enableScissor(x, indY, x + 3, indY + h);
+                g.drawRoundedRect(x, indY, w, h, rad, accent);
+                g.disableScissor();
             } else {
                 int bg = ClientState.lerpColor(0x00000000, 0x1AFFFFFF, animHover(id, hov));
                 if ((bg >>> 24) > 3) g.drawRoundedRect(x, y, w, h, rad, bg);
@@ -1244,7 +1245,7 @@ public class SharedModMenu {
         }
 
         if (paletteList) {
-            int rowH = 34, gap = 5, totalH = Math.max(0, list.size() * (rowH + gap) - gap); maxScrollPx = Math.max(0, totalH - ch); if (targetScrollPx > maxScrollPx) targetScrollPx = maxScrollPx;
+            int rowH = 34, gap = 5, totalH = Math.max(0, list.size() * (rowH + gap) - gap); maxScrollPx = Math.max(0, totalH - ch); scrollPhys.setMaxScroll(maxScrollPx);
             int curScroll = Math.round(scrollPx), rw = cw - 10;
             for (int i = 0; i < list.size(); i++) {
                 ModEntry m = list.get(i); int ry = cy + i * (rowH + gap) - curScroll; if (ry < cy || ry + rowH > cy + ch) continue;
@@ -1280,37 +1281,36 @@ public class SharedModMenu {
         int modsH = list.isEmpty() ? (matchingShortcuts.isEmpty() ? 30 : 0) : (modsRows * (cardH + gap));
         int scH = matchingShortcuts.isEmpty() ? 0 : (18 + matchingShortcuts.size() * 34);
         int totalH = Math.max(0, modsH + scH);
-        maxScrollPx = Math.max(0, totalH - ch); if (targetScrollPx > maxScrollPx) targetScrollPx = maxScrollPx;
-        int curScroll = Math.round(scrollPx);
+        maxScrollPx = Math.max(0, totalH - ch); scrollPhys.setMaxScroll(maxScrollPx);
+        int curScroll = scrollPhys.posInt();
 
         if (!click && list.isEmpty() && matchingShortcuts.isEmpty()) g.text("No matching modules or settings.", cx + 8, cy + 16, ClientState.UI_TEXT_MUTED, false);
 
         for (int i = 0; i < list.size(); i++) {
             ModEntry m = list.get(i); int bx = cx + (i % cols) * (cardW + gap), by = cy + (i / cols) * (cardH + gap) - curScroll;
             if (by + cardH < cy || by > cy + ch) continue;
-            int topVis = Math.max(cy, by), botVis = Math.min(cy + ch, by + cardH); if (botVis - topVis < 18) continue;
-            boolean enabled = isModEnabled(m.id), hov = mx >= bx && mx <= bx + cardW && my >= topVis && my <= botVis;
+            boolean enabled = isModEnabled(m.id), hov = mx >= bx && mx <= bx + cardW && my >= Math.max(cy, by) && my <= Math.min(cy + ch, by + cardH);
             ClientConfig.HudModule hm = ClientConfig.get().hudModules.get(m.id); boolean fav = hm != null && hm.favorite;
             if (!click) {
                 if (hov) hoveredTooltip = m.name + " - " + m.desc;
-                g.drawGlassCard(bx, topVis, cardW, botVis - topVis, menuRad, ClientState.lerpColor(ClientState.getThemeCardBg(), ClientState.getThemeCardHoverBg(), animHover("card_" + m.id, hov)), enabled ? accent : ClientState.getThemeBorder());
-                if (by + 7 >= cy && by + 31 <= cy + ch) {
+                g.drawGlassCard(bx, by, cardW, cardH, menuRad, ClientState.lerpColor(ClientState.getThemeCardBg(), ClientState.getThemeCardHoverBg(), animHover("card_" + m.id, hov)), enabled ? accent : ClientState.getThemeBorder());
+                if (true) {
                     g.drawCircleFilled(bx + 9, by + 12, 3, enabled ? accent : ClientState.UI_TEXT_DIM);
                     int icoBoxX = bx + (cardW - 24) / 2;
                     g.drawRoundedRect(icoBoxX, by + 5, 24, 24, 6, ClientState.withAlpha(enabled ? accent : 0xFF71717A, 28));
                     g.drawModIcon(m.id, icoBoxX + 4, by + 9, 1.0F, enabled ? accent : 0xFFD4D4D8);
                 }
-                if (by + 32 >= cy && by + 44 <= cy + ch) {
+                if (true) {
                     String titleTxt = trimToWidth(g, m.name, cardW - 12);
                     g.text(titleTxt, bx + (cardW - g.textWidth(titleTxt)) / 2, by + 32, ClientState.UI_TEXT, false);
                 }
-                if (by + 44 >= cy && by + 70 <= cy + ch) {
+                if (true) {
                     List<String> w = wrapText(g, m.desc, cardW - 16, 2);
                     for (int l = 0; l < w.size(); l++) g.text(w.get(l), bx + (cardW - g.textWidth(w.get(l))) / 2, by + 45 + l * 10, ClientState.UI_TEXT_MUTED, false);
                 }
             }
-            if (hm != null && by + 6 >= cy && by + 20 <= cy + ch && drawBtn(g, "fav_" + m.id, bx + cardW - 20, by + 6, 14, 14, 7, fav ? "*" : ".", 0x00000000, fav ? accent : ClientState.UI_TEXT_DIM, false, mx, my, click)) { hm.favorite = !hm.favorite; ClientConfig.get().save(); return true; }
-            if (by + 74 >= cy && by + 116 <= cy + ch) {
+            if (hm != null && true && drawBtn(g, "fav_" + m.id, bx + cardW - 20, by + 6, 14, 14, 7, fav ? "*" : ".", 0x00000000, fav ? accent : ClientState.UI_TEXT_DIM, false, mx, my, click)) { hm.favorite = !hm.favorite; ClientConfig.get().save(); return true; }
+            if (true) {
                 int btnW = cardW - 14;
                 if (drawBtn(g, "cfg_" + m.id, bx + 7, by + 74, btnW, 17, Math.max(2, menuRad / 2), "Config", 0xFF1B1B24, ClientState.UI_TEXT_MUTED, false, mx, my, click)) { editingModId = m.id; resetScroll(); return true; }
                 if (drawSwitch(g, "tog_" + m.id, bx + 7, by + 95, btnW, 18, enabled, accent, accentFg, mx, my, click)) { toggleMod(m.id); return true; }
@@ -1343,7 +1343,7 @@ public class SharedModMenu {
 
         if (pushedZoom) g.popTransform();
         if (!click) g.disableScissor();
-        if (maxScrollPx > 0) { if (click && mx >= cx + cw - 10 && mx <= cx + cw + 4 && my >= cy && my <= cy + ch) { scrollTrackY = cy; scrollTrackH = ch; activeSliderId = "scroll_bar"; double pct = Math.max(0.0, Math.min(1.0, (my - cy) / (double) Math.max(1, ch))); targetScrollPx = scrollPx = (float)(pct * maxScrollPx); return true; } if (!click) drawScrollbar(g, cx + cw - 4, cy, ch, totalH, curScroll, accent); }
+        if (maxScrollPx > 0) { if (click && mx >= cx + cw - 10 && mx <= cx + cw + 4 && my >= cy && my <= cy + ch) { scrollTrackY = cy; scrollTrackH = ch; activeSliderId = "scroll_bar"; double pct = Math.max(0.0, Math.min(1.0, (my - cy) / (double) Math.max(1, ch))); scrollPhys.setDragNormalized(pct); return true; } if (!click) drawScrollbar(g, cx + cw - 4, cy, ch, totalH, curScroll, accent); }
         return false;
     }
     private boolean renderModSettingsPage(UiBridge.UiDraw g, int cx, int cy, int cw, int ch, int mx, int my, boolean click, int accent, int accentFg, int menuRad) {
@@ -1371,7 +1371,13 @@ public class SharedModMenu {
                 if (drawBtn(g, "itab_" + tabs[i][0], tx, listTop, tw, 18, Math.max(2, menuRad / 2), tabs[i][1], sel ? ClientState.withAlpha(accent, 38) : 0xFF16161E, sel ? ClientState.UI_TEXT : ClientState.UI_TEXT_MUTED, false, mx, my, click)) { inspectorTab = tabs[i][0]; resetScroll(); return true; }
                 tx += tw + 4;
             }
-            if (!click && modTabIndW > 2.0F) g.drawRoundedRect(Math.round(modTabIndX) + 3, listTop + 16, Math.round(modTabIndW) - 6, 2, 1, accent);
+            if (!click && modTabIndW > 2.0F) {
+                int ix = Math.round(modTabIndX), iw = Math.round(modTabIndW), irad = Math.max(2, menuRad / 2);
+                g.drawRoundedOutline(ix, listTop, iw, 18, irad, 1, "solid", ClientState.withAlpha(accent, 115), ClientState.withAlpha(accent, 115));
+                g.enableScissor(ix, listTop + 15, ix + iw, listTop + 18);
+                g.drawRoundedRect(ix, listTop, iw, 18, irad, accent);
+                g.disableScissor();
+            }
             listTop += 24;
         }
         List<SettingRow> rows = new ArrayList<SettingRow>();
@@ -1558,7 +1564,13 @@ public class SharedModMenu {
             }
             tx += tw + 5;
         }
-        if (!click && setTabIndW > 2.0F) g.drawRoundedRect(Math.round(setTabIndX) + 3, cy + 17, Math.round(setTabIndW) - 6, 2, 1, accent);
+        if (!click && setTabIndW > 2.0F) {
+            int ix = Math.round(setTabIndX), iw = Math.round(setTabIndW), irad = Math.max(2, menuRad / 2);
+            g.drawRoundedOutline(ix, cy, iw, 19, irad, 1, "solid", ClientState.withAlpha(accent, 115), ClientState.withAlpha(accent, 115));
+            g.enableScissor(ix, cy + 16, ix + iw, cy + 19);
+            g.drawRoundedRect(ix, cy, iw, 19, irad, accent);
+            g.disableScissor();
+        }
         int listTop = cy + 25;
         List<SettingRow> rows = new ArrayList<SettingRow>();
 
@@ -1572,8 +1584,7 @@ public class SharedModMenu {
             rows.add(accordionRow("set_anim", "ANIMATIONS & AUDIO"));
             if (!foldedAccordions.contains("set_anim")) {
                 rows.add(boolRow("UI Animations", "Smooth fade, sidebar jump & spring easing", "ui_animations", true));
-                rows.add(boolRow("Scroll Squish Animation", "Elastic middle-squish & outward bounce when scrolling fast", "ui_scroll_blur", true));
-                rows.add(sliderRow("Scroll Squish Strength", "Intensity of scroll squish animation", "ui_scroll_blur_strength", 0.0, 1.0, 0.05, false));
+                rows.add(boolRow("Inertial Elastic Scrolling", "Zalith-style momentum glide & rubber-band edge bounce", "ui_scroll_blur", true));
                 rows.add(boolRow("Sidebar Jump Animation", "Smoothly slide indicator between menu tabs", "ui_sidebar_anim", true));
                 rows.add(sliderRow("Animation Speed", "Transition speed (0.5x-2.5x)", "ui_anim_speed", 0.5, 2.5, 0.1, false));
                 rows.add(cycleRow("Animation Curve", "Smooth vs Snappy easing", "ui_anim_curve", ANIM_CURVES));
@@ -1661,7 +1672,7 @@ public class SharedModMenu {
 
     private boolean renderScrollableRows(UiBridge.UiDraw g, List<SettingRow> rows, int cx, int listY, int rw, int listH, int cw, int mx, int my, boolean click, int accent, int accentFg, int menuRad) {
         int totalH = 0; for (int i = 0; i < rows.size(); i++) totalH += rows.get(i).height() + 6;
-        maxScrollPx = Math.max(0, totalH - listH); if (targetScrollPx > maxScrollPx) targetScrollPx = maxScrollPx;
+        maxScrollPx = Math.max(0, totalH - listH); scrollPhys.setMaxScroll(maxScrollPx);
         boolean doScrollFx = !click && ClientConfig.get().getBool("ui_scroll_blur", true);
         float squishNorm = doScrollFx ? Math.min(1.0F, smoothScrollVel / 85.0F) * (float) ClientConfig.get().getDouble("ui_scroll_blur_strength", 0.65) : 0.0F;
         float scrollSx = 1.0F + squishNorm * 0.036F;
@@ -1681,7 +1692,7 @@ public class SharedModMenu {
         }
         if (pushedZoom) g.popTransform();
         if (!click) g.disableScissor();
-        if (maxScrollPx > 0) { if (click && mx >= cx + cw - 10 && mx <= cx + cw + 4 && my >= listY && my <= listY + listH) { scrollTrackY = listY; scrollTrackH = listH; activeSliderId = "scroll_bar"; double pct = Math.max(0.0, Math.min(1.0, (my - listY) / (double) Math.max(1, listH))); targetScrollPx = scrollPx = (float)(pct * maxScrollPx); return true; } if (!click) drawScrollbar(g, cx + cw - 4, listY, listH, totalH, curScroll, accent); }
+        if (maxScrollPx > 0) { if (click && mx >= cx + cw - 10 && mx <= cx + cw + 4 && my >= listY && my <= listY + listH) { scrollTrackY = listY; scrollTrackH = listH; activeSliderId = "scroll_bar"; double pct = Math.max(0.0, Math.min(1.0, (my - listY) / (double) Math.max(1, listH))); scrollPhys.setDragNormalized(pct); return true; } if (!click) drawScrollbar(g, cx + cw - 4, listY, listH, totalH, curScroll, accent); }
         return false;
     }
     private void buildCrosshairRows(List<SettingRow> rows) {
@@ -2577,10 +2588,6 @@ public class SharedModMenu {
                 else if (key.startsWith("mod_bw:")) m.borderWidth = iv; else if (key.startsWith("mod_cspeed:")) m.chromaSpeed = snapped;
                 else if (key.startsWith("mod_csat:")) m.chromaSat = snapped; else if (key.startsWith("mod_cang:")) m.chromaAngle = iv; else if (key.startsWith("mod_lspace:")) m.letterSpacing = iv;
             }
-        } else if (key.startsWith("rgb_")) {
-            String target = key.substring(6); int cur = readColorTarget(target), r = (cur >>> 16) & 0xFF, g = (cur >>> 8) & 0xFF, b = cur & 0xFF, val = (int) Math.round(snapped);
-            if (key.startsWith("rgb_r:")) r = val; else if (key.startsWith("rgb_g:")) g = val; else b = val;
-            writeColorTarget(target, String.format("#%02x%02x%02x", Integer.valueOf(r), Integer.valueOf(g), Integer.valueOf(b)));
         }
     }
 
@@ -2681,9 +2688,7 @@ public class SharedModMenu {
         if (cur.length() > 0 && lines.size() < maxLines) lines.add(cur.toString()); return lines;
     }
     private void drawScrollbar(UiBridge.UiDraw g, int x, int y, int viewH, int totalH, int curScroll, int accent) {
-        g.drawRoundedRect(x, y, 4, viewH, 2, ClientState.UI_BORDER);
-        int thumbH = Math.max(18, (viewH * viewH) / Math.max(1, totalH));
-        g.drawRoundedRect(x, y + (int) Math.round(((viewH - thumbH) * (double) curScroll) / Math.max(1, maxScrollPx)), 4, thumbH, 2, accent);
+        scrollPhys.drawThumb(g, x, y, 4, viewH, totalH, ClientState.UI_BORDER, accent);
     }
     private boolean drawBtn(UiBridge.UiDraw g, String id, int x, int y, int w, int h, int rad, String txt, int bg, int fg, boolean solidAccent, int mx, int my, boolean click) {
         boolean hov = mx >= x && mx <= x + w && my >= y && my <= y + h;

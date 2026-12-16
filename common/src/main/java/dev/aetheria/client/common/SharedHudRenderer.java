@@ -44,7 +44,7 @@ public final class SharedHudRenderer {
             renderLowDurabilityBanner(g, sw);
         }
 
-        boolean globalShadow = cfg.getBool("hud_shadow", true);
+        boolean globalShadow = cfg.cachedHudShadow;
         for (ClientConfig.HudModule m : cfg.hudModules.values()) {
             if (!m.enabled || "hotbar".equals(m.id) || "low_hp_vignette".equals(m.id) || "chat_box".equals(m.id)) continue;
             if (m.hideInF1 && d.isF1Hidden()) continue;
@@ -59,7 +59,7 @@ public final class SharedHudRenderer {
     }
 
     private static void renderWaypointsInWorld(UiBridge.UiDraw g, UiBridge.HudData d, ClientConfig cfg, int sw, int sh) {
-        if (!d.hasWorld() || !cfg.getBool("wp_world_markers", true) || cfg.waypoints.isEmpty()) return;
+        if (!d.hasWorld() || !cfg.cachedWpMarkers || cfg.waypoints.isEmpty()) return;
         String globalStyle = cfg.getString("wp_style", "lunar").toLowerCase();
         boolean netherSync = cfg.getBool("wp_nether_sync", true), showDist = cfg.getBool("wp_show_dist", true);
         boolean beam = cfg.getBool("wp_beam_beacon", true), offscreen = cfg.getBool("wp_offscreen_arrows", true);
@@ -295,7 +295,7 @@ public final class SharedHudRenderer {
         int boxW = base[0], boxH = base[1]; float scale = (float) Math.max(0.25, Math.min(4.0, m.scale));
         int baseTextCol = m.chroma ? ClientState.getChromaColor(m.chromaSpeed, m.chromaSat, m.chromaAngle, m.x, m.y) : ClientState.parseHexColor(m.color, 0xFFFFFFFF);
         int textCol = ClientState.scaleAlpha(baseTextCol, m.textOpacity);
-        double gRad = ClientConfig.get().getDouble("global_hud_rounding", -1.0), gOpac = ClientConfig.get().getDouble("global_hud_opacity", -1.0);
+        double gRad = ClientConfig.get().cachedGlobalRound, gOpac = ClientConfig.get().cachedGlobalOpacity;
         int rad = gRad >= 0 ? (int) Math.round(gRad) : Math.max(0, Math.min(30, m.borderRadius));
         int px = Math.max(1, Math.min(24, m.paddingX)), py = Math.max(1, Math.min(24, m.paddingY));
 
@@ -592,20 +592,6 @@ public final class SharedHudRenderer {
         return 0xFFF4F4F5;
     }
 
-    public static String structureTag(String type) {
-        if ("village".equals(type)) return "V";
-        if ("monument".equals(type)) return "M";
-        if ("fortress".equals(type)) return "F";
-        if ("bastion".equals(type)) return "B";
-        if ("stronghold".equals(type)) return "S";
-        if ("mansion".equals(type)) return "W";
-        if ("ancient_city".equals(type)) return "A";
-        if ("trial_chamber".equals(type)) return "T";
-        if ("end_city".equals(type)) return "E";
-        if ("outpost".equals(type)) return "O";
-        return "+";
-    }
-
     private static void renderMinimap(UiBridge.UiDraw g, UiBridge.HudData d, int w, int h, int textCol) {
         ClientConfig cfg = ClientConfig.get();
         int pad = 4, mapSz = Math.max(48, Math.min(w, h) - pad * 2);
@@ -699,7 +685,7 @@ public final class SharedHudRenderer {
             g.drawPlayerHead(name, "", px, py + 1, 18);
             tx += 22;
         }
-        g.text(name, tx, py, textCol, shadow); g.text(String.format("%.1f HP  %.1fm", Float.valueOf(hp), Double.valueOf(dist)), tx, py + 10, ClientState.UI_TEXT_MUTED, shadow);
+        g.text(name, tx, py, textCol, shadow); g.text((ClientState.formatFixed1(hp) + " HP  " + ClientState.formatFixed1(dist) + "m"), tx, py + 10, ClientState.UI_TEXT_MUTED, shadow);
         float pct = Math.max(0.0F, Math.min(1.0F, hp / maxHp));
         g.drawProgressBar(px, boxH - py - 5, boxW - px * 2, 5, 2, pct, 0x33FFFFFF, pct > 0.5F ? 0xFF10B981 : (pct > 0.25F ? 0xFFF59E0B : 0xFFEF4444));
     }
@@ -774,8 +760,8 @@ public final class SharedHudRenderer {
         else if ("cpu_load".equals(id)) { refreshSysStringsIfNeeded(throttle); raw = new String[]{cachedCpuStr}; }
         else if ("gc_monitor".equals(id)) { refreshSysStringsIfNeeded(throttle); raw = new String[]{cachedGcStr}; }
         else if ("ping".equals(id)) { int pms = d.pingMs(); raw = new String[]{cfg.getBool("ping_number_only", false) ? (pms + "ms") : ((d.isSingleplayer() && pms == 0) ? "Ping: Local" : ("Ping: " + pms + "ms"))}; }
-        else if ("server_tps".equals(id)) raw = new String[]{String.format("TPS: %.1f (%.0fms)", Double.valueOf(ClientState.getEstimatedTps()), Double.valueOf(ClientState.getEstimatedTickMs()))};
-        else if ("packet_counter".equals(id)) raw = new String[]{"Tick: " + (d.worldTime() % 1000L) + " | " + String.format("%.1f", Double.valueOf(ClientState.getEstimatedTps())) + "/s"};
+        else if ("server_tps".equals(id)) raw = new String[]{("TPS: " + ClientState.formatFixed1(ClientState.getEstimatedTps()) + " (" + Math.round(ClientState.getEstimatedTickMs()) + "ms)")};
+        else if ("packet_counter".equals(id)) raw = new String[]{"Tick: " + (d.worldTime() % 1000L) + " | " + ClientState.formatFixed1(ClientState.getEstimatedTps()) + "/s"};
         else if ("session".equals(id)) raw = new String[]{"Session: " + formatDuration((System.currentTimeMillis() - ClientState.START_TIME_MS) / 1000L)};
         else if ("total_playtime".equals(id)) raw = new String[]{"Playtime: " + formatDuration((System.currentTimeMillis() - ClientState.START_TIME_MS) / 1000L)};
         else if ("clock".equals(id)) raw = new String[]{getClockString(cfg.getBool("clock_24h", false), cfg.getBool("clock_seconds", false))};
@@ -785,7 +771,7 @@ public final class SharedHudRenderer {
         else if ("entity_counter".equals(id)) raw = new String[]{"Entities: " + d.renderedEntities() + "/" + d.totalEntities()};
         else if ("cps".equals(id)) raw = new String[]{"CPS: " + ClientState.getLeftCps() + " | " + ClientState.getRightCps()};
         else if ("combo".equals(id)) { int c = ClientState.getComboCount(); raw = new String[]{c > 0 ? (c + " Combo") : "No Combo"}; }
-        else if ("reach".equals(id)) raw = new String[]{String.format("Reach: %.2f blocks", Double.valueOf(ClientState.getLastReach()))};
+        else if ("reach".equals(id)) raw = new String[]{("Reach: " + ClientState.formatFixed2(ClientState.getLastReach()) + " blocks")};
         else if ("hit_accuracy".equals(id)) raw = new String[]{"Accuracy: " + ClientState.getHitAccuracyPct() + "%"};
         else if ("sprint_reset".equals(id)) raw = new String[]{d.isSprinting() ? "Sprint: Reset Ready" : "Sprint: Idle"};
         else if ("durability".equals(id)) raw = new String[]{d.heldToolDurability(), d.offhandDurability()};
@@ -794,11 +780,11 @@ public final class SharedHudRenderer {
         else if ("arrow_count".equals(id)) raw = new String[]{"Arrows: " + d.countItem("arrow")};
         else if ("totem_count".equals(id)) raw = new String[]{"Totems: " + d.countItem("totem")};
         else if ("kill_counter".equals(id)) raw = new String[]{"K: " + ClientState.getKills() + " | D: " + ClientState.getDeaths()};
-        else if ("pearl_cd".equals(id)) { double sec = ClientState.getPearlCooldownSec(); raw = new String[]{sec > 0.0 ? String.format("Pearl: %.1fs", Double.valueOf(sec)) : "Pearl: Ready"}; }
-        else if ("shield_cd".equals(id)) { double sec = ClientState.getShieldCooldownSec(); raw = new String[]{sec > 0.0 ? String.format("Shield: %.1fs", Double.valueOf(sec)) : "Shield: Ready"}; }
+        else if ("pearl_cd".equals(id)) { double sec = ClientState.getPearlCooldownSec(); raw = new String[]{sec > 0.0 ? ("Pearl: " + ClientState.formatFixed1(sec) + "s") : "Pearl: Ready"}; }
+        else if ("shield_cd".equals(id)) { double sec = ClientState.getShieldCooldownSec(); raw = new String[]{sec > 0.0 ? ("Shield: " + ClientState.formatFixed1(sec) + "s") : "Shield: Ready"}; }
         else if ("attack_charge".equals(id)) raw = new String[]{"Attack: " + Math.round(d.attackCooldownPct() * 100.0F) + "%"};
         else if ("togglesprint".equals(id)) raw = new String[]{ClientState.isToggleSneaking() ? "[Sneaking (Toggled)]" : (d.isSprinting() ? "[Sprinting]" : (d.isSneaking() ? "[Sneaking]" : "[Walking]"))};
-        else if ("speedometer".equals(id)) { String unit = cfg.getString("speed_unit", "bps"); double bps = ClientState.getSpeedBps(); raw = "kmh".equalsIgnoreCase(unit) ? new String[]{String.format("%.1f km/h", Double.valueOf(bps * 3.6))} : ("mph".equalsIgnoreCase(unit) ? new String[]{String.format("%.1f mph", Double.valueOf(bps * 2.23694))} : new String[]{String.format("%.2f b/s", Double.valueOf(bps))}); }
+        else if ("speedometer".equals(id)) { String unit = cfg.getString("speed_unit", "bps"); double bps = ClientState.getSpeedBps(); raw = "kmh".equalsIgnoreCase(unit) ? new String[]{(ClientState.formatFixed1(bps * 3.6) + " km/h")} : ("mph".equalsIgnoreCase(unit) ? new String[]{(ClientState.formatFixed1(bps * 2.23694) + " mph")} : new String[]{(ClientState.formatFixed2(bps) + " b/s")}); }
         else if ("coords".equals(id)) { boolean compact = cfg.getBool("coords_compact", false), facing = cfg.getBool("coords_facing", true), nether = cfg.getBool("coords_nether", true); String face = facing ? (" [" + d.facing() + "]") : "", main = compact ? (d.x() + " " + d.y() + " " + d.z() + face) : ("XYZ: " + d.x() + ", " + d.y() + ", " + d.z() + face); raw = nether ? new String[]{main, "Nether: " + (d.x() / 8) + ", " + (d.z() / 8)} : new String[]{main}; }
         else if ("chunk_coords".equals(id)) raw = new String[]{"Chunk: " + (d.x() >> 4) + ", " + (d.y() >> 4) + ", " + (d.z() >> 4)};
         else if ("compass".equals(id)) { int deg = ((Math.round(d.yaw()) % 360) + 360) % 360; raw = new String[]{cfg.getBool("compass_degrees", true) ? (d.facing() + " (" + deg + "\u00b0)") : d.facing()}; }
@@ -812,9 +798,9 @@ public final class SharedHudRenderer {
         else if ("spawn_dist".equals(id)) raw = new String[]{ClientState.getSpawnDistance(d.x(), d.z())};
         else if ("death_loc".equals(id)) raw = new String[]{"Death: " + ClientState.getLastDeathCoords(d.x(), d.z())};
         else if ("y_alert".equals(id)) { int y = d.y(); raw = new String[]{(y >= -64 && y <= -50) ? "Diamond Zone (Y" + y + ")" : ((y >= 12 && y <= 18) ? "Debris Zone (Y" + y + ")" : "Y-Level: " + y)}; }
-        else if ("saturation".equals(id)) raw = new String[]{String.format("Sat: %.1f | Food: %d", Float.valueOf(d.saturation()), Integer.valueOf(d.foodLevel()))};
+        else if ("saturation".equals(id)) raw = new String[]{("Sat: " + ClientState.formatFixed1(d.saturation()) + " | Food: " + d.foodLevel())};
         else if ("oxygen".equals(id)) raw = new String[]{"Air: " + Math.max(0, Math.round(d.airSupply() / 20.0F)) + "s"};
-        else if ("elytra_guide".equals(id)) raw = new String[]{String.format("Pitch: %.1f\u00b0 (Opt \u00b140\u00b0)", Float.valueOf(d.pitch()))};
+        else if ("elytra_guide".equals(id)) raw = new String[]{("Pitch: " + ClientState.formatFixed1(d.pitch()) + "\u00b0 (Opt \u00b140\u00b0)")};
         else if ("villager_timer".equals(id)) { long tod = d.worldTime() % 24000L; raw = new String[]{(tod >= 2000L && tod <= 9000L) ? "Restock: Window Open" : "Restock: Closed"}; }
         else if ("waila_block".equals(id)) raw = new String[]{"Block: " + d.lookingAtBlock()};
         else if ("waila_entity".equals(id)) raw = new String[]{"Entity: " + d.lookingAtEntity()};
@@ -824,7 +810,7 @@ public final class SharedHudRenderer {
         else if ("player_count".equals(id)) raw = new String[]{"Players: " + d.onlinePlayers() + "/" + d.maxPlayers()};
         else if ("bw_resources".equals(id)) raw = new String[]{"I:" + d.countItem("iron") + " G:" + d.countItem("gold") + " D:" + d.countItem("diamond") + " E:" + d.countItem("emerald")};
         else if ("uhc_border".equals(id)) raw = new String[]{"Dist 0,0: " + Math.round(Math.hypot(d.x(), d.z())) + "m"};
-        else if ("zoom_indicator".equals(id)) raw = new String[]{ClientState.isZooming() ? String.format("Zoom: %.1fx", Float.valueOf(ClientState.getSmoothedZoomDivisor())) : "Zoom: 1.0x"};
+        else if ("zoom_indicator".equals(id)) raw = new String[]{ClientState.isZooming() ? ("Zoom: " + ClientState.formatFixed1(ClientState.getSmoothedZoomDivisor()) + "x") : "Zoom: 1.0x"};
         else if ("gamma_level".equals(id)) raw = new String[]{"Gamma: " + Math.round(d.gammaPercent()) + "%"};
         else if ("fov_indicator".equals(id)) raw = new String[]{"FOV: " + Math.round(d.fovDegrees())};
         else if ("speedrun_splits".equals(id)) raw = new String[]{"Split: " + ClientState.getSplitText()};

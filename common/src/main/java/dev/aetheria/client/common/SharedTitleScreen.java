@@ -55,17 +55,10 @@ public class SharedTitleScreen {
     private float frameDt = 0.016F;
     private final Map<String, Float> hoverAnim = new HashMap<String, Float>();
     private String cachedTime = "00:00:00", cachedDate = "", cachedRam = "RAM --";
-    private final float[] ptData = new float[360];
 
     public SharedTitleScreen() { this(false); }
     public SharedTitleScreen(boolean editorMode) {
         this.editorMode = editorMode;
-        Random rng = new Random(260209L);
-        for (int i = 0; i < ptData.length; i += 3) {
-            ptData[i] = rng.nextFloat();
-            ptData[i + 1] = rng.nextFloat();
-            ptData[i + 2] = 0.25F + rng.nextFloat() * 0.75F;
-        }
     }
 
     private void refreshCachedText() {
@@ -116,9 +109,7 @@ public class SharedTitleScreen {
         double blur = cfg.getDouble("title_bg_blur", 0.0);
         double dim = Math.max(0.0, Math.min(0.85, cfg.getDouble("title_bg_dim", 0.18)));
         String panoPreset = cfg.getString("title_panorama_preset", "vanilla");
-        if (!g.drawTitleBackground(st, sw, sh, parX, parY, accent, speed, blur, dim, panoPreset)) {
-            renderFallbackBackground(g, sw, sh, st, dim, accent);
-        }
+        g.drawTitleBackground(st, sw, sh, parX, parY, accent, speed, blur, dim, panoPreset);
 
         if (editorMode) {
             int stepX = Math.max(18, sw / 40), stepY = Math.max(18, sh / 40);
@@ -628,39 +619,6 @@ public class SharedTitleScreen {
             }
         }
         return true;
-    }
-
-    private void drawSmoothGradient(UiBridge.UiDraw g, int sw, int sh, int topRgb, int botRgb) {
-        int bands = Math.max(48, sh / 4);
-        for (int i = 0; i < bands; i++) {
-            int y0 = (i * sh) / bands, y1 = ((i + 1) * sh) / bands;
-            float t = i / (float) (bands - 1);
-            g.fill(0, y0, sw, y1, ClientState.lerpColor(0xFF000000 | topRgb, 0xFF000000 | botRgb, t));
-        }
-    }
-
-    private void renderFallbackBackground(UiBridge.UiDraw g, int sw, int sh, String st, double dim, int accent) {
-        long t = System.currentTimeMillis();
-        if ("starfield".equals(st)) {
-            drawSmoothGradient(g, sw, sh, 0x090A1C, 0x1E1B4B);
-            for (int i = 0; i < ptData.length; i += 3) {
-                float sx = ((ptData[i] * sw + t * (0.01F + ptData[i + 2] * 0.025F)) % sw + sw) % sw;
-                float sy = ptData[i + 1] * sh;
-                g.drawCircleFilled((int) sx, (int) sy, ptData[i + 2] > 0.78F ? 2 : 1, ClientState.withAlpha(0xFFF4F4F5, 190));
-            }
-        } else {
-            drawSmoothGradient(g, sw, sh, 0x0D1122, 0x1A223E);
-            for (int w = 0; w < 4; w++) {
-                int col = ClientState.withAlpha(w % 2 == 0 ? accent : 0xFF22D3EE, 40 + w * 18);
-                int prevX = 0, prevY = sh / 2;
-                for (int x = 0; x <= sw; x += 6) {
-                    int y = (int) (sh * (0.45 + w * 0.07) + Math.sin(x * 0.005 + t * (0.001 + w * 0.0003) + w) * 28);
-                    if (x > 0) g.drawLine(prevX, prevY, x, y, 2, col);
-                    prevX = x; prevY = y;
-                }
-            }
-        }
-        if (dim > 0.01) g.fill(0, 0, sw, sh, ClientState.withAlpha(0xFF000000, (int) Math.round(dim * 255.0)));
     }
 
     private boolean miniBtn(UiBridge.UiDraw g, int x, int y, int w, int h, String txt, int bg, int fg, int mx, int my, boolean click) {

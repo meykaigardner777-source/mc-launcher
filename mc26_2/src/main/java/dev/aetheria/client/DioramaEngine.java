@@ -28,6 +28,8 @@ public final class DioramaEngine {
     private static int texW = 0, texH = 0;
     private static int[] colorBuf = new int[0];
     private static float[] depthBuf = new float[0];
+    private static float[] projDataBuf = new float[0];
+    private static int[] projMetaBuf = new int[0];
 
     private static double lastTx = 1e9, lastTy = 1e9, lastTz = 1e9, lastYaw = 999, lastPitch = 999, lastDist = -1;
     private static int lastLightMode = -1, lastRenderW = 0, lastRenderH = 0, lastCutawayY = Integer.MAX_VALUE;
@@ -258,13 +260,31 @@ public final class DioramaEngine {
                     short mId = ch.matId[off];
                     if (mId <= 0 || tY < bY) continue;
                     int blkL = ch.light[off] & 0xFF;
+                    int ao = 256;
+                    if (li == 0) {
+                        for (int ox = -1; ox <= 1; ox++) {
+                            for (int oz = -1; oz <= 1; oz++) {
+                                if (ox == 0 && oz == 0) continue;
+                                int nx = lx + ox, nz = lz + oz;
+                                int nh = Short.MIN_VALUE;
+                                if (nx >= 0 && nx < 16 && nz >= 0 && nz < 16) nh = ch.primaryTopY((nz << 4) | nx);
+                                else if (nz < 0 && nx >= 0 && nx < 16 && chN != null) nh = chN.primaryTopY((15 << 4) | nx);
+                                else if (nz >= 16 && nx >= 0 && nx < 16 && chS != null) nh = chS.primaryTopY(nx);
+                                else if (nx < 0 && nz >= 0 && nz < 16 && chW != null) nh = chW.primaryTopY((nz << 4) | 15);
+                                else if (nx >= 16 && nz >= 0 && nz < 16 && chE != null) nh = chE.primaryTopY(nz << 4);
+                                if (nh > tY) ao -= 14;
+                            }
+                        }
+                        if (ao < 164) ao = 164;
+                    }
+                    int packedLightAo = (blkL & 0xF) | (ao << 4);
 
                     if (q >= cap) { cap *= 2; verts = Arrays.copyOf(verts, cap * 12); meta = Arrays.copyOf(meta, cap * 4); }
-                    putQuad(verts, meta, q++, wx, tY + 1, wz + 1, wx + 1, tY + 1, wz + 1, wx + 1, tY + 1, wz, wx, tY + 1, wz, mId, 0, tint, blkL);
+                    putQuad(verts, meta, q++, wx, tY + 1, wz + 1, wx + 1, tY + 1, wz + 1, wx + 1, tY + 1, wz, wx, tY + 1, wz, mId, 0, tint, packedLightAo);
 
                     if (li < cnt - 1 || bY > tY - 24) {
                         if (q >= cap) { cap *= 2; verts = Arrays.copyOf(verts, cap * 12); meta = Arrays.copyOf(meta, cap * 4); }
-                        putQuad(verts, meta, q++, wx, bY, wz, wx + 1, bY, wz, wx + 1, bY, wz + 1, wx, bY, wz + 1, mId, 1, tint, blkL);
+                        putQuad(verts, meta, q++, wx, bY, wz, wx + 1, bY, wz, wx + 1, bY, wz + 1, wx, bY, wz + 1, mId, 1, tint, packedLightAo);
                     }
 
                     // Watertight neighbor lookups across chunk borders
@@ -281,28 +301,28 @@ public final class DioramaEngine {
                         int yb = Math.max(bY, nN == Integer.MIN_VALUE ? bY : (nN + 1));
                         if (yb <= tY) {
                             if (q >= cap) { cap *= 2; verts = Arrays.copyOf(verts, cap * 12); meta = Arrays.copyOf(meta, cap * 4); }
-                            putQuad(verts, meta, q++, wx, yb, wz, wx + 1, yb, wz, wx + 1, tY + 1, wz, wx, tY + 1, wz, mId, 2, tint, blkL);
+                            putQuad(verts, meta, q++, wx, yb, wz, wx + 1, yb, wz, wx + 1, tY + 1, wz, wx, tY + 1, wz, mId, 2, tint, (blkL & 0xF) | (232 << 4));
                         }
                     }
                     if (nS < tY) {
                         int yb = Math.max(bY, nS == Integer.MIN_VALUE ? bY : (nS + 1));
                         if (yb <= tY) {
                             if (q >= cap) { cap *= 2; verts = Arrays.copyOf(verts, cap * 12); meta = Arrays.copyOf(meta, cap * 4); }
-                            putQuad(verts, meta, q++, wx + 1, yb, wz + 1, wx, yb, wz + 1, wx, tY + 1, wz + 1, wx + 1, tY + 1, wz + 1, mId, 3, tint, blkL);
+                            putQuad(verts, meta, q++, wx + 1, yb, wz + 1, wx, yb, wz + 1, wx, tY + 1, wz + 1, wx + 1, tY + 1, wz + 1, mId, 3, tint, (blkL & 0xF) | (232 << 4));
                         }
                     }
                     if (nW < tY) {
                         int yb = Math.max(bY, nW == Integer.MIN_VALUE ? bY : (nW + 1));
                         if (yb <= tY) {
                             if (q >= cap) { cap *= 2; verts = Arrays.copyOf(verts, cap * 12); meta = Arrays.copyOf(meta, cap * 4); }
-                            putQuad(verts, meta, q++, wx, yb, wz + 1, wx, yb, wz, wx, tY + 1, wz, wx, tY + 1, wz + 1, mId, 4, tint, blkL);
+                            putQuad(verts, meta, q++, wx, yb, wz + 1, wx, yb, wz, wx, tY + 1, wz, wx, tY + 1, wz + 1, mId, 4, tint, (blkL & 0xF) | (232 << 4));
                         }
                     }
                     if (nE < tY) {
                         int yb = Math.max(bY, nE == Integer.MIN_VALUE ? bY : (nE + 1));
                         if (yb <= tY) {
                             if (q >= cap) { cap *= 2; verts = Arrays.copyOf(verts, cap * 12); meta = Arrays.copyOf(meta, cap * 4); }
-                            putQuad(verts, meta, q++, wx + 1, yb, wz, wx + 1, yb, wz + 1, wx + 1, tY + 1, wz + 1, wx + 1, tY + 1, wz, mId, 5, tint, blkL);
+                            putQuad(verts, meta, q++, wx + 1, yb, wz, wx + 1, yb, wz + 1, wx + 1, tY + 1, wz + 1, wx + 1, tY + 1, wz, mId, 5, tint, (blkL & 0xF) | (232 << 4));
                         }
                     }
                 }
@@ -476,8 +496,9 @@ public final class DioramaEngine {
         }
         if (totalQuads == 0) return;
 
-        final float[] pData = new float[totalQuads * 16];
-        final int[] pMeta = new int[totalQuads * 4];
+        if (projDataBuf.length < totalQuads * 16) { int nq = Math.max(totalQuads, 4096); projDataBuf = new float[nq * 16]; projMetaBuf = new int[nq * 4]; }
+        final float[] pData = projDataBuf;
+        final int[] pMeta = projMetaBuf;
         int pqCount = 0;
 
         for (int mi = 0; mi < meshes.size(); mi++) {
@@ -573,8 +594,10 @@ public final class DioramaEngine {
         else if (face == 6) shade = (ambBri + sunBri * 0.75) * Math.max(0.45, 1.0 - extra * 0.055);
         else shade = (ambBri + sunBri * 0.45) * 0.74;
 
-        if (!isWater && extra > 1 && !vis.emissive) {
-            shade += (extra / 15.0) * (effLight == 3 ? 0.90 : 0.40);
+        int blkL = extra & 0xF, ao = (extra >> 4) & 0x1FF;
+        if (!isWater && !vis.emissive) {
+            if (ao > 0) shade *= (ao / 256.0);
+            if (blkL > 1) shade += (blkL / 15.0) * (effLight == 3 ? 0.90 : 0.40);
         }
         int shade256 = Math.max(24, Math.min(340, (int) Math.round(shade * 256.0)));
         boolean applyTint = !isWater && (vis.tintMode == 2 || (vis.tintMode == 1 && face == 0));
@@ -610,17 +633,34 @@ public final class DioramaEngine {
         float e1dx = y2 - y0, e1dy = x0 - x2;
         float e2dx = y0 - y1, e2dy = x1 - x0;
 
+        float s0 = e0dx * invArea, s1 = e1dx * invArea, s2 = e2dx * invArea;
         for (int py = minY; py <= maxY; py++) {
             float cy = py + 0.5F;
             float cx0 = minX + 0.5F;
-            float w0 = (cx0 - x1) * e0dx + (cy - y1) * e0dy;
-            float w1 = (cx0 - x2) * e1dx + (cy - y2) * e1dy;
-            float w2 = (cx0 - x0) * e2dx + (cy - y0) * e2dy;
+            float b0 = ((cx0 - x1) * e0dx + (cy - y1) * e0dy) * invArea;
+            float b1 = ((cx0 - x2) * e1dx + (cy - y2) * e1dy) * invArea;
+            float b2 = ((cx0 - x0) * e2dx + (cy - y0) * e2dy) * invArea;
+
+            int rMinX = minX, rMaxX = maxX;
+            if (s0 > 1e-6F) rMinX = Math.max(rMinX, minX + (int) Math.ceil((-0.002F - b0) / s0));
+            else if (s0 < -1e-6F) rMaxX = Math.min(rMaxX, minX + (int) Math.floor((-0.002F - b0) / s0));
+            else if (b0 < -0.002F) continue;
+
+            if (s1 > 1e-6F) rMinX = Math.max(rMinX, minX + (int) Math.ceil((-0.002F - b1) / s1));
+            else if (s1 < -1e-6F) rMaxX = Math.min(rMaxX, minX + (int) Math.floor((-0.002F - b1) / s1));
+            else if (b1 < -0.002F) continue;
+
+            if (s2 > 1e-6F) rMinX = Math.max(rMinX, minX + (int) Math.ceil((-0.002F - b2) / s2));
+            else if (s2 < -1e-6F) rMaxX = Math.min(rMaxX, minX + (int) Math.floor((-0.002F - b2) / s2));
+            else if (b2 < -0.002F) continue;
+
+            if (rMinX > rMaxX) continue;
+            int stepShift = rMinX - minX;
+            b0 += s0 * stepShift; b1 += s1 * stepShift; b2 += s2 * stepShift;
             int row = py * rw;
 
-            for (int px = minX; px <= maxX; px++) {
-                float b0 = w0 * invArea, b1 = w1 * invArea, b2 = w2 * invArea;
-                if (b0 >= -0.002F && b1 >= -0.002F && b2 >= -0.002F) {
+            if (isWater) {
+                for (int px = rMinX; px <= rMaxX; px++) {
                     float iz = b0 * iz0 + b1 * iz1 + b2 * iz2;
                     float z = 1.0F / Math.max(1e-5F, iz);
                     int pIdx = row + px;
@@ -630,27 +670,54 @@ public final class DioramaEngine {
                         int tx = Math.max(0, Math.min(15, (int) (u * 15.99F)));
                         int ty = Math.max(0, Math.min(15, (int) (v * 15.99F)));
                         int col = tex[(ty << 4) | tx];
-                        int r = (col >> 16) & 0xFF, g = (col >> 8) & 0xFF, b = col & 0xFF;
-                        if (applyTint) {
-                            r = (r * tr) >> 8; g = (g * tg) >> 8; b = (b * tb) >> 8;
-                        }
-                        r = Math.min(255, (r * shade256) >> 8);
-                        g = Math.min(255, (g * shade256) >> 8);
-                        b = Math.min(255, (b * shade256) >> 8);
-                        int shaded = 0xFF000000 | (r << 16) | (g << 8) | b;
-                        if (isWater) {
-                            colorBuf[pIdx] = ClientState.lerpColor(colorBuf[pIdx], shaded, wAlpha);
-                        } else {
-                            depthBuf[pIdx] = z;
-                            colorBuf[pIdx] = shaded;
-                        }
+                        int r = Math.min(255, (((col >> 16) & 0xFF) * shade256) >> 8);
+                        int g = Math.min(255, (((col >> 8) & 0xFF) * shade256) >> 8);
+                        int b = Math.min(255, ((col & 0xFF) * shade256) >> 8);
+                        colorBuf[pIdx] = ClientState.lerpColor(colorBuf[pIdx], 0xFF000000 | (r << 16) | (g << 8) | b, wAlpha);
                     }
+                    b0 += s0; b1 += s1; b2 += s2;
                 }
-                w0 += e0dx; w1 += e1dx; w2 += e2dx;
+            } else if (applyTint) {
+                for (int px = rMinX; px <= rMaxX; px++) {
+                    float iz = b0 * iz0 + b1 * iz1 + b2 * iz2;
+                    float z = 1.0F / Math.max(1e-5F, iz);
+                    int pIdx = row + px;
+                    if (z < depthBuf[pIdx]) {
+                        depthBuf[pIdx] = z;
+                        float u = (b0 * uw0 + b1 * uw1 + b2 * uw2) * z;
+                        float v = (b0 * vw0 + b1 * vw1 + b2 * vw2) * z;
+                        int tx = Math.max(0, Math.min(15, (int) (u * 15.99F)));
+                        int ty = Math.max(0, Math.min(15, (int) (v * 15.99F)));
+                        int col = tex[(ty << 4) | tx];
+                        int r = Math.min(255, (((((col >> 16) & 0xFF) * tr) >> 8) * shade256) >> 8);
+                        int g = Math.min(255, (((((col >> 8) & 0xFF) * tg) >> 8) * shade256) >> 8);
+                        int b = Math.min(255, (((((col & 0xFF) * tb) >> 8) * shade256) >> 8));
+                        colorBuf[pIdx] = 0xFF000000 | (r << 16) | (g << 8) | b;
+                    }
+                    b0 += s0; b1 += s1; b2 += s2;
+                }
+            } else {
+                for (int px = rMinX; px <= rMaxX; px++) {
+                    float iz = b0 * iz0 + b1 * iz1 + b2 * iz2;
+                    float z = 1.0F / Math.max(1e-5F, iz);
+                    int pIdx = row + px;
+                    if (z < depthBuf[pIdx]) {
+                        depthBuf[pIdx] = z;
+                        float u = (b0 * uw0 + b1 * uw1 + b2 * uw2) * z;
+                        float v = (b0 * vw0 + b1 * vw1 + b2 * vw2) * z;
+                        int tx = Math.max(0, Math.min(15, (int) (u * 15.99F)));
+                        int ty = Math.max(0, Math.min(15, (int) (v * 15.99F)));
+                        int col = tex[(ty << 4) | tx];
+                        int r = Math.min(255, (((col >> 16) & 0xFF) * shade256) >> 8);
+                        int g = Math.min(255, (((col >> 8) & 0xFF) * shade256) >> 8);
+                        int b = Math.min(255, ((col & 0xFF) * shade256) >> 8);
+                        colorBuf[pIdx] = 0xFF000000 | (r << 16) | (g << 8) | b;
+                    }
+                    b0 += s0; b1 += s1; b2 += s2;
+                }
             }
         }
     }
-
     public static int[] pickBlock(Minecraft mc, int sw, int sh, int mx, int my,
                                   double targetX, double targetY, double targetZ,
                                   double yawDeg, double pitchDeg, double distance, double fovDeg) {
@@ -785,8 +852,9 @@ public final class DioramaEngine {
             if (ch.mesh.quadCount > 0) { meshes.add(ch.mesh); totalQuads += ch.mesh.quadCount; }
         }
         if (totalQuads > 0) {
-            final float[] pData = new float[totalQuads * 16];
-            final int[] pMeta = new int[totalQuads * 4];
+            if (projDataBuf.length < totalQuads * 16) { int nq = Math.max(totalQuads, 4096); projDataBuf = new float[nq * 16]; projMetaBuf = new int[nq * 4]; }
+            final float[] pData = projDataBuf;
+            final int[] pMeta = projMetaBuf;
             int pqCount = 0;
             for (int mi = 0; mi < meshes.size(); mi++) {
                 ChunkMesh cm = meshes.get(mi); float[] v = cm.verts; int[] mt = cm.meta;
@@ -867,7 +935,8 @@ public final class DioramaEngine {
         else if (face == 2 || face == 3) shade = (ambBri + sunBri * 0.55) * 0.82;
         else if (face == 6) shade = (ambBri + sunBri * 0.75) * Math.max(0.45, 1.0 - extra * 0.055);
         else shade = (ambBri + sunBri * 0.45) * 0.74;
-        if (!isWater && extra > 1 && !vis.emissive) shade += (extra / 15.0) * (effLight == 3 ? 0.90 : 0.40);
+        int blkL = extra & 0xF, ao = (extra >> 4) & 0x1FF;
+        if (!isWater && !vis.emissive) { if (ao > 0) shade *= (ao / 256.0); if (blkL > 1) shade += (blkL / 15.0) * (effLight == 3 ? 0.90 : 0.40); }
         int shade256 = Math.max(24, Math.min(340, (int) Math.round(shade * 256.0)));
         boolean applyTint = !isWater && (vis.tintMode == 2 || (vis.tintMode == 1 && face == 0));
         int tr = (tint >> 16) & 0xFF, tg = (tint >> 8) & 0xFF, tb = tint & 0xFF;

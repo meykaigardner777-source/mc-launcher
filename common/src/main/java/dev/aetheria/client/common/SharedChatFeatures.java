@@ -21,27 +21,30 @@ public final class SharedChatFeatures {
     private static int emojiCatIdx = 0;
     private static double dragStartMx = 0, dragStartMy = 0, dragOrigX = 0.008, dragOrigY = 0.915;
 
-    // Waypoint /msg Share Modal State
+    // Waypoint /msg Share Modal State (Player Head List)
     private static ClientConfig.Waypoint shareTargetWp = null;
-    private static String shareRecipient = "", shareStatusMsg = "";
-    private static boolean shareInputFocused = false, shareIncludeName = true, shareIncludeDim = true, sharePublicMode = false;
-    private static long shareStatusUntilMs = 0L;
+    private static String shareRecipient = "", shareSearch = "", shareStatusMsg = "";
+    private static boolean shareSearchFocused = false, shareIncludeName = true, shareIncludeDim = true, sharePublicMode = false;
+    private static long shareStatusUntilMs = 0L, lastShareAnimNs = System.nanoTime();
+    private static final SharedScrollPhysics sharePlayerScroll = new SharedScrollPhysics();
 
     private SharedChatFeatures() {}
 
     public static boolean isEmojiPickerOpen() { return emojiPickerOpen; }
     public static boolean isShareModalOpen() { return shareTargetWp != null; }
-    public static boolean isShareInputFocused() { return shareTargetWp != null && shareInputFocused; }
+    public static boolean isShareInputFocused() { return shareTargetWp != null && shareSearchFocused; }
 
     public static void openShareModal(ClientConfig.Waypoint wp) {
         shareTargetWp = wp;
-        shareInputFocused = false;
+        shareSearchFocused = false;
+        shareSearch = "";
         shareStatusMsg = "";
+        sharePlayerScroll.reset();
     }
 
     public static void closeShareModal() {
         shareTargetWp = null;
-        shareInputFocused = false;
+        shareSearchFocused = false;
     }
 
     public static String buildSharePayload(ClientConfig.Waypoint wp) {
@@ -52,14 +55,17 @@ public final class SharedChatFeatures {
         }
         sb.append("X: ").append(wp.x).append(", Y: ").append(wp.y).append(", Z: ").append(wp.z);
         if (shareIncludeDim && wp.dimension != null && !wp.dimension.isEmpty()) {
-            String dimName = wp.dimension.replace("minecraft:", "").replace('_', ' ');
-            sb.append(" (").append(dimName).append(")");
+            sb.append(" (").append(wp.dimension.replace("minecraft:", "").replace('_', ' ')).append(")");
         }
         return sb.toString();
     }
 
     public static void renderShareModal(UiBridge.UiDraw g, UiBridge.HudData d, int sw, int sh, int mx, int my) {
         if (shareTargetWp == null) return;
+        long now = System.nanoTime();
+        float dt = Math.min(0.05F, Math.max(0.001F, (now - lastShareAnimNs) / 1_000_000_000.0F));
+        lastShareAnimNs = now;
+        sharePlayerScroll.step(dt, ClientConfig.get().cachedUiAnims);
         handleShareModalFrame(g, d, sw, sh, mx, my, false);
     }
 
@@ -69,16 +75,25 @@ public final class SharedChatFeatures {
         return handleShareModalFrame(g, d, sw, sh, (int) mx, (int) my, true);
     }
 
+    public static boolean mouseScrolledShareModal(double scrollY) {
+        if (shareTargetWp == null || scrollY == 0.0) return false;
+        sharePlayerScroll.onWheel(scrollY, ClientConfig.get().cachedUiAnims);
+        return true;
+    }
+
     public static boolean keyPressedShareModal(boolean isBackspace, boolean isEscape, boolean isEnter, UiBridge.UiDraw g) {
         if (shareTargetWp == null) return false;
         if (isEscape) { closeShareModal(); return true; }
-        if (shareInputFocused) {
-            if (isBackspace && shareRecipient.length() > 0) {
-                shareRecipient = shareRecipient.substring(0, shareRecipient.length() - 1);
+        if (shareSearchFocused) {
+            if (isBackspace && shareSearch.length() > 0) {
+                shareSearch = shareSearch.substring(0, shareSearch.length() - 1);
+                sharePlayerScroll.reset();
                 return true;
             }
-            if (isEnter) {
-                dispatchShare(g);
+            if (isEnter && !shareSearch.trim().isEmpty()) {
+                shareRecipient = shareSearch.trim();
+                sharePublicMode = false;
+                dispatchShare(g, shareRecipient);
                 return true;
             }
             return true;
@@ -87,36 +102,35 @@ public final class SharedChatFeatures {
     }
 
     public static boolean charTypedShareModal(char ch) {
-        if (shareTargetWp == null || !shareInputFocused) return false;
-        if (ch >= 33 && ch <= 126 && shareRecipient.length() < 20) shareRecipient += ch;
+        if (shareTargetWp == null || !shareSearchFocused) return false;
+        if (ch >= 33 && ch <= 126 && shareSearch.length() < 20) {
+            shareSearch += ch;
+            sharePlayerScroll.reset();
+        }
         return true;
     }
 
-    private static void dispatchShare(UiBridge.UiDraw g) {
+    private static void dispatchShare(UiBridge.UiDraw g, String targetPlayer) {
         if (shareTargetWp == null || g == null) return;
         String payload = buildSharePayload(shareTargetWp);
-        if (sharePublicMode) {
+        if (sharePublicMode || "__PUBLIC__".equals(targetPlayer)) {
             g.sendChatMessage(payload);
-            shareStatusMsg = "Sent to Public Chat!";
-            shareStatusUntilMs = System.currentTimeMillis() + 2000L;
             closeShareModal();
         } else {
-            String rec = shareRecipient.trim();
+            String rec = targetPlayer == null ? "" : targetPlayer.trim();
             if (rec.isEmpty()) {
-                shareStatusMsg = "Select a player or type a username!";
+                shareStatusMsg = "Click a player from the list to send /msg!";
                 shareStatusUntilMs = System.currentTimeMillis() + 2200L;
                 return;
             }
             g.sendChatMessage("/msg " + rec + " " + payload);
-            shareStatusMsg = "Sent /msg to " + rec + "!";
-            shareStatusUntilMs = System.currentTimeMillis() + 2000L;
             closeShareModal();
         }
     }
 
     private static boolean handleShareModalFrame(UiBridge.UiDraw g, UiBridge.HudData d, int sw, int sh, int mx, int my, boolean click) {
         int accent = ClientState.getAccentColor(), accentFg = ClientState.getAccentFg();
-        int pw = Math.min(410, sw - 20), ph = 228;
+        int pw = Math.min(430, sw - 20), ph = Math.min(316, sh - 20);
         int px = (sw - pw) / 2, py = (sh - ph) / 2;
         if (click && (mx < px || mx > px + pw || my < py || my > py + ph)) {
             closeShareModal();
@@ -125,69 +139,102 @@ public final class SharedChatFeatures {
 
         int wpCol = ClientState.parseHexColor(shareTargetWp.color, accent);
         if (!click) {
-            g.fill(0, 0, sw, sh, 0x7A000000);
+            g.fill(0, 0, sw, sh, 0x82000000);
             g.drawSoftShadow(px, py, pw, ph, 10);
-            g.drawGlassCard(px, py, pw, ph, 10, 0xF410121A, accent);
+            g.drawGlassCard(px, py, pw, ph, 10, 0xF510121A, accent);
             g.drawCircleFilled(px + 18, py + 17, 5, wpCol);
             g.text("Share Waypoint: " + shareTargetWp.name, px + 28, py + 13, ClientState.UI_TEXT, false);
         }
         if (miniBtn(g, px + pw - 24, py + 9, 16, 16, "x", 0xFF3B1A1E, 0xFFFFFFFF, mx, my, click)) {
-            closeShareModal();
-            return true;
+            closeShareModal(); return true;
         }
 
-        // Mode chips: Private /msg vs Public Chat
-        int my0 = py + 34;
-        if (miniBtn(g, px + 12, my0, 126, 20, "Private (/msg)", !sharePublicMode ? accent : 0xFF181A24, !sharePublicMode ? accentFg : ClientState.UI_TEXT_MUTED, mx, my, click)) {
-            sharePublicMode = false; return true;
-        }
-        if (miniBtn(g, px + 144, my0, 126, 20, "Public Chat (All)", sharePublicMode ? accent : 0xFF181A24, sharePublicMode ? accentFg : ClientState.UI_TEXT_MUTED, mx, my, click)) {
-            sharePublicMode = true; shareInputFocused = false; return true;
+        // Filter / Search players bar
+        int sy = py + 34, inW = pw - 144;
+        boolean sHov = mx >= px + 12 && mx <= px + 12 + inW && my >= sy && my <= sy + 20;
+        if (!click) {
+            g.drawGlassCard(px + 12, sy, inW, 20, 5, ClientState.UI_INPUT, shareSearchFocused ? accent : (sHov ? ClientState.UI_BORDER_HOV : ClientState.UI_BORDER));
+            String disp = shareSearch.isEmpty() ? (shareSearchFocused ? "_" : "Filter players (or type username)...") : (shareSearch + (shareSearchFocused ? "_" : ""));
+            g.text(trim(g, disp, inW - 12), px + 18, sy + 6, shareSearch.isEmpty() && !shareSearchFocused ? ClientState.UI_TEXT_DIM : ClientState.UI_TEXT, false);
+        } else if (sHov) {
+            g.playClickSound(); shareSearchFocused = true; return true;
+        } else {
+            shareSearchFocused = false;
         }
 
-        // Recipient box & Online players
-        int ry = py + 60;
-        if (!sharePublicMode) {
-            int inW = pw - 24;
-            boolean inHov = mx >= px + 12 && mx <= px + 12 + inW && my >= ry && my <= ry + 20;
-            if (!click) {
-                g.drawGlassCard(px + 12, ry, inW, 20, 5, ClientState.UI_INPUT, shareInputFocused ? accent : (inHov ? ClientState.UI_BORDER_HOV : ClientState.UI_BORDER));
-                String disp = shareRecipient.isEmpty() ? (shareInputFocused ? "_" : "Type player name or pick online player below...") : (shareRecipient + (shareInputFocused ? "_" : ""));
-                g.text(disp, px + 18, ry + 6, shareRecipient.isEmpty() && !shareInputFocused ? ClientState.UI_TEXT_DIM : ClientState.UI_TEXT, false);
-            } else if (inHov) {
-                g.playClickSound(); shareInputFocused = true; return true;
-            } else {
-                shareInputFocused = false;
-            }
+        if (miniBtn(g, px + 16 + inW, sy, 116, 20, "Send Public Chat", sharePublicMode ? accent : 0xFF182230, sharePublicMode ? accentFg : ClientState.UI_TEXT, mx, my, click)) {
+            sharePublicMode = true; dispatchShare(g, "__PUBLIC__"); return true;
+        }
 
-            int pyChips = py + 86;
-            if (!click) g.text("Online:", px + 12, pyChips + 5, ClientState.UI_TEXT_DIM, false);
-            String[] players = d != null ? d.onlinePlayerNames() : new String[0];
-            String self = g.currentUsername();
-            int cx0 = px + 54, shown = 0;
-            for (int i = 0; i < players.length && shown < 10; i++) {
-                String pn = players[i];
+        // Scrollable Player List with Real Player Heads!
+        List<String> players = new ArrayList<String>();
+        String self = g.currentUsername();
+        String q = shareSearch.trim().toLowerCase();
+        if (d != null) {
+            String[] raw = d.onlinePlayerNames();
+            for (int i = 0; i < raw.length; i++) {
+                String pn = raw[i];
                 if (pn == null || pn.isEmpty() || pn.equalsIgnoreCase(self)) continue;
-                int bw = g.textWidth(pn) + 12;
-                if (cx0 + bw > px + pw - 12) {
-                    if (pyChips > py + 106) break;
-                    pyChips += 20; cx0 = px + 12;
-                }
-                boolean sel = pn.equalsIgnoreCase(shareRecipient);
-                if (miniBtn(g, cx0, pyChips, bw, 17, pn, sel ? ClientState.withAlpha(accent, 52) : 0xFF191C28, sel ? accent : ClientState.UI_TEXT, mx, my, click)) {
-                    shareRecipient = pn; return true;
-                }
-                cx0 += bw + 4;
-                shown++;
+                if (!q.isEmpty() && !pn.toLowerCase().contains(q)) continue;
+                players.add(pn);
             }
-            if (shown == 0 && !click) g.text("Singleplayer / no other players online", px + 54, pyChips + 5, ClientState.UI_TEXT_DIM, false);
-        } else if (!click) {
-            g.drawGlassCard(px + 12, ry, pw - 24, 42, 6, 0xFF151822, ClientState.UI_BORDER);
-            g.text("Broadcasts waypoint coordinates to public server chat.", px + 20, ry + 17, ClientState.UI_TEXT_MUTED, false);
+        }
+        // If user typed a specific username not in tablist, offer a manual /msg entry at top
+        boolean showManual = !q.isEmpty() && !players.contains(shareSearch.trim());
+
+        int listY = py + 60, listH = ph - 146, rowH = 28, gap = 4, rw = pw - 32;
+        int totalRows = players.size() + (showManual ? 1 : 0);
+        int totalH = Math.max(0, totalRows * (rowH + gap) - gap);
+        sharePlayerScroll.setMaxScroll(Math.max(0, totalH - listH));
+        int curS = sharePlayerScroll.posInt();
+
+        if (!click) g.enableScissor(px + 10, listY, px + pw - 10, listY + listH);
+        if (!click && totalRows == 0) {
+            g.text("No other online players visible (Singleplayer / empty server).", px + 18, listY + 14, ClientState.UI_TEXT_MUTED, false);
+            g.text("Type a username above or click 'Send Public Chat'!", px + 18, listY + 28, ClientState.UI_TEXT_DIM, false);
         }
 
-        // Format options
-        int oy = py + 132;
+        int rIdx = 0;
+        if (showManual) {
+            String manualName = shareSearch.trim();
+            int ry = listY + (rIdx++) * (rowH + gap) - curS;
+            if (ry + rowH >= listY && ry <= listY + listH) {
+                if (!click) {
+                    g.drawGlassCard(px + 12, ry, rw, rowH, 5, 0xFF171A26, accent);
+                    g.drawPlayerHead(manualName, "", px + 18, ry + 6, 16);
+                    g.text("Custom: " + manualName, px + 40, ry + 10, ClientState.UI_TEXT, false);
+                }
+                if (miniBtn(g, px + 12 + rw - 74, ry + 5, 68, 18, "Send /msg", accent, accentFg, mx, my, click)) {
+                    sharePublicMode = false; shareRecipient = manualName; dispatchShare(g, manualName); return true;
+                }
+            }
+        }
+
+        for (int i = 0; i < players.size(); i++) {
+            String pn = players.get(i);
+            int ry = listY + (rIdx++) * (rowH + gap) - curS;
+            if (ry + rowH < listY || ry > listY + listH) continue;
+            boolean sel = !sharePublicMode && pn.equalsIgnoreCase(shareRecipient);
+            boolean hov = mx >= px + 12 && mx <= px + 12 + rw && my >= Math.max(listY, ry) && my <= Math.min(listY + listH, ry + rowH);
+            if (!click) {
+                g.drawGlassCard(px + 12, ry, rw, rowH, 5, sel ? 0xFF1D2232 : (hov ? 0xFF191C28 : 0xFF141620), sel ? accent : ClientState.UI_BORDER);
+                g.drawPlayerHead(pn, "", px + 18, ry + 6, 16);
+                g.text(pn, px + 40, ry + 10, sel ? accent : ClientState.UI_TEXT, false);
+            }
+            if (miniBtn(g, px + 12 + rw - 74, ry + 5, 68, 18, "Send /msg", sel ? accent : 0xFF1E2638, sel ? accentFg : ClientState.UI_TEXT, mx, my, click)) {
+                sharePublicMode = false; shareRecipient = pn; dispatchShare(g, pn); return true;
+            }
+            if (click && hov) {
+                g.playClickSound(); sharePublicMode = false; shareRecipient = pn; return true;
+            }
+        }
+        if (!click) {
+            g.disableScissor();
+            sharePlayerScroll.drawThumb(g, px + pw - 12, listY, 4, listH, totalH, ClientState.UI_BORDER, accent);
+        }
+
+        // Format options + Preview + Copy/Send
+        int oy = py + ph - 80;
         if (miniBtn(g, px + 12, oy, 118, 18, "Name: " + (shareIncludeName ? "ON" : "OFF"), shareIncludeName ? ClientState.withAlpha(accent, 42) : 0xFF181A24, ClientState.UI_TEXT, mx, my, click)) {
             shareIncludeName = !shareIncludeName; return true;
         }
@@ -195,25 +242,23 @@ public final class SharedChatFeatures {
             shareIncludeDim = !shareIncludeDim; return true;
         }
 
-        // Live Preview
-        int pvy = py + 156;
-        String cmdPrev = sharePublicMode ? buildSharePayload(shareTargetWp) : ("/msg " + (shareRecipient.trim().isEmpty() ? "<player>" : shareRecipient.trim()) + " " + buildSharePayload(shareTargetWp));
+        int pvy = py + ph - 56;
+        String cmdPrev = sharePublicMode ? buildSharePayload(shareTargetWp) : ("/msg " + (shareRecipient.trim().isEmpty() ? "<pick player>" : shareRecipient.trim()) + " " + buildSharePayload(shareTargetWp));
         if (!click) {
-            g.drawGlassCard(px + 12, pvy, pw - 24, 24, 5, 0xFF0C0E14, ClientState.UI_BORDER);
-            g.text(trim(g, cmdPrev, pw - 36), px + 18, pvy + 8, accent, false);
+            g.drawGlassCard(px + 12, pvy, pw - 24, 20, 5, 0xFF0C0E14, ClientState.UI_BORDER);
+            g.text(trim(g, cmdPrev, pw - 36), px + 18, pvy + 6, accent, false);
             if (System.currentTimeMillis() < shareStatusUntilMs && !shareStatusMsg.isEmpty()) {
                 g.text(shareStatusMsg, px + 14, py + ph - 22, 0xFFFCA5A5, false);
             }
         }
 
-        // Bottom Buttons
         if (miniBtn(g, px + pw - 190, py + ph - 30, 82, 22, "Copy Text", 0xFF1E2232, ClientState.UI_TEXT, mx, my, click)) {
             g.setClipboardText(buildSharePayload(shareTargetWp));
             shareStatusMsg = "Copied!"; shareStatusUntilMs = System.currentTimeMillis() + 1800L;
             return true;
         }
-        if (miniBtn(g, px + pw - 102, py + ph - 30, 90, 22, sharePublicMode ? "Send Chat" : "Send /msg", accent, accentFg, mx, my, click)) {
-            dispatchShare(g);
+        if (miniBtn(g, px + pw - 102, py + ph - 30, 90, 22, "Send /msg", accent, accentFg, mx, my, click)) {
+            dispatchShare(g, shareRecipient);
             return true;
         }
         return true;
@@ -240,10 +285,8 @@ public final class SharedChatFeatures {
         ClientConfig cfg = ClientConfig.get();
         ClientConfig.HudModule cb = cfg.hudModules.get("chat_box");
         if (cb != null) {
-            double nx = dragOrigX + (mx - dragStartMx) / Math.max(1.0, sw);
-            double ny = dragOrigY + (my - dragStartMy) / Math.max(1.0, sh);
-            cb.x = Math.max(0.0, Math.min(0.85, nx));
-            cb.y = Math.max(0.15, Math.min(0.95, ny));
+            cb.x = Math.max(0.0, Math.min(0.85, dragOrigX + (mx - dragStartMx) / Math.max(1.0, sw)));
+            cb.y = Math.max(0.15, Math.min(0.95, dragOrigY + (my - dragStartMy) / Math.max(1.0, sh)));
         }
         return true;
     }
@@ -262,7 +305,6 @@ public final class SharedChatFeatures {
         int accent = ClientState.getAccentColor(), accentFg = ClientState.getAccentFg();
         int bx = getBarX(sw), by = sh - 34;
 
-        // Emoji Picker Popup above the chat bar
         if (emojiPickerOpen) {
             int epW = 244, epH = 92, epX = Math.max(4, Math.min(sw - epW - 4, bx)), epY = by - epH - 4;
             if (!click) {

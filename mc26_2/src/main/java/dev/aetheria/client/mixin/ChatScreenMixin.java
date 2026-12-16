@@ -58,6 +58,7 @@ public class ChatScreenMixin {
         Screen scr = (Screen) (Object) this;
         var u = McBridge.draw(g, mc);
         SharedChatFeatures.renderChatScreenOverlay(u, scr.width, scr.height, mx, my);
+        ChatCoordBridge.renderSearchOverlay(u, mc, scr.width, scr.height, mx, my);
         ChatCoordBridge.picker().render(u, scr.width, scr.height, mx, my);
     }
 
@@ -66,6 +67,7 @@ public class ChatScreenMixin {
         if (event.button() == InputConstants.MOUSE_BUTTON_LEFT) {
             Minecraft mc = Minecraft.getInstance();
             Screen scr = (Screen) (Object) this;
+            if (ChatCoordBridge.clickSearchOverlay(McBridge.draw(null, mc), scr.width, event.x(), event.y())) { cir.setReturnValue(Boolean.TRUE); return; }
             if (SharedChatFeatures.mouseClickedChatScreenOverlay(McBridge.draw(null, mc), scr.width, scr.height, event.x(), event.y(), 0, aetheria$host(mc))) {
                 cir.setReturnValue(Boolean.TRUE);
                 return;
@@ -78,6 +80,17 @@ public class ChatScreenMixin {
 
     @Inject(method = "keyPressed", at = @At("HEAD"), cancellable = true, require = 0)
     private void aetheria$keyCoordPicker(KeyEvent event, CallbackInfoReturnable<Boolean> cir) {
+        Minecraft mc = Minecraft.getInstance();
+        boolean ctrl = InputConstants.isKeyDown(mc.getWindow(), InputConstants.KEY_LCONTROL) || InputConstants.isKeyDown(mc.getWindow(), InputConstants.KEY_RCONTROL);
+        if (ctrl && event.key() == InputConstants.KEY_F) {
+            ChatCoordBridge.toggleSearch();
+            cir.setReturnValue(Boolean.TRUE);
+            return;
+        }
+        if (ChatCoordBridge.isSearchOpen() && ChatCoordBridge.keySearchOverlay(event.key() == InputConstants.KEY_BACKSPACE, event.key() == InputConstants.KEY_ESCAPE)) {
+            cir.setReturnValue(Boolean.TRUE);
+            return;
+        }
         if (ChatCoordBridge.picker().isInputFocused()) {
             Minecraft mc = Minecraft.getInstance();
             if (ChatCoordBridge.picker().keyPressed(event.key() == InputConstants.KEY_BACKSPACE, event.key() == InputConstants.KEY_ESCAPE, event.key() == 257 || event.key() == 335, McBridge.data(mc))) {

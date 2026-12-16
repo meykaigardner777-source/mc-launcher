@@ -166,10 +166,11 @@ public class ScreenMixin {
 
 @Inject(method = "charTyped", at = @At("HEAD"), cancellable = true, require = 0)
     private void aetheria$chatCoordCharTyped(CharacterEvent event, CallbackInfoReturnable<Boolean> cir) {
-        if ((Object) this instanceof ChatScreen && ChatCoordBridge.picker().isInputFocused()) {
+                if ((Object) this instanceof ChatScreen) {
             String s = event.codepointAsString();
-            if (s != null && s.length() == 1 && ChatCoordBridge.picker().charTyped(s.charAt(0))) {
-                cir.setReturnValue(Boolean.TRUE);
+            if (s != null && s.length() == 1) {
+                if (ChatCoordBridge.isSearchOpen() && ChatCoordBridge.charSearchOverlay(s.charAt(0))) { cir.setReturnValue(Boolean.TRUE); return; }
+                if (ChatCoordBridge.picker().isInputFocused() && ChatCoordBridge.picker().charTyped(s.charAt(0))) { cir.setReturnValue(Boolean.TRUE); }
             }
         }
     }

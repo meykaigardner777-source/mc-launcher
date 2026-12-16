@@ -30,6 +30,35 @@ public class ClientConfig {
     public final Map<String, String> worldProfiles = new LinkedHashMap<String, String>();
     public int selectedServerIndex = 0;
 
+    // Hot option cache (avoids ~35 HashMap + Gson lookups per render frame on ARM64)
+    public boolean cachedHudShadow = true, cachedCleanFont = true, cachedPerfThrottle = true, cachedPerfCullPart = true;
+    public boolean cachedWpMarkers = true, cachedWpNetherSync = true, cachedWpShowDist = true, cachedWpBeacon = true, cachedWpOffscreen = true, cachedWpProxFade = true, cachedWpDeclutter = true;
+    public boolean cachedUiAnims = true, cachedScrollPhysics = true;
+    public int cachedGlobalRound = -1;
+    public double cachedGlobalOpacity = -1.0, cachedWpScale = 1.0;
+    public String cachedWpStyle = "lunar", cachedXhairStyle = "classic";
+
+    public void refreshHotCache() {
+        cachedHudShadow = getBool("hud_shadow", true);
+        cachedCleanFont = getBool("ui_clean_font", true);
+        cachedPerfThrottle = getBool("perf_hud_throttle", true);
+        cachedPerfCullPart = getBool("perf_cull_particles", true);
+        cachedWpMarkers = getBool("wp_world_markers", true);
+        cachedWpNetherSync = getBool("wp_nether_sync", true);
+        cachedWpShowDist = getBool("wp_show_dist", true);
+        cachedWpBeacon = getBool("wp_beam_beacon", true);
+        cachedWpOffscreen = getBool("wp_offscreen_arrows", true);
+        cachedWpProxFade = getBool("wp_proximity_fade", true);
+        cachedWpDeclutter = getBool("wp_declutter", true);
+        cachedUiAnims = getBool("ui_animations", true);
+        cachedScrollPhysics = getBool("ui_scroll_blur", true);
+        cachedGlobalRound = (int) Math.round(getDouble("global_hud_rounding", -1.0));
+        cachedGlobalOpacity = getDouble("global_hud_opacity", -1.0);
+        cachedWpScale = getDouble("wp_scale", 1.0);
+        cachedWpStyle = getString("wp_style", "lunar");
+        cachedXhairStyle = getString("pvp_xhair_style", "classic");
+    }
+
     public static class ServerEntry {
         public String id, name, address;
         public boolean pinned = false;
@@ -54,10 +83,10 @@ public class ClientConfig {
     public static class HudModule {
         public String id, label, category = "system", optId, desc = "", anchor = "top-left";
         public String color = "#ffffff", bgColor = "#09090b", borderColor = "#27272a", borderColor2 = "#ffffff";
-        public String borderStyle = "solid", fontFamily = "default", fontWeight = "normal", prefix = "", suffix = "", bracketStyle = "none", displayMode = "icon_text", customText = "Aetheria Client", dropShadowColor = "#000000";
+        public String borderStyle = "solid", fontWeight = "normal", prefix = "", suffix = "", bracketStyle = "none", customText = "Aetheria Client";
         public boolean enabled, favorite = false, bg = true, border = false, chroma = false, shadow = true, hideInF1 = true, hideInChat = false, hideInInventory = false, hideInF3 = true;
         public double x, y, scale = 1.0, opacity = 0.35, textOpacity = 1.0, chromaSpeed = 1.0, chromaSat = 0.85, chromaAngle = 45.0;
-        public int width = 0, height = 0, borderRadius = 5, borderWidth = 1, paddingX = 6, paddingY = 4, margin = 0, blurRadius = 8, letterSpacing = 0, dropShadowX = 0, dropShadowY = 2, dropShadowBlur = 0;
+        public int width = 0, height = 0, borderRadius = 5, borderWidth = 1, paddingX = 6, paddingY = 4, margin = 0, blurRadius = 8, letterSpacing = 0, dropShadowX = 0, dropShadowY = 2;
     }
 
     public static ClientConfig get() { return INSTANCE; }
@@ -368,8 +397,7 @@ public class ClientConfig {
         setDefaultOpt("ui_menu_rounding", Integer.valueOf(6)); setDefaultOpt("ui_menu_opacity", Double.valueOf(0.94));
         setDefaultOpt("ui_accent", "cyan"); setDefaultOpt("ui_accent_custom", "#ff3333");
         setDefaultOpt("ui_scroll_blur", Boolean.TRUE); setDefaultOpt("ui_scroll_blur_strength", Double.valueOf(0.65));
-        setDefaultOpt("ui_sidebar_anim", Boolean.TRUE); setDefaultOpt("ui_compact_cards", Boolean.FALSE);
-        setDefaultOpt("ui_menu_bg_tint", "#101626"); setDefaultOpt("ui_menu_tint_strength", Double.valueOf(0.0));
+        setDefaultOpt("ui_sidebar_anim", Boolean.TRUE);         setDefaultOpt("ui_menu_bg_tint", "#101626"); setDefaultOpt("ui_menu_tint_strength", Double.valueOf(0.0));
         setDefaultOpt("ui_menu_backdrop_dim", Double.valueOf(0.42));
         setDefaultOpt("potions_style", "vanilla_timer");
         setDefaultOpt("armor_style", "hotbar_slots"); setDefaultOpt("armor_show_held", Boolean.FALSE); setDefaultOpt("armor_hide_full", Boolean.FALSE);
@@ -540,7 +568,7 @@ public class ClientConfig {
         if (t.startsWith("AETH1:")) t = t.substring(6);
         try {
             String json = new String(Base64.getDecoder().decode(t), StandardCharsets.UTF_8);
-            JsonObject root = new JsonParser().parse(json).getAsJsonObject();
+            JsonObject root = new JsonParser.parseString(json).getAsJsonObject();
             if (root.has("profile")) activeProfile = root.get("profile").getAsString();
             restoreProfileSnapshot(root);
             snapshotActiveProfile();
@@ -736,10 +764,11 @@ public class ClientConfig {
 
     public synchronized void load() {
         resetTitleLayout(); resetPauseLayout(); initDefaults();
+        refreshHotCache();
         if (configPath == null || !Files.exists(configPath)) { if (configPath != null) save(); return; }
         try {
             lastFileMtimeMs = Files.getLastModifiedTime(configPath).toMillis();
-            JsonObject root = new JsonParser().parse(new String(Files.readAllBytes(configPath), StandardCharsets.UTF_8)).getAsJsonObject();
+            JsonObject root = new JsonParser.parseString(new String(Files.readAllBytes(configPath), StandardCharsets.UTF_8)).getAsJsonObject();
             if (root.has("menuKey") && !root.get("menuKey").isJsonNull()) menuKey = root.get("menuKey").getAsString();
             if (root.has("activeProfile") && !root.get("activeProfile").isJsonNull()) activeProfile = root.get("activeProfile").getAsString();
             if (root.has("activeAccountId") && !root.get("activeAccountId").isJsonNull()) activeAccountId = root.get("activeAccountId").getAsString();
@@ -852,7 +881,7 @@ public class ClientConfig {
                     hudModules.put(e.getKey(), m);
                 }
             }
-            menuKey = getString("ctl_menu_key", menuKey);
+            menuKey = getString("ctl_menu_key", menuKey); refreshHotCache();
         } catch (Exception ignored) {}
     }
 
@@ -961,7 +990,7 @@ public class ClientConfig {
     public double getDouble(String id, double def) { JsonElement el = options.get(id); return (el != null && el.isJsonPrimitive() && el.getAsJsonPrimitive().isNumber()) ? el.getAsDouble() : def; }
     public String getString(String id, String def) { JsonElement el = options.get(id); return (el != null && el.isJsonPrimitive()) ? el.getAsString() : def; }
     public void setOption(String id, Object val) {
-        options.put(id, GSON.toJsonTree(val));
+        options.put(id, GSON.toJsonTree(val)); refreshHotCache();
         for (HudModule m : hudModules.values()) if (id.equals(m.optId) && val instanceof Boolean) m.enabled = ((Boolean) val).booleanValue();
         if (getBool("profile_auto_world", true) && ClientState.getCurrentWorldKey() != null && !"global".equals(ClientState.getCurrentWorldKey())) { worldProfiles.put(ClientState.getCurrentWorldKey(), activeProfile); }
         save();
@@ -969,5 +998,5 @@ public class ClientConfig {
     public void toggleModule(HudModule m) { m.enabled = !m.enabled; if (m.optId != null) options.put(m.optId, new JsonPrimitive(Boolean.valueOf(m.enabled))); save(); }
     public double getZoomFactor() { return Math.max(1.5, getDouble("cam_zoom_fac", 4.0)); }
     public void resetLayout() { Map<String, JsonElement> kept = new LinkedHashMap<String, JsonElement>(options); initDefaults(); options.putAll(kept); snapshotActiveProfile(); save(); }
-    public void resetAll() { options.clear(); waypoints.clear(); savedServers.clear(); savedProfiles.clear(); ensureDefaultServers(); lootedStructures.clear(); visitedStructures.clear(); worldSeeds.clear(); resetTitleLayout(); resetPauseLayout(); initDefaults(); save(); }
+    public void resetAll() { options.clear(); waypoints.clear(); savedServers.clear(); savedProfiles.clear(); ensureDefaultServers(); lootedStructures.clear(); visitedStructures.clear(); worldSeeds.clear(); resetTitleLayout(); resetPauseLayout(); initDefaults(); refreshHotCache(); save(); }
 }

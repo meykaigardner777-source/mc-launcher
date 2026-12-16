@@ -19,6 +19,7 @@ import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 
 public final class ServerListBridge {
+    public static volatile String lastServerAddress = "";
     private static final Map<String, ServerData> LIVE_GAME_SERVERS = new ConcurrentHashMap<String, ServerData>();
     private static final Map<String, IconCache> ICON_CACHE = new ConcurrentHashMap<String, IconCache>();
 
@@ -218,6 +219,7 @@ public final class ServerListBridge {
     public static void connect(Screen parent, Minecraft mc, String address, Runnable onFallback) {
         if (mc == null || address == null || address.trim().isEmpty()) { if (onFallback != null) onFallback.run(); return; }
         final String clean = address.trim();
+        lastServerAddress = clean;
         mc.execute(() -> {
             try {
                 ServerAddress srvAddr = ServerAddress.parseString(clean);

@@ -2,7 +2,9 @@ package dev.aetheria.client.gui;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import dev.aetheria.client.McBridge;
+import dev.aetheria.client.common.ClientConfig;
 import dev.aetheria.client.common.ClientState;
+import dev.aetheria.client.common.SharedScrollPhysics;
 import dev.aetheria.client.common.UiBridge;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.OptionInstance;
@@ -18,8 +20,8 @@ import java.util.*;
 public class AetheriaVideoSettingsScreen extends Screen {
     public static volatile boolean bypassOnce = false;
     private final Screen parent;
-    private float scrollY = 0.0F;
-    private int maxScroll = 0;
+    private final SharedScrollPhysics scrollPhys = new SharedScrollPhysics();
+    private long lastFrameNs = System.nanoTime();
     private String draggingKey = null;
     private int dragX = 0, dragW = 100, dragMin = 0, dragMax = 10;
 
@@ -31,6 +33,8 @@ public class AetheriaVideoSettingsScreen extends Screen {
 
     @Override public void extractRenderState(GuiGraphicsExtractor g, int mx, int my, float pt) {
         Minecraft mc = Minecraft.getInstance();
+        long now = System.nanoTime(); float dt = Math.min(0.05F, Math.max(0.001F, (now - lastFrameNs) / 1_000_000_000.0F)); lastFrameNs = now;
+        scrollPhys.step(dt, ClientConfig.get().cachedScrollPhysics && ClientConfig.get().cachedUiAnims);
         AetheriaScreenHelper.drawBackdrop(g, mc, this.width, this.height, mx, my);
         handleFrame(McBridge.draw(g, mc), mc, mx, my, false);
     }
@@ -53,7 +57,7 @@ public class AetheriaVideoSettingsScreen extends Screen {
     }
 
     @Override public boolean mouseScrolled(double mx, double my, double sx, double sy) {
-        scrollY = Math.max(0.0F, Math.min(maxScroll, scrollY - (float) (sy * 28.0)));
+        scrollPhys.onWheel(sy, ClientConfig.get().cachedScrollPhysics && ClientConfig.get().cachedUiAnims);
         return true;
     }
 
@@ -136,14 +140,14 @@ public class AetheriaVideoSettingsScreen extends Screen {
 
         int listY = py + 42, listH = ph - 50, rowH = 36, gap = 6, rw = pw - 28;
         int totalH = rows.size() * (rowH + gap);
-        maxScroll = Math.max(0, totalH - listH);
-        if (scrollY > maxScroll) scrollY = maxScroll;
-        int curS = Math.round(scrollY);
+        scrollPhys.setMaxScroll(Math.max(0, totalH - listH));
+        int curS = scrollPhys.posInt();
+        if (!click) u.enableScissor(px + 10, listY, px + pw - 10, listY + listH);
 
         for (int i = 0; i < rows.size(); i++) {
             String[] r = rows.get(i);
             int ry = listY + i * (rowH + gap) - curS;
-            if (ry < listY || ry + rowH > listY + listH) continue;
+            if (ry + rowH < listY || ry > listY + listH) continue; if (click && (my < listY || my > listY + listH)) continue;
             if ("slider".equals(r[0])) {
                 int min = Integer.parseInt(r[4]), max = Integer.parseInt(r[5]), val = Integer.parseInt(r[6]);
                 double pct = Math.max(0.0, Math.min(1.0, (val - min) / (double) Math.max(1, max - min)));
@@ -171,6 +175,7 @@ public class AetheriaVideoSettingsScreen extends Screen {
                 }
             }
         }
+        if (!click) { u.disableScissor(); scrollPhys.drawThumb(u, px + pw - 10, listY, 4, listH, totalH, ClientState.UI_BORDER, accent); }
         return false;
     }
 

@@ -8,4 +8,4 @@ pluginManagement {
 }
 
 rootProject.name = 'aetheria-client-mod'
-include 'mc26_3', 'mc26_2', 'mc26_1', 'mc1_21_11', 'mc1_21_1'
+include 'mc26_2'

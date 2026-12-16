@@ -158,6 +158,7 @@ public class AetheriaClientMod implements ClientModInitializer {
             } catch (Throwable ignored) {}
         }
 
+        if (mc.getCurrentServer() != null && mc.getCurrentServer().ip != null && !mc.getCurrentServer().ip.isEmpty()) ServerListBridge.lastServerAddress = mc.getCurrentServer().ip;
         if (mc.player != null && mc.level != null) {
             int killedId = ClientState.getLastAttackedEntityId();
             if (killedId >= 0) {

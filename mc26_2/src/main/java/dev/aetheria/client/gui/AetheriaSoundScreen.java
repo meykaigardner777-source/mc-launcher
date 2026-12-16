@@ -2,7 +2,9 @@ package dev.aetheria.client.gui;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import dev.aetheria.client.McBridge;
+import dev.aetheria.client.common.ClientConfig;
 import dev.aetheria.client.common.ClientState;
+import dev.aetheria.client.common.SharedScrollPhysics;
 import dev.aetheria.client.common.UiBridge;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.OptionInstance;
@@ -19,8 +21,8 @@ import net.minecraft.sounds.SoundSource;
 public class AetheriaSoundScreen extends Screen {
     public static volatile boolean bypassOnce = false;
     private final Screen parent;
-    private float scrollY = 0.0F;
-    private int maxScroll = 0;
+    private final SharedScrollPhysics scrollPhys = new SharedScrollPhysics();
+    private long lastFrameNs = System.nanoTime();
     private SoundSource draggingSrc = null;
     private int dragX = 0, dragW = 100;
 
@@ -32,6 +34,8 @@ public class AetheriaSoundScreen extends Screen {
 
     @Override public void extractRenderState(GuiGraphicsExtractor g, int mx, int my, float pt) {
         Minecraft mc = Minecraft.getInstance();
+        long now = System.nanoTime(); float dt = Math.min(0.05F, Math.max(0.001F, (now - lastFrameNs) / 1_000_000_000.0F)); lastFrameNs = now;
+        scrollPhys.step(dt, ClientConfig.get().cachedScrollPhysics && ClientConfig.get().cachedUiAnims);
         AetheriaScreenHelper.drawBackdrop(g, mc, this.width, this.height, mx, my);
         handleFrame(McBridge.draw(g, mc), mc, mx, my, false);
     }
@@ -60,7 +64,7 @@ public class AetheriaSoundScreen extends Screen {
     }
 
     @Override public boolean mouseScrolled(double mx, double my, double sx, double sy) {
-        scrollY = Math.max(0.0F, Math.min(maxScroll, scrollY - (float) (sy * 28.0)));
+        scrollPhys.onWheel(sy, ClientConfig.get().cachedScrollPhysics && ClientConfig.get().cachedUiAnims);
         return true;
     }
 
@@ -101,14 +105,14 @@ public class AetheriaSoundScreen extends Screen {
         SoundSource[] sources = SoundSource.values();
         int listY = py + 42, listH = ph - 50, rowH = 36, gap = 6, rw = pw - 28;
         int totalH = (sources.length + 2) * (rowH + gap);
-        maxScroll = Math.max(0, totalH - listH);
-        if (scrollY > maxScroll) scrollY = maxScroll;
-        int curS = Math.round(scrollY);
+        scrollPhys.setMaxScroll(Math.max(0, totalH - listH));
+        int curS = scrollPhys.posInt();
+        if (!click) u.enableScissor(px + 10, listY, px + pw - 10, listY + listH);
 
         for (int i = 0; i < sources.length; i++) {
             SoundSource src = sources[i];
             int ry = listY + i * (rowH + gap) - curS;
-            if (ry < listY || ry + rowH > listY + listH) continue;
+            if (ry + rowH < listY || ry > listY + listH) continue; if (click && (my < listY || my > listY + listH)) continue;
             double v = mc.options.getSoundSourceOptionInstance(src).get().doubleValue();
             int tx = px + 24, tw = rw - 24, ty = ry + 25;
             if (!click) {
@@ -127,7 +131,7 @@ public class AetheriaSoundScreen extends Screen {
         }
 
         int subRy = listY + sources.length * (rowH + gap) - curS;
-        if (subRy >= listY && subRy + rowH <= listY + listH) {
+        if (subRy + rowH >= listY && subRy <= listY + listH && (!click || (my >= listY && my <= listY + listH))) {
             boolean sub = Boolean.TRUE.equals(mc.options.showSubtitles().get());
             if (!click) { u.drawGlassCard(px + 12, subRy, rw, rowH, 6, ClientState.getThemeCardBg(), ClientState.getThemeBorder()); u.text("Show Subtitles", px + 22, subRy + 14, ClientState.UI_TEXT, false); }
             if (AetheriaScreenHelper.drawBtn(u, px + 12 + rw - 76, subRy + 8, 66, 20, sub ? "ON" : "OFF", sub ? ClientState.withAlpha(accent, 45) : 0xFF1C1E2B, sub ? accent : ClientState.UI_TEXT, mx, my, click)) {
@@ -137,13 +141,14 @@ public class AetheriaSoundScreen extends Screen {
 
         OptionInstance<Object> dirOpt = AetheriaScreenHelper.findOption(mc.options, "directionalAudio");
         int dirRy = listY + (sources.length + 1) * (rowH + gap) - curS;
-        if (dirOpt != null && dirRy >= listY && dirRy + rowH <= listY + listH) {
+        if (dirOpt != null && dirRy + rowH >= listY && dirRy <= listY + listH && (!click || (my >= listY && my <= listY + listH))) {
             boolean da = Boolean.TRUE.equals(dirOpt.get());
             if (!click) { u.drawGlassCard(px + 12, dirRy, rw, rowH, 6, ClientState.getThemeCardBg(), ClientState.getThemeBorder()); u.text("Directional Audio (HRTF)", px + 22, dirRy + 14, ClientState.UI_TEXT, false); }
             if (AetheriaScreenHelper.drawBtn(u, px + 12 + rw - 76, dirRy + 8, 66, 20, da ? "ON" : "OFF", da ? ClientState.withAlpha(accent, 45) : 0xFF1C1E2B, da ? accent : ClientState.UI_TEXT, mx, my, click)) {
                 dirOpt.set(Boolean.valueOf(!da)); mc.options.save(); return true;
             }
         }
+        if (!click) { u.disableScissor(); scrollPhys.drawThumb(u, px + pw - 10, listY, 4, listH, totalH, ClientState.UI_BORDER, accent); }
         return false;
     }
 }

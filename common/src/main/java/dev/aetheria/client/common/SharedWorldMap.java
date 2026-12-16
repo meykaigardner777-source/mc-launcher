@@ -176,8 +176,7 @@ public class SharedWorldMap {
                 if (g.supportsStructureIcons()) {
                     g.drawStructureIcon(sp.type, sx - 6, sy - 6, 0.75F, looted);
                 } else {
-                    String tag = SharedHudRenderer.structureTag(sp.type);
-                    g.text(tag, sx - g.textWidth(tag) / 2, sy - 4, looted ? 0xFF71717A : col, false);
+                    g.drawCircleFilled(sx, sy, 3, looted ? 0xFF71717A : col);
                 }
                 if (looted) g.drawCircleFilled(sx + 7, sy - 7, 3, 0xFF10B981);
                 else if (visited) g.drawCircleFilled(sx + 7, sy - 7, 2, 0xFF22D3EE);
@@ -483,6 +482,7 @@ public class SharedWorldMap {
     public boolean mouseScrolled(double scrollY) { return mouseScrolled(null, scrollY); }
 
     public boolean mouseScrolled(UiBridge.UiDraw g, double scrollY) {
+        if (SharedChatFeatures.isShareModalOpen()) return SharedChatFeatures.mouseScrolledShareModal(scrollY);
         if (scrollY == 0) return false;
         boolean can3d = g != null && g.supports3dDiorama();
         if (can3d && dioramaPolicy != 2 && (blocksPerPx <= DIORAMA_ENTER_BPP || dioramaPolicy == 1)) {

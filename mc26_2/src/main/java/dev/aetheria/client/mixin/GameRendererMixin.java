@@ -92,15 +92,4 @@ public class GameRendererMixin {
         aetheria$bobPost(poseStack);
     }
 
-    @Inject(method = "bobView(Lcom/mojang/blaze3d/vertex/PoseStack;F)V",
-            at = @At("HEAD"), cancellable = true, require = 0)
-    private void aetheria$bobPreLegacy(PoseStack poseStack, float partialTick, CallbackInfo ci) {
-        if (aetheria$bobPre(poseStack)) ci.cancel();
-    }
-
-    @Inject(method = "bobView(Lcom/mojang/blaze3d/vertex/PoseStack;F)V",
-            at = @At("RETURN"), require = 0)
-    private void aetheria$bobPostLegacy(PoseStack poseStack, float partialTick, CallbackInfo ci) {
-        aetheria$bobPost(poseStack);
-    }
 }

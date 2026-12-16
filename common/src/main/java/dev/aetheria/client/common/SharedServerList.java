@@ -14,7 +14,8 @@ public class SharedServerList {
     private boolean addFormOpen = false, directFormOpen = false, syncedOnce = false;
     private String editingServerId = null, editingOrigAddr = null;
     private int selectedIdx = -1;
-    private float scrollPx = 0.0F, targetScrollPx = 0.0F, smoothScrollVel = 0.0F, parX = 0.0F, parY = 0.0F;
+    private final SharedScrollPhysics scrollPhys = new SharedScrollPhysics();
+    private float parX = 0.0F, parY = 0.0F;
     private int maxScrollPx = 0;
     private final long openedNs = System.nanoTime();
     private long lastFrameNs = System.nanoTime(), lastClickTimeMs = 0L, joinStartMs = 0L;
@@ -54,11 +55,7 @@ public class SharedServerList {
         ClientConfig cfg = ClientConfig.get();
         int accent = ClientState.getAccentColor(), accentFg = ClientState.getAccentFg();
         boolean anim = cfg.getBool("ui_animations", true);
-        float prevS = scrollPx;
-        if (anim) scrollPx += (targetScrollPx - scrollPx) * Math.min(1.0F, frameDt * 18.0F);
-        else scrollPx = targetScrollPx;
-        float instV = Math.abs(targetScrollPx - scrollPx) + Math.abs(scrollPx - prevS) * 2.5F;
-        smoothScrollVel += (instV - smoothScrollVel) * Math.min(1.0F, frameDt * 14.0F);
+        scrollPhys.step(frameDt, anim && cfg.cachedScrollPhysics);
 
         if (cfg.getBool("title_bg_parallax", true)) {
             float targetPx = ((mx / (float) Math.max(1, sw)) - 0.5F) * 2.0F;
@@ -113,7 +110,7 @@ public class SharedServerList {
 
     public boolean mouseScrolled(double scrollY) {
         if (scrollY == 0) return false;
-        targetScrollPx = Math.max(0.0F, Math.min(maxScrollPx, targetScrollPx - (float) (scrollY * 36.0)));
+        scrollPhys.onWheel(scrollY, ClientConfig.get().cachedScrollPhysics && ClientConfig.get().cachedUiAnims);
         return true;
     }
 
@@ -172,7 +169,7 @@ public class SharedServerList {
         addFormOpen = false; focusedInput = 0;
     }
 
-    private void resetScroll() { scrollPx = 0.0F; targetScrollPx = 0.0F; smoothScrollVel = 0.0F; }
+    private void resetScroll() { scrollPhys.reset(); }
     private void triggerJoin(String name, String address) {
         this.joiningName = name;
         this.joiningAddress = address;
@@ -288,16 +285,9 @@ public class SharedServerList {
         int listH = (py + ph - 10) - listTop, rowH = 50, gap = 6, rw = pw - 32;
         int totalH = Math.max(0, shown.size() * (rowH + gap) - gap);
         maxScrollPx = Math.max(0, totalH - listH);
-        if (targetScrollPx > maxScrollPx) targetScrollPx = maxScrollPx;
-        int curScroll = Math.round(scrollPx);
-
-        boolean doSBlur = !click && cfg.getBool("ui_scroll_blur", true);
-        float sSquish = doSBlur ? Math.min(1.0F, smoothScrollVel / 85.0F) * (float) cfg.getDouble("ui_scroll_blur_strength", 0.65) : 0.0F;
-        float sSx = 1.0F + sSquish * 0.036F;
-        float sSy = 1.0F - sSquish * 0.105F;
+        scrollPhys.setMaxScroll(maxScrollPx);
+        int curScroll = scrollPhys.posInt();
         if (!click) g.enableScissor(px + 10, listTop, px + pw - 12, listTop + listH);
-        boolean pushedSZoom = !click && sSquish > 0.004F;
-        if (pushedSZoom) g.pushTransform((px + pw * 0.5F) * (1.0F - sSx), (listTop + listH * 0.5F) * (1.0F - sSy), sSx, sSy);
 
         if (!click && shown.isEmpty()) {
             g.text("No saved servers. Click '+ Server' or 'Direct' above!", px + 18, listTop + 20, ClientState.UI_TEXT_MUTED, false);
@@ -315,7 +305,6 @@ public class SharedServerList {
             float cardEase = 1.0F - (float) Math.pow(1.0F - cardT, 3);
             int slideOffY = Math.round((1.0F - cardEase) * 12.0F);
             int ry = baseRy + slideOffY;
-            if (ry < listTop || ry + rowH > listTop + listH) continue;
 
             boolean sel = (i == selectedIdx);
             boolean hov = mx >= px + 12 && mx <= px + 12 + rw && my >= ry && my <= ry + rowH;
@@ -401,16 +390,9 @@ public class SharedServerList {
             }
         }
 
-        if (pushedSZoom) g.popTransform();
         if (!click) g.disableScissor();
 
-        if (!click && maxScrollPx > 0) {
-            int sbBarX = px + pw - 10, sbBarH = listH;
-            g.drawRoundedRect(sbBarX, listTop, 4, sbBarH, 2, ClientState.UI_BORDER);
-            int th = Math.max(18, (sbBarH * sbBarH) / Math.max(1, totalH));
-            int ty = listTop + (int) Math.round(((sbBarH - th) * (double) curScroll) / Math.max(1, maxScrollPx));
-            g.drawRoundedRect(sbBarX, ty, 4, th, 2, accent);
-        }
+        if (!click) scrollPhys.drawThumb(g, px + pw - 10, listTop, 4, listH, totalH, ClientState.UI_BORDER, accent);
         return false;
     }
 

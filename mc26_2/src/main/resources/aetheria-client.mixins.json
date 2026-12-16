@@ -26,6 +26,7 @@
     "ControlsScreenMixin",
     "SkinCustomizationScreenMixin",
     "ConnectScreenMixin",
+    "DisconnectedScreenMixin",
     "LevelLoadingScreenMixin",
     "AbstractContainerScreenMixin",
     "InventoryScreenMixin",

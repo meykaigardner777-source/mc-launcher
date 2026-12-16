@@ -147,38 +147,9 @@ public final class UiBridge {
             fill(x, y + 1, x + 1, y + h - 1, col); fill(x + w - 1, y + 1, x + w, y + h - 1, col);
         }
 
-        default void drawRoundedRect(int x, int y, int w, int h, int r, int argb) {
-            if (w <= 0 || h <= 0 || ((argb >>> 24) & 0xFF) == 0) return;
-            r = Math.max(0, Math.min(r, Math.min(w, h) / 2));
-            if (r <= 1) { fill(x, y, x + w, y + h, argb); return; }
-            fill(x + r, y, x + w - r, y + h, argb); fill(x, y + r, x + r, y + h - r, argb); fill(x + w - r, y + r, x + w, y + h - r, argb);
-            for (int dy = 0; dy < r; dy++) {
-                int span = (int) Math.round(Math.sqrt(Math.max(0.0, r * r - Math.pow(r - dy - 0.5, 2))));
-                fill(x + r - span, y + dy, x + r, y + dy + 1, argb); fill(x + w - r, y + dy, x + w - r + span, y + dy + 1, argb);
-                fill(x + r - span, y + h - 1 - dy, x + r, y + h - dy, argb); fill(x + w - r, y + h - 1 - dy, x + w - r + span, y + h - dy, argb);
-            }
-        }
-
+        default void drawRoundedRect(int x, int y, int w, int h, int r, int argb) { fill(x, y, x + w, y + h, argb); }
         default void drawRoundedOutline(int x, int y, int w, int h, int r, int argb) { drawRoundedOutline(x, y, w, h, r, 1, "solid", argb, argb); }
-        default void drawRoundedOutline(int x, int y, int w, int h, int r, int thickness, String style, int argb, int argb2) {
-            if (w <= 1 || h <= 1 || thickness <= 0 || ((argb >>> 24) & 0xFF) == 0) return;
-            int t = Math.max(1, Math.min(3, thickness)); r = Math.max(0, Math.min(r, Math.min(w, h) / 2));
-            fill(x + r, y, x + w - r, y + t, argb); fill(x + r, y + h - t, x + w - r, y + h, argb2);
-            fill(x, y + r, x + t, y + h - r, argb); fill(x + w - t, y + r, x + w, y + h - r, argb2);
-            if (r > 1) {
-                int rIn = Math.max(0, r - t);
-                for (int dy = 0; dy < r; dy++) {
-                    int outSpan = (int) Math.round(Math.sqrt(Math.max(0.0, r * r - Math.pow(r - dy - 0.5, 2))));
-                    int inSpan = (r - dy - 0.5 < rIn) ? (int) Math.round(Math.sqrt(Math.max(0.0, rIn * rIn - Math.pow(r - dy - 0.5, 2)))) : 0;
-                    if (outSpan <= inSpan) outSpan = inSpan + 1;
-                    fill(x + r - outSpan, y + dy, x + r - inSpan, y + dy + 1, argb);
-                    fill(x + w - r + inSpan, y + dy, x + w - r + outSpan, y + dy + 1, argb2);
-                    fill(x + r - outSpan, y + h - 1 - dy, x + r - inSpan, y + h - dy, argb);
-                    fill(x + w - r + inSpan, y + h - 1 - dy, x + w - r + outSpan, y + h - dy, argb2);
-                }
-            }
-        }
-
+        default void drawRoundedOutline(int x, int y, int w, int h, int r, int thickness, String style, int argb, int argb2) { drawBorder(x, y, w, h, argb); }
         default void drawGlassCard(int x, int y, int w, int h, int radius, int bgArgb, int borderArgb) {
             drawRoundedRect(x, y, w, h, radius, bgArgb);
             if (((borderArgb >>> 24) & 0xFF) > 0) drawRoundedOutline(x, y, w, h, radius, 1, "solid", borderArgb, borderArgb);
@@ -202,8 +173,8 @@ public final class UiBridge {
                 drawRoundedRect(x + offX - i, y + offY - i / 2, w + i * 2, h + i * 2, radius + i, (a << 24) | rgb);
             }
         }
-        default void drawCircleFilled(int cx, int cy, int r, int argb) { drawRoundedRect(cx - r, cy - r, r * 2, r * 2, r, argb); }
-        default void drawCircle(int cx, int cy, int r, int t, int col) { drawRoundedOutline(cx - r, cy - r, r * 2, r * 2, r, t, "solid", col, col); }
+        default void drawCircleFilled(int cx, int cy, int r, int argb) {}
+        default void drawCircle(int cx, int cy, int r, int t, int col) {}
 
         default void drawLine(int x0, int y0, int x1, int y1, int t, int col) {
             if (x0 == x1) fill(x0, Math.min(y0, y1), x0 + t, Math.max(y0, y1) + 1, col);
@@ -268,7 +239,7 @@ public final class UiBridge {
         default int blockLight() { return 15; } default int skyLight() { return 15; }
         default long worldTime() { return 6000L; } default int moonPhase() { return 0; } default String weather() { return "Clear"; }
         default float health() { return 20.0F; } default float maxHealth() { return 20.0F; } default float absorption() { return 0.0F; }
-        default int foodLevel() { return 20; } default float saturation() { return 5.0F; } default float exhaustion() { return 0.0F; }
+        default int foodLevel() { return 20; } default float saturation() { return 5.0F; } 
         default int airSupply() { return 300; } default int maxAirSupply() { return 300; }
         default int onlinePlayers() { return 1; } default int maxPlayers() { return 20; }
         default String[] onlinePlayerNames() { return new String[0]; }
@@ -276,14 +247,13 @@ public final class UiBridge {
         default String lookingAtBlock() { return "Air"; } default String lookingAtEntity() { return "None"; }
         default String targetName() { return ""; } default float targetHealth() { return 0.0F; } default float targetMaxHealth() { return 20.0F; } default double targetDistance() { return 0.0; }
         default float targetAbsorption() { return 0.0F; }
-        default String biomeAt(int wx, int wz) { return ""; }
         default int countItem(String keyword) { return 0; } default int freeSlots() { return 36; } default int usedSlots() { return 0; }
-        default String offhandDurability() { return "Off: --"; } default int armorReductionPct() { return 0; } default int armorEpf() { return 0; }
+        default String offhandDurability() { return "Off: --"; } 
         default float attackCooldownPct() { return 1.0F; } default boolean isBlockingOrCooling() { return false; }
         default double fovDegrees() { return 70.0; } default double gammaPercent() { return 100.0; }
         default boolean isFirstPerson() { return true; }
         default boolean isF1Hidden() { return false; } default boolean isChatOpen() { return false; }
         default boolean isInventoryOpen() { return false; } default boolean isF3Open() { return false; }
-        default String resourcePacks() { return "Default"; } default int[] nearbyEntityRadar() { return new int[0]; } default String mountStats() { return "Not Riding"; }
+        
     }
 }

@@ -2,7 +2,9 @@ package dev.aetheria.client.gui;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import dev.aetheria.client.McBridge;
+import dev.aetheria.client.common.ClientConfig;
 import dev.aetheria.client.common.ClientState;
+import dev.aetheria.client.common.SharedScrollPhysics;
 import dev.aetheria.client.common.UiBridge;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
@@ -19,8 +21,8 @@ import java.util.*;
 public class AetheriaControlsScreen extends Screen {
     public static volatile boolean bypassOnce = false;
     private final Screen parent;
-    private float scrollY = 0.0F;
-    private int maxScroll = 0;
+    private final SharedScrollPhysics scrollPhys = new SharedScrollPhysics();
+    private long lastFrameNs = System.nanoTime();
     private String search = "";
     private boolean searchFocused = false, draggingSens = false;
     private KeyMapping listeningKey = null;
@@ -33,6 +35,8 @@ public class AetheriaControlsScreen extends Screen {
 
     @Override public void extractRenderState(GuiGraphicsExtractor g, int mx, int my, float pt) {
         Minecraft mc = Minecraft.getInstance();
+        long now = System.nanoTime(); float dt = Math.min(0.05F, Math.max(0.001F, (now - lastFrameNs) / 1_000_000_000.0F)); lastFrameNs = now;
+        scrollPhys.step(dt, ClientConfig.get().cachedScrollPhysics && ClientConfig.get().cachedUiAnims);
         AetheriaScreenHelper.drawBackdrop(g, mc, this.width, this.height, mx, my);
         handleFrame(McBridge.draw(g, mc), mc, mx, my, false);
     }
@@ -69,7 +73,7 @@ public class AetheriaControlsScreen extends Screen {
     }
 
     @Override public boolean mouseScrolled(double mx, double my, double sx, double sy) {
-        scrollY = Math.max(0.0F, Math.min(maxScroll, scrollY - (float) (sy * 28.0)));
+        scrollPhys.onWheel(sy, ClientConfig.get().cachedScrollPhysics && ClientConfig.get().cachedUiAnims);
         return true;
     }
 
@@ -87,8 +91,8 @@ public class AetheriaControlsScreen extends Screen {
             return true;
         }
         if (searchFocused) {
-            if (event.key() == InputConstants.KEY_ESCAPE) { searchFocused = false; search = ""; scrollY = 0; return true; }
-            if (event.key() == InputConstants.KEY_BACKSPACE && search.length() > 0) { search = search.substring(0, search.length() - 1); scrollY = 0; return true; }
+            if (event.key() == InputConstants.KEY_ESCAPE) { searchFocused = false; search = ""; scrollPhys.reset(); return true; }
+            if (event.key() == InputConstants.KEY_BACKSPACE && search.length() > 0) { search = search.substring(0, search.length() - 1); scrollPhys.reset(); return true; }
         }
         if (event.key() == InputConstants.KEY_ESCAPE) { mc.options.save(); mc.gui.setScreen(parent); return true; }
         return super.keyPressed(event);
@@ -98,7 +102,7 @@ public class AetheriaControlsScreen extends Screen {
         if (searchFocused) {
             String s = event.codepointAsString();
             if (s != null && s.length() == 1 && s.charAt(0) >= 32 && search.length() < 28) {
-                search += s.charAt(0); scrollY = 0; return true;
+                search += s.charAt(0); scrollPhys.reset(); return true;
             }
         }
         return super.charTyped(event);
@@ -162,14 +166,14 @@ public class AetheriaControlsScreen extends Screen {
 
         int listY = py + 84, listH = ph - 92, rowH = 28, gap = 4, rw = pw - 28;
         int totalH = shown.size() * (rowH + gap);
-        maxScroll = Math.max(0, totalH - listH);
-        if (scrollY > maxScroll) scrollY = maxScroll;
-        int curS = Math.round(scrollY);
+        scrollPhys.setMaxScroll(Math.max(0, totalH - listH));
+        int curS = scrollPhys.posInt();
+        if (!click) u.enableScissor(px + 10, listY, px + pw - 10, listY + listH);
 
         for (int i = 0; i < shown.size(); i++) {
             KeyMapping km = shown.get(i);
             int ry = listY + i * (rowH + gap) - curS;
-            if (ry < listY || ry + rowH > listY + listH) continue;
+            if (ry + rowH < listY || ry > listY + listH) continue; if (click && (my < listY || my > listY + listH)) continue;
             boolean listen = (km == listeningKey);
             boolean conflict = !km.isUnbound() && keyCounts.getOrDefault(km.saveString(), Integer.valueOf(0)).intValue() > 1;
             String kLabel = listen ? "> PRESS KEY <" : km.getTranslatedKeyMessage().getString();
@@ -184,6 +188,7 @@ public class AetheriaControlsScreen extends Screen {
                 km.setKey(km.getDefaultKey()); KeyMapping.resetMapping(); mc.options.save(); return true;
             }
         }
+        if (!click) { u.disableScissor(); scrollPhys.drawThumb(u, px + pw - 10, listY, 4, listH, totalH, ClientState.UI_BORDER, accent); }
         return false;
     }
 }

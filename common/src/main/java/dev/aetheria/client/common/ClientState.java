@@ -3,7 +3,6 @@ package dev.aetheria.client.common;
 import java.lang.management.GarbageCollectorMXBean;
 import java.lang.management.ManagementFactory;
 import java.util.*;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.*;
 
 public final class ClientState {
@@ -12,20 +11,20 @@ public final class ClientState {
     public static final int UI_INPUT = 0x99121215, UI_BORDER = 0xFF27272A, UI_BORDER_HOV = 0xFF3F3F46, UI_TEXT = 0xFFF4F4F5, UI_TEXT_MUTED = 0xFFA1A1AA, UI_TEXT_DIM = 0xFF71717A, UI_DANGER = 0xFFEF4444;
 
     private static final Deque<Long> LEFT_CLICKS = new ArrayDeque<Long>(), RIGHT_CLICKS = new ArrayDeque<Long>();
-    private static volatile boolean leftDown = false, rightDown = false, zooming = false, freeLook = false, toggleSneaking = false;
-    private static volatile float currentZoomDivisor = 1.0f, scrollZoomOffset = 0.0f, freeLookYaw = 0.0f, freeLookPitch = 0.0f, thirdPersonDist = 4.0f;
-    private static volatile boolean freeLookReturning = false;
-    private static volatile String lowDurabilityBanner = "";
-    private static volatile long lowDurabilityUntilMs = 0L;
+    private static boolean leftDown = false, rightDown = false, zooming = false, freeLook = false, toggleSneaking = false;
+    private static float currentZoomDivisor = 1.0f, scrollZoomOffset = 0.0f, freeLookYaw = 0.0f, freeLookPitch = 0.0f, thirdPersonDist = 4.0f;
+    private static boolean freeLookReturning = false;
+    private static String lowDurabilityBanner = "";
+    private static long lowDurabilityUntilMs = 0L;
     private static long lastZoomFrameNs = 0L, lastHitTimeMs = 0L, lastOnePctSortMs = 0L;
-    private static final Map<String, Integer> HEX_COLOR_CACHE = new ConcurrentHashMap<String, Integer>();
+    private static final Map<String, Integer> HEX_COLOR_CACHE = new HashMap<String, Integer>();
     private static int comboCount = 0, swingsTotal = 0, swingsLanded = 0, killCount = 0, deathCount = 0, lastAttackedEntityId = -1;
     private static long lastAttackedEntityMs = 0L;
     private static double lastReachBlocks = 0.0;
-    private static volatile String stickyTargetName = "";
-    private static volatile float stickyTargetHp = 0.0F, stickyTargetMaxHp = 20.0F, stickyTargetAbs = 0.0F;
-    private static volatile double stickyTargetDist = 0.0;
-    private static volatile long stickyTargetUntilMs = 0L;
+    private static String stickyTargetName = "";
+    private static float stickyTargetHp = 0.0F, stickyTargetMaxHp = 20.0F, stickyTargetAbs = 0.0F;
+    private static double stickyTargetDist = 0.0;
+    private static long stickyTargetUntilMs = 0L;
     private static volatile boolean activeSeedFlag = false;
     private static volatile long activeSeedValue = 0L;
 
@@ -108,11 +107,11 @@ public final class ClientState {
         return new ArrayList<ChatCoordEntry>(CHAT_COORD_ENTRIES);
     }
 
-    private static volatile int playerX = 0, playerY = 64, playerZ = 0;
-    private static volatile String playerDim = "minecraft:overworld", currentWorldKey = "global";
-    private static volatile boolean breakingActive = false;
-    private static volatile int breakX = 0, breakY = 0, breakZ = 0;
-    private static volatile float breakProgress = 0.0F;
+    private static int playerX = 0, playerY = 64, playerZ = 0;
+    private static String playerDim = "minecraft:overworld", currentWorldKey = "global";
+    private static boolean breakingActive = false;
+    private static int breakX = 0, breakY = 0, breakZ = 0;
+    private static float breakProgress = 0.0F;
 
     private static final float[] FRAMETIMES = new float[48], PING_HISTORY = new float[32], CPS_HISTORY = new float[32];
     private static int frameIdx = 0, pingIdx = 0, cpsIdx = 0, minFps = 9999, maxFps = 0, onePctLowFps = 0;
@@ -166,6 +165,11 @@ public final class ClientState {
     }
     private static final List<StructurePin> SEED_STRUCTURES = new ArrayList<StructurePin>();
     private static final List<StructurePin> SCANNED_STRUCTURES = new ArrayList<StructurePin>();
+    private static List<StructurePin> cachedVisStructs = Collections.emptyList();
+    private static long structCacheVersion = 0L, lastBuiltStructVer = -1L;
+    private static String lastVisDim = "", lastVisWorld = "";
+    private static boolean lastVisHideLoot = false;
+    private static long lastVisRebuildMs = 0L;
     private static volatile String activeSeedMode = "No Seed (Scanned)";
     private static volatile boolean seedDirty = true;
 
@@ -177,13 +181,13 @@ public final class ClientState {
 
     public static String getActiveSeedMode() { return activeSeedMode; }
     public static void setActiveSeedMode(String m) { if (m != null) activeSeedMode = m; }
-    public static synchronized void setSeedStructures(List<StructurePin> list) { SEED_STRUCTURES.clear(); if (list != null) SEED_STRUCTURES.addAll(list); }
+    public static synchronized void setSeedStructures(List<StructurePin> list) { SEED_STRUCTURES.clear(); if (list != null) SEED_STRUCTURES.addAll(list); structCacheVersion++; }
     public static synchronized void addScannedStructure(String name, String type, int x, int z, String dim, String worldId) {
         for (int i = 0; i < SCANNED_STRUCTURES.size(); i++) {
             StructurePin s = SCANNED_STRUCTURES.get(i);
             if (s.type.equals(type) && s.dimension.equals(dim) && Math.hypot(s.x - x, s.z - z) < 56.0) return;
         }
-        SCANNED_STRUCTURES.add(new StructurePin(name, type, x, z, dim, worldId, false));
+        SCANNED_STRUCTURES.add(new StructurePin(name, type, x, z, dim, worldId, false)); structCacheVersion++;
         if (SCANNED_STRUCTURES.size() > 250) SCANNED_STRUCTURES.remove(0);
     }
     public static String structureKey(StructurePin s, String worldKey) {
@@ -194,6 +198,22 @@ public final class ClientState {
     public static synchronized List<StructurePin> getVisibleStructures(String dim, String worldKey) {
         ClientConfig cfg = ClientConfig.get();
         boolean hideLooted = cfg.getBool("minimap_hide_looted", false);
+        long now = System.currentTimeMillis();
+        if (lastBuiltStructVer == structCacheVersion && hideLooted == lastVisHideLoot
+                && Objects.equals(dim, lastVisDim) && Objects.equals(worldKey, lastVisWorld)
+                && (now - lastVisRebuildMs) < 350L) {
+            return cachedVisStructs;
+        }
+        lastBuiltStructVer = structCacheVersion;
+        lastVisHideLoot = hideLooted;
+        lastVisDim = dim;
+        lastVisWorld = worldKey;
+        lastVisRebuildMs = now;
+        List<StructurePin> res = buildVisibleStructuresInternal(cfg, dim, worldKey, hideLooted);
+        cachedVisStructs = res;
+        return res;
+    }
+    private static List<StructurePin> buildVisibleStructuresInternal(ClientConfig cfg, String dim, String worldKey, boolean hideLooted) {
         List<StructurePin> out = new ArrayList<StructurePin>();
         for (int pass = 0; pass < 2; pass++) {
             List<StructurePin> src = (pass == 0) ? SCANNED_STRUCTURES : SEED_STRUCTURES;
@@ -432,16 +452,43 @@ public final class ClientState {
 
     public static void toggleStopwatch() { if (swRunning) { swAccumMs += System.currentTimeMillis() - swStartMs; swRunning = false; } else { swStartMs = System.currentTimeMillis(); swRunning = true; } }
     public static void resetStopwatch() { swRunning = false; swAccumMs = 0L; }
-    public static String getStopwatchText() { long ms = swAccumMs + (swRunning ? (System.currentTimeMillis() - swStartMs) : 0L), s = ms / 1000L; return String.format("%02d:%02d.%d", Long.valueOf(s / 60), Long.valueOf(s % 60), Long.valueOf((ms % 1000) / 100)); }
+    public static String getStopwatchText() {
+        long ms = swAccumMs + (swRunning ? (System.currentTimeMillis() - swStartMs) : 0L), s = ms / 1000L, m = s / 60L, sec = s % 60L;
+        StringBuilder sb = new StringBuilder(8);
+        if (m < 10) sb.append('0'); sb.append(m).append(':');
+        if (sec < 10) sb.append('0'); sb.append(sec).append('.').append((ms % 1000L) / 100L);
+        return sb.toString();
+    }
     public static void startCountdown(int seconds) { countdownEndMs = System.currentTimeMillis() + Math.max(1, seconds) * 1000L; }
-    public static String getCountdownText() { if (countdownEndMs <= 0L) return "Timer: Ready"; long rem = Math.max(0L, countdownEndMs - System.currentTimeMillis()); if (rem == 0L) return "Timer: DONE!"; long s = (rem + 999L) / 1000L; return String.format("Timer: %02d:%02d", Long.valueOf(s / 60), Long.valueOf(s % 60)); }
+    public static String getCountdownText() {
+        if (countdownEndMs <= 0L) return "Timer: Ready";
+        long rem = Math.max(0L, countdownEndMs - System.currentTimeMillis());
+        if (rem == 0L) return "Timer: DONE!";
+        long s = (rem + 999L) / 1000L, m = s / 60L, sec = s % 60L;
+        StringBuilder sb = new StringBuilder(14);
+        sb.append("Timer: ");
+        if (m < 10) sb.append('0'); sb.append(m).append(':');
+        if (sec < 10) sb.append('0'); sb.append(sec);
+        return sb.toString();
+    }
+    public static String formatFixed1(double val) {
+        long t = Math.round(val * 10.0);
+        boolean neg = t < 0; if (neg) t = -t;
+        return (neg ? "-" : "") + (t / 10L) + "." + (t % 10L);
+    }
+    public static String formatFixed2(double val) {
+        long t = Math.round(val * 100.0);
+        boolean neg = t < 0; if (neg) t = -t;
+        long frac = t % 100L;
+        return (neg ? "-" : "") + (t / 100L) + "." + (frac < 10 ? "0" : "") + frac;
+    }
     public static void triggerPearlCooldown() { pearlCooldownEndMs = System.currentTimeMillis() + 1000L; }
     public static double getPearlCooldownSec() { return Math.max(0.0, (pearlCooldownEndMs - System.currentTimeMillis()) / 1000.0); }
     public static void triggerShieldCooldown() { shieldCooldownEndMs = System.currentTimeMillis() + 5000L; }
     public static double getShieldCooldownSec() { return Math.max(0.0, (shieldCooldownEndMs - System.currentTimeMillis()) / 1000.0); }
     public static void advanceSplit() { splitIndex = (splitIndex + 1) % SPLIT_NAMES.length; }
     public static void resetSplits() { splitIndex = 0; splitStartMs = System.currentTimeMillis(); }
-    public static String getSplitText() { long s = Math.max(0L, (System.currentTimeMillis() - splitStartMs) / 1000L); return SPLIT_NAMES[splitIndex] + " " + String.format("%02d:%02d", Long.valueOf(s / 60), Long.valueOf(s % 60)); }
+    public static String getSplitText() { long s = Math.max(0L, (System.currentTimeMillis() - splitStartMs) / 1000L), m = s / 60L, sec = s % 60L; StringBuilder sb = new StringBuilder(18); sb.append(SPLIT_NAMES[splitIndex]).append(' '); if (m < 10) sb.append('0'); sb.append(m).append(':'); if (sec < 10) sb.append('0'); sb.append(sec); return sb.toString(); }
 
     public static boolean isWaypointInWorld(ClientConfig.Waypoint wp, String worldKey) {
         if (wp == null) return false;

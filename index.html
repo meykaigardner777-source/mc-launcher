@@ -374,7 +374,7 @@
           <div id="jdk-progress-box" style="display:none; margin-top:14px;"><div style="height:4px; background:var(--border); border-radius:2px; overflow:hidden;"><div id="jdk-progress-bar" style="height:100%; width:0%; background:var(--accent); transition:width 0.25s var(--ease-ios);"></div></div><span id="jdk-progress-text" style="display:block; font-size:0.72rem; color:var(--text-muted); margin-top:6px;">Preparing setup...</span></div>
         </div>
         <div class="card">
-          <div class="flex-between" style="flex-wrap:wrap; margin-bottom:12px;"><h3 style="font-size:0.88rem;">Global Memory &amp; Oryon JVM Flags</h3><div style="display:flex; gap:6px; flex-wrap:wrap;"><button class="btn-secondary" style="font-size:0.72rem; padding:4px 9px;" onclick="applyRamGcPreset('auto')">Auto Half-RAM</button><button class="btn-secondary" style="font-size:0.72rem; padding:4px 9px;" onclick="applyRamGcPreset('pvp')">PvP G1GC</button><button class="btn-secondary" style="font-size:0.72rem; padding:4px 9px;" onclick="applyRamGcPreset('zgc')">Modern ZGC (J21+)</button></div></div>
+          <div class="flex-between" style="flex-wrap:wrap; margin-bottom:12px;"><h3 style="font-size:0.88rem;">Global Memory &amp; Oryon JVM Flags</h3><div style="display:flex; gap:6px; flex-wrap:wrap;"><button class="btn-secondary" style="font-size:0.72rem; padding:4px 9px;" onclick="applyRamGcPreset('auto')">Auto Half-RAM</button><button class="btn-secondary" style="font-size:0.72rem; padding:4px 9px;" onclick="applyRamGcPreset('pvp')">PvP G1GC</button><button class="btn-secondary" style="font-size:0.72rem; padding:4px 9px;" onclick="applyRamGcPreset('zgc')">Modern ZGC (J21+)</button><button class="btn-secondary" style="font-size:0.72rem; padding:4px 9px;" onclick="applyRamGcPreset('arm64j25')">ARM64 Compact (J25)</button></div></div>
           <div class="grid-2" style="margin-bottom:10px;"><div><label class="lbl">Default Min RAM (MB)</label><input type="number" id="cfg-min-ram" class="input-field" value="2048" /></div><div><label class="lbl">Default Max RAM (MB)</label><input type="number" id="cfg-max-ram" class="input-field" value="4096" /></div></div>
           <div style="margin-bottom:10px;"><label class="lbl">Oryon JVM Parameters</label><input type="text" id="cfg-jvm-flags" class="input-field" /></div>
           <div style="margin-bottom:12px;"><label class="lbl">Global Environment Variables</label><textarea id="cfg-global-env" class="input-field" rows="2" placeholder="KEY=VALUE"></textarea></div>
@@ -638,7 +638,7 @@
     const GRID_SIZE = 21, GRID_GAP = 6;
     let isWidgetEditMode = false, pointerDragState = null, scrollSyncQueued = false, pendingLogEntries = [], logFlushQueued = false;
 
-    const DEFAULT_ORYON = '-XX:+UseG1GC -XX:+ParallelRefProcEnabled -XX:MaxGCPauseMillis=20 -XX:+UnlockExperimentalVMOptions -XX:+AlwaysPreTouch -XX:G1NewSizePercent=25';
+    const DEFAULT_ORYON = '-XX:+UseCompactObjectHeaders -XX:+UseG1GC -XX:+ParallelRefProcEnabled -XX:MaxGCPauseMillis=20 -XX:+UnlockExperimentalVMOptions -XX:+AlwaysPreTouch -XX:G1NewSizePercent=25';
     const DEFAULT_OVERVIEW_WIDGETS = [
       { id: 'hero', col: 5, row: 5, colSpan: 13, rowSpan: 5, borderRadius: 12, bgOpacity: 0.25, showBorder: true, settings: { showSubtitle: true, showConfigBtn: true } },
       { id: 'profile', col: 5, row: 11, colSpan: 8, rowSpan: 5, borderRadius: 12, bgOpacity: 0.55, showBorder: true, settings: {} },
