@@ -30,6 +30,7 @@ public class AetheriaClientMod implements ClientModInitializer {
     private static final boolean[] prevChatBtnDown = new boolean[4];
     private static final Map<String, Integer> PREV_INV_COUNTS = new HashMap<String, Integer>();
     private static long lastLowArmorChimeMs = 0L;
+    private static int clientTickCount = 0;
 
     @Override
     public void onInitializeClient() {
@@ -178,7 +179,9 @@ public class AetheriaClientMod implements ClientModInitializer {
                 }
                 if (changed) cfg.save();
             }
-            // Item Pickup Feed diff
+            clientTickCount++;
+            ClientConfig.HudModule pfMod = cfg.hudModules.get("pickup_feed");
+            if (pfMod != null && pfMod.enabled) {
             Map<String, Integer> curCounts = new HashMap<String, Integer>();
             for (int si = 0; si < 36; si++) {
                 ItemStack st = mc.player.getInventory().getItem(si);
@@ -195,9 +198,10 @@ public class AetheriaClientMod implements ClientModInitializer {
             }
             PREV_INV_COUNTS.clear();
             PREV_INV_COUNTS.putAll(curCounts);
+            }
 
             // Low Armor / Elytra <10% Break Warning
-            if (cfg.getBool("armor_break_alert", true)) {
+            if ((clientTickCount % 10 == 0) && cfg.getBool("armor_break_alert", true)) {
                 long nowMs = System.currentTimeMillis();
                 for (EquipmentSlot es : new EquipmentSlot[]{EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET}) {
                     ItemStack arm = mc.player.getItemBySlot(es);

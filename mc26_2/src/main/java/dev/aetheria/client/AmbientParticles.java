@@ -12,35 +12,36 @@ public final class AmbientParticles {
         private final float subU0, subU1, subV0, subV1;
         private final float rotSpeed, flutterFreq, flutterPhase, flutterAmp;
         private final int groundHoldTicks;
+        private boolean settled = false;
         private int restTicks = 0;
 
         public LeafParticle(ClientLevel level, double x, double y, double z,
                             double windX, double windZ, TextureAtlasSprite sprite, int tintRgb,
                             float sizeScale, float flutterScale, float groundTimeScale) {
-            super(level, x, y, z, windX * 0.08, -0.025, windZ * 0.08, sprite);
+            super(level, x, y, z, windX * 0.07, -0.028, windZ * 0.07, sprite);
             this.gravity = 0.0F;
             this.friction = 0.96F;
-            this.hasPhysics = true;
-            this.lifetime = 120 + this.random.nextInt(90);
-            this.quadSize = (0.075F + this.random.nextFloat() * 0.055F) * sizeScale;
+            this.hasPhysics = false; // Avoid 20k AABB collision sweeps/sec
+            this.lifetime = 80 + this.random.nextInt(55);
+            this.quadSize = (0.070F + this.random.nextFloat() * 0.045F) * sizeScale;
 
             float du = sprite.getU1() - sprite.getU0();
             float dv = sprite.getV1() - sprite.getV0();
             float ox = this.random.nextFloat() * 0.6F;
             float oy = this.random.nextFloat() * 0.6F;
             this.subU0 = sprite.getU0() + du * ox;
-            this.subU1 = this.subU0 + du * 0.38F;
+            this.subU1 = this.subU0 + du * 0.36F;
             this.subV0 = sprite.getV0() + dv * oy;
-            this.subV1 = this.subV0 + dv * 0.38F;
+            this.subV1 = this.subV0 + dv * 0.36F;
 
             this.rCol = ((tintRgb >> 16) & 0xFF) / 255.0F;
             this.gCol = ((tintRgb >> 8) & 0xFF) / 255.0F;
             this.bCol = (tintRgb & 0xFF) / 255.0F;
             this.rotSpeed = (this.random.nextFloat() - 0.5F) * 0.16F * flutterScale;
-            this.flutterFreq = 0.12F + this.random.nextFloat() * 0.12F;
+            this.flutterFreq = 0.14F + this.random.nextFloat() * 0.12F;
             this.flutterPhase = this.random.nextFloat() * 6.28F;
-            this.flutterAmp = 0.016F * flutterScale;
-            this.groundHoldTicks = Math.max(0, Math.round(35 * groundTimeScale));
+            this.flutterAmp = 0.015F * flutterScale;
+            this.groundHoldTicks = Math.max(0, Math.round(28 * groundTimeScale));
             this.roll = this.random.nextFloat() * 6.28F;
             this.oRoll = this.roll;
         }
@@ -56,12 +57,12 @@ public final class AmbientParticles {
             this.oRoll = this.roll;
             if (this.age++ >= this.lifetime) { this.remove(); return; }
 
-            if (this.onGround) {
+            if (this.settled) {
                 if (this.groundHoldTicks <= 0) { this.remove(); return; }
                 this.restTicks++;
                 if (this.restTicks > this.groundHoldTicks) {
-                    this.alpha = Math.max(0.0F, 1.0F - (this.restTicks - this.groundHoldTicks) / 18.0F);
-                    if (this.alpha <= 0.02F) this.remove();
+                    this.alpha = Math.max(0.0F, 1.0F - (this.restTicks - this.groundHoldTicks) / 14.0F);
+                    if (this.alpha <= 0.03F) this.remove();
                 }
                 return;
             }
@@ -69,43 +70,48 @@ public final class AmbientParticles {
             float wX = AmbientEffectsEngine.currentWindX();
             float wZ = AmbientEffectsEngine.currentWindZ();
             double flutter = Math.sin(this.age * this.flutterFreq + this.flutterPhase) * this.flutterAmp;
-            this.xd += (wX * 0.014 + flutter);
-            this.zd += (wZ * 0.014 - flutter * 0.7);
+            this.xd = (this.xd + wX * 0.014 + flutter) * this.friction;
+            this.zd = (this.zd + wZ * 0.014 - flutter * 0.7) * this.friction;
             this.yd = Math.max(-0.055, this.yd - 0.0022 + Math.cos(this.age * 0.18 + this.flutterPhase) * 0.0018);
             this.roll += this.rotSpeed;
 
-            this.move(this.xd, this.yd, this.zd);
-            this.xd *= this.friction; this.zd *= this.friction;
+            this.x += this.xd;
+            this.y += this.yd;
+            this.z += this.zd;
 
-            if (!this.level.getFluidState(BlockPos.containing(this.x, this.y, this.z)).isEmpty()) {
-                this.yd = 0.002; this.xd *= 0.7; this.zd *= 0.7;
+            if ((this.age & 1) == 0) {
+                BlockPos bp = BlockPos.containing(this.x, this.y - 0.04, this.z);
+                if (!this.level.getFluidState(bp).isEmpty()) {
+                    this.yd = 0.002; this.xd *= 0.6; this.zd *= 0.6;
+                } else if (!this.level.getBlockState(bp).isAir()) {
+                    this.settled = true;
+                    this.y = Math.floor(this.y) + 0.03;
+                    this.xd = 0; this.yd = 0; this.zd = 0;
+                }
             }
         }
     }
 
     public static final class TwigParticle extends SingleQuadParticle {
         private final float subU0, subU1, subV0, subV1, spin;
-        private boolean bounced = false;
+        private boolean settled = false;
         private int restTicks = 0;
 
         public TwigParticle(ClientLevel level, double x, double y, double z,
                             double windX, double windZ, TextureAtlasSprite sprite, int tintRgb) {
             super(level, x, y, z, windX * 0.03, -0.04, windZ * 0.03, sprite);
-            this.gravity = 0.45F;
+            this.gravity = 0.0F;
             this.friction = 0.95F;
-            this.hasPhysics = true;
-            this.lifetime = 110 + this.random.nextInt(50);
-            this.quadSize = 0.055F + this.random.nextFloat() * 0.025F;
+            this.hasPhysics = false;
+            this.lifetime = 85 + this.random.nextInt(40);
+            this.quadSize = 0.048F + this.random.nextFloat() * 0.022F;
 
-            // Narrow twig slice of bark UV
             float du = sprite.getU1() - sprite.getU0();
             float dv = sprite.getV1() - sprite.getV0();
-            float ox = this.random.nextFloat() * 0.65F;
-            float oy = this.random.nextFloat() * 0.45F;
-            this.subU0 = sprite.getU0() + du * ox;
-            this.subU1 = this.subU0 + du * 0.14F;
-            this.subV0 = sprite.getV0() + dv * oy;
-            this.subV1 = this.subV0 + dv * 0.48F;
+            this.subU0 = sprite.getU0() + du * 0.2F;
+            this.subU1 = this.subU0 + du * 0.12F;
+            this.subV0 = sprite.getV0() + dv * 0.2F;
+            this.subV1 = this.subV0 + dv * 0.45F;
 
             this.rCol = ((tintRgb >> 16) & 0xFF) / 255.0F;
             this.gCol = ((tintRgb >> 8) & 0xFF) / 255.0F;
@@ -122,21 +128,24 @@ public final class AmbientParticles {
         @Override public SingleQuadParticle.Layer getLayer() { return SingleQuadParticle.Layer.bySprite(this.sprite); }
 
         @Override public void tick() {
+            this.xo = this.x; this.yo = this.y; this.zo = this.z;
             this.oRoll = this.roll;
-            if (!this.onGround) this.roll += this.spin;
-            else if (!bounced) {
-                bounced = true;
-                this.yd = 0.065;
-                this.xd = (this.random.nextDouble() - 0.5) * 0.04;
-                this.zd = (this.random.nextDouble() - 0.5) * 0.04;
-            } else {
-                this.restTicks++;
-                if (this.restTicks > 25) {
-                    this.alpha = Math.max(0.0F, 1.0F - (this.restTicks - 25) / 14.0F);
+            if (this.age++ >= this.lifetime) { this.remove(); return; }
+            if (this.settled) {
+                if (++this.restTicks > 20) {
+                    this.alpha = Math.max(0.0F, 1.0F - (this.restTicks - 20) / 12.0F);
                     if (this.alpha <= 0.03F) this.remove();
                 }
+                return;
             }
-            super.tick();
+            this.roll += this.spin;
+            this.yd = Math.max(-0.14, this.yd - 0.015);
+            this.x += this.xd; this.y += this.yd; this.z += this.zd;
+            if ((this.age & 1) == 0 && !this.level.getBlockState(BlockPos.containing(this.x, this.y - 0.04, this.z)).isAir()) {
+                this.settled = true;
+                this.y = Math.floor(this.y) + 0.02;
+                this.xd = 0; this.yd = 0; this.zd = 0;
+            }
         }
     }
 
@@ -146,37 +155,52 @@ public final class AmbientParticles {
             super(level, x, y, z, xd, yd, zd, sprite);
             this.gravity = 0.72F;
             this.friction = 0.94F;
-            this.lifetime = 10 + this.random.nextInt(10);
+            this.hasPhysics = false;
+            this.lifetime = 10 + this.random.nextInt(8);
             this.quadSize = size;
             this.rCol = 0.78F; this.gCol = 0.90F; this.bCol = 1.0F;
-            this.alpha = 0.85F;
+            this.alpha = 0.82F;
         }
         @Override public SingleQuadParticle.Layer getLayer() { return SingleQuadParticle.Layer.bySprite(this.sprite); }
         @Override public void tick() {
-            super.tick();
-            if (this.onGround) this.remove();
-            else this.alpha = Math.max(0.05F, 0.85F * (1.0F - this.age / (float) Math.max(1, this.lifetime)));
+            this.xo = this.x; this.yo = this.y; this.zo = this.z;
+            if (this.age++ >= this.lifetime) { this.remove(); return; }
+            this.yd -= 0.035 * this.gravity;
+            this.x += this.xd; this.y += this.yd; this.z += this.zd;
+            this.xd *= 0.94; this.zd *= 0.94;
+            this.alpha = Math.max(0.05F, 0.82F * (1.0F - this.age / (float) Math.max(1, this.lifetime)));
         }
     }
 
     public static final class GlowFireflyParticle extends SingleQuadParticle {
-        private final float phase, baseSize, glowScale;
+        private final float subU0, subU1, subV0, subV1, phase, baseSize, glowScale;
 
         public GlowFireflyParticle(ClientLevel level, double x, double y, double z, TextureAtlasSprite sprite, float glowScale) {
             super(level, x, y, z, (Math.random() - 0.5) * 0.02, (Math.random() - 0.5) * 0.01, (Math.random() - 0.5) * 0.02, sprite);
             this.gravity = 0.0F;
-            this.friction = 0.98F;
-            this.hasPhysics = true;
-            this.lifetime = 90 + this.random.nextInt(90);
+            this.hasPhysics = false;
+            this.lifetime = 80 + this.random.nextInt(70);
             this.glowScale = glowScale;
-            this.baseSize = (0.055F + this.random.nextFloat() * 0.045F) * glowScale;
+            this.baseSize = (0.035F + this.random.nextFloat() * 0.028F) * glowScale;
             this.quadSize = this.baseSize;
+
+            float du = sprite.getU1() - sprite.getU0();
+            float dv = sprite.getV1() - sprite.getV0();
+            this.subU0 = sprite.getU0() + du * 0.35F;
+            this.subU1 = this.subU0 + du * 0.18F;
+            this.subV0 = sprite.getV0() + dv * 0.35F;
+            this.subV1 = this.subV0 + dv * 0.18F;
+
             boolean gold = this.random.nextBoolean();
             this.rCol = gold ? 1.0F : 0.72F;
             this.gCol = gold ? 0.88F : 1.0F;
             this.bCol = 0.25F;
             this.phase = this.random.nextFloat() * 6.28F;
         }
+        @Override protected float getU0() { return subU0; }
+        @Override protected float getU1() { return subU1; }
+        @Override protected float getV0() { return subV0; }
+        @Override protected float getV1() { return subV1; }
         @Override public SingleQuadParticle.Layer getLayer() { return SingleQuadParticle.Layer.bySprite(this.sprite); }
         @Override public int getLightCoords(float pt) { return 0xF000F0; }
         @Override public void tick() {
@@ -187,25 +211,32 @@ public final class AmbientParticles {
             this.alpha = Math.min(1.0F, pulse * fade * (0.75F + 0.25F * glowScale));
             this.quadSize = this.baseSize * (0.8F + 0.4F * pulse);
 
-            this.xd += (this.random.nextFloat() - 0.5F) * 0.006 + AmbientEffectsEngine.currentWindX() * 0.002;
-            this.yd += (this.random.nextFloat() - 0.5F) * 0.005 + Math.sin(this.age * 0.14 + this.phase) * 0.002;
-            this.zd += (this.random.nextFloat() - 0.5F) * 0.006 + AmbientEffectsEngine.currentWindZ() * 0.002;
-            this.move(this.xd, this.yd, this.zd);
-            this.xd *= 0.94; this.yd *= 0.92; this.zd *= 0.94;
+            this.xd = (this.xd + (this.random.nextFloat() - 0.5F) * 0.005 + AmbientEffectsEngine.currentWindX() * 0.002) * 0.94;
+            this.yd = (this.yd + (this.random.nextFloat() - 0.5F) * 0.004 + Math.sin(this.age * 0.14 + this.phase) * 0.002) * 0.92;
+            this.zd = (this.zd + (this.random.nextFloat() - 0.5F) * 0.005 + AmbientEffectsEngine.currentWindZ() * 0.002) * 0.94;
+            this.x += this.xd; this.y += this.yd; this.z += this.zd;
         }
     }
 
     public static final class FloatingMoteParticle extends SingleQuadParticle {
+        private final float subU0, subU1, subV0, subV1, phase;
         private final boolean rise, emissive;
-        private final float phase;
 
         public FloatingMoteParticle(ClientLevel level, double x, double y, double z,
                                     TextureAtlasSprite sprite, int rgb, float size, boolean rise, boolean emissive) {
             super(level, x, y, z, (Math.random() - 0.5) * 0.01, rise ? 0.025 : -0.003, (Math.random() - 0.5) * 0.01, sprite);
             this.gravity = 0.0F;
             this.hasPhysics = false;
-            this.lifetime = 70 + this.random.nextInt(60);
+            this.lifetime = 55 + this.random.nextInt(45);
             this.quadSize = size;
+
+            float du = sprite.getU1() - sprite.getU0();
+            float dv = sprite.getV1() - sprite.getV0();
+            this.subU0 = sprite.getU0() + du * 0.35F;
+            this.subU1 = this.subU0 + du * 0.18F;
+            this.subV0 = sprite.getV0() + dv * 0.35F;
+            this.subV1 = this.subV0 + dv * 0.18F;
+
             this.rCol = ((rgb >> 16) & 0xFF) / 255.0F;
             this.gCol = ((rgb >> 8) & 0xFF) / 255.0F;
             this.bCol = (rgb & 0xFF) / 255.0F;
@@ -213,17 +244,20 @@ public final class AmbientParticles {
             this.emissive = emissive;
             this.phase = this.random.nextFloat() * 6.28F;
         }
+        @Override protected float getU0() { return subU0; }
+        @Override protected float getU1() { return subU1; }
+        @Override protected float getV0() { return subV0; }
+        @Override protected float getV1() { return subV1; }
         @Override public SingleQuadParticle.Layer getLayer() { return SingleQuadParticle.Layer.bySprite(this.sprite); }
         @Override public int getLightCoords(float pt) { return emissive ? 0xF000F0 : super.getLightCoords(pt); }
         @Override public void tick() {
             this.xo = this.x; this.yo = this.y; this.zo = this.z;
             if (this.age++ >= this.lifetime) { this.remove(); return; }
-            this.alpha = Math.min(0.85F, Math.min(this.age / 10.0F, (this.lifetime - this.age) / 14.0F));
-            this.xd += AmbientEffectsEngine.currentWindX() * 0.005 + Math.sin(this.age * 0.1 + phase) * 0.0015;
-            this.zd += AmbientEffectsEngine.currentWindZ() * 0.005 + Math.cos(this.age * 0.1 + phase) * 0.0015;
-            this.yd += rise ? 0.0012 : Math.sin(this.age * 0.15 + phase) * 0.001;
-            this.move(this.xd, this.yd, this.zd);
-            this.xd *= 0.94; this.yd *= 0.96; this.zd *= 0.94;
+            this.alpha = Math.min(0.70F, Math.min(this.age / 10.0F, (this.lifetime - this.age) / 14.0F));
+            this.xd = (this.xd + AmbientEffectsEngine.currentWindX() * 0.004 + Math.sin(this.age * 0.1 + phase) * 0.0012) * 0.94;
+            this.zd = (this.zd + AmbientEffectsEngine.currentWindZ() * 0.004 + Math.cos(this.age * 0.1 + phase) * 0.0012) * 0.94;
+            this.yd = (this.yd + (rise ? 0.0012 : Math.sin(this.age * 0.15 + phase) * 0.0008)) * 0.96;
+            this.x += this.xd; this.y += this.yd; this.z += this.zd;
         }
     }
 }

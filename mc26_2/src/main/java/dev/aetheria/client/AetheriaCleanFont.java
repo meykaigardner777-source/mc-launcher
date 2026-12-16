@@ -28,6 +28,7 @@ public final class AetheriaCleanFont {
         Glyph(int idx, int advW, int drawW) { this.idx = idx; this.advW = advW; this.drawW = drawW; }
     }
 
+    private static final Glyph[] ASCII_FAST = new Glyph[128];
     private static final Map<Integer, Glyph> GLYPHS = new HashMap<Integer, Glyph>();
     private static BufferedImage atlasImg;
     private static Graphics2D atlasG2;
@@ -109,6 +110,7 @@ public final class AetheriaCleanFont {
         atlasG2.drawString(str, ox + 2, oy + 6 + fm.getAscent());
 
         Glyph g = new Glyph(idx, adv1, drawW);
+        if (cp >= 0 && cp < 128) ASCII_FAST[cp] = g;
         GLYPHS.put(Integer.valueOf(cp), g);
 
         if (uploadNow && dynTex != null && dynTex.getPixels() != null) {
@@ -142,7 +144,7 @@ public final class AetheriaCleanFont {
             int cp = txt.codePointAt(i);
             int cc = Character.charCount(cp);
             if (cp == '\u00a7' && i + cc < txt.length()) { i += cc + 1; continue; }
-            Glyph gl = GLYPHS.get(Integer.valueOf(cp));
+            Glyph gl = (cp >= 0 && cp < 128) ? ASCII_FAST[cp] : GLYPHS.get(Integer.valueOf(cp));
             if (gl == null) gl = bakeCodePoint(cp, true);
             w += (gl != null) ? gl.advW : mc.font.width(new String(Character.toChars(cp)));
             i += cc;
@@ -168,7 +170,7 @@ public final class AetheriaCleanFont {
                 i += cc + 1;
                 continue;
             }
-            Glyph gl = GLYPHS.get(Integer.valueOf(cp));
+            Glyph gl = (cp >= 0 && cp < 128) ? ASCII_FAST[cp] : GLYPHS.get(Integer.valueOf(cp));
             if (gl == null) gl = bakeCodePoint(cp, true);
             if (gl == null) {
                 String chStr = new String(Character.toChars(cp));

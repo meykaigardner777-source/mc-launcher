@@ -213,13 +213,15 @@ public final class MapEngine {
             }
         }
 
-        if (now - lastTickScanMs < 75L) return;
+        ClientConfig.HudModule mmMod = ClientConfig.get().hudModules.get("minimap");
+        if (mmMod == null || !mmMod.enabled) return;
+        if (now - lastTickScanMs < 110L) return;
         lastTickScanMs = now;
 
         int sampled = 0;
-        for (int r = 0; r <= 16 && sampled < 32; r++) {
-            for (int dx = -r; dx <= r && sampled < 32; dx++) {
-                for (int dz = -r; dz <= r && sampled < 32; dz++) {
+        for (int r = 0; r <= 10 && sampled < 4; r++) {
+            for (int dx = -r; dx <= r && sampled < 4; dx++) {
+                for (int dz = -r; dz <= r && sampled < 4; dz++) {
                     if (Math.abs(dx) != r && Math.abs(dz) != r) continue;
                     int cx = pcx + dx, cz = pcz + dz;
                     long ck = chunkKey(cx, cz);
