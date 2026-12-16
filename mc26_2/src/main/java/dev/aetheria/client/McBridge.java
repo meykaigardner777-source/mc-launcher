@@ -569,7 +569,7 @@ public final class McBridge {
                 if (msg.startsWith("/")) mc.player.connection.sendCommand(msg.substring(1));
                 else mc.player.connection.sendChat(msg);
             }
-            @Override public void blurBackground() { if (curDrawG != null && mc.level != null && lastBlurredFrameCtx != g) { lastBlurredFrameCtx = g; try { curDrawG.blurBeforeThisStratum(); } catch (Throwable ignored) {} } }
+            @Override public void blurBackground() { if (curDrawG != null && mc.level != null && lastBlurredFrameCtx != curDrawG) { lastBlurredFrameCtx = curDrawG; try { curDrawG.blurBeforeThisStratum(); } catch (Throwable ignored) {} } }
             @Override public boolean renderServerIcon(String address, int x, int y, int size) { return ServerListBridge.drawServerIcon(curDrawG, mc, address, x, y, size); }
             @Override public String getLiveServerMotd(String address) { return ServerListBridge.getLiveMotd(address); }
             @Override public boolean supportsPlayerHead() { return true; }

@@ -135,7 +135,7 @@ public final class AmbientEffectsEngine {
     // Pure solid white concrete texel — zero glowstone block texture!
     private static TextureAtlasSprite dotSprite(Minecraft mc) {
         if (cachedDotSprite == null && mc != null) {
-            try { cachedDotSprite = mc.getModelManager().getBlockStateModelSet().getParticleMaterial(Blocks.WHITE_CONCRETE.defaultBlockState()).sprite(); } catch (Throwable ignored) {}
+            try { cachedDotSprite = mc.getModelManager().getBlockStateModelSet().getParticleMaterial(Blocks.SNOW_BLOCK.defaultBlockState()).sprite(); } catch (Throwable ignored) {}
         }
         return cachedDotSprite;
     }
