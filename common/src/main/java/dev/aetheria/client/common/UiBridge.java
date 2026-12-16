@@ -37,6 +37,8 @@ public final class UiBridge {
         default String getDioramaBlockName(int wx, int wy, int wz) { return ""; }
         default int getSurfaceYAt(int wx, int wz, int fallbackY) { return fallbackY; }
         default String[] getCustomBgSlots() { return new String[5]; }
+        default String[] listSkyboxImages() { return new String[0]; }
+        default void openSkyboxesFolder() {}
         default int saveDioramaAsTitleBg(int slotIndex, String customName, double targetX, double targetY, double targetZ, double yawDeg, double pitchDeg, double distance, int lightMode) { return -1; }
         default boolean deleteCustomBgSlot(int slotIndex) { return false; }
 

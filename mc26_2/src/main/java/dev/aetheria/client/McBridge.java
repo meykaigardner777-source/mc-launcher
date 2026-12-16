@@ -683,6 +683,8 @@ public final class McBridge {
             }
             @Override public int getSurfaceYAt(int wx, int wz, int fallbackY) { return MapEngine.getSurfaceYAt(mc, wx, wz, fallbackY); }
             @Override public String[] getCustomBgSlots() { return CustomBgManager.getSlotSummaries(); }
+            @Override public String[] listSkyboxImages() { return SkyboxEngine.listAvailableImages(); }
+            @Override public void openSkyboxesFolder() { SkyboxEngine.openSkyboxesFolder(); }
             @Override public int saveDioramaAsTitleBg(int slotIndex, String customName, double targetX, double targetY, double targetZ, double yawDeg, double pitchDeg, double distance, int lightMode) { return CustomBgManager.saveCurrentDiorama(mc, slotIndex, customName, targetX, targetY, targetZ, yawDeg, pitchDeg, distance, lightMode); }
             @Override public boolean deleteCustomBgSlot(int slotIndex) { return CustomBgManager.deleteSlot(slotIndex); }
             @Override public String clipboardText() { try { return mc.keyboardHandler.getClipboard(); } catch (Throwable t) { return ""; } }

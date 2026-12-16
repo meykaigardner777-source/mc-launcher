@@ -61,6 +61,9 @@ public class SharedModMenu {
     private static final String[] SWATCHES = {"#ffffff","#ff3333","#09090b","#27272a","#a1a1aa","#22d3ee","#10b981","#a855f7","#f43f5e","#f59e0b"};
     private static final String[] WP_STYLES = {"lunar", "block", "dot", "beacon"};
     private static final String[] MINIMAP_SHAPES = {"circle", "square"};
+    private static final String[] SKY_STAR_SHAPES = {"vanilla", "square", "diamond", "cross", "starburst", "circle", "mixed"};
+    private static final String[] SKY_STAR_COL_MODES = {"white", "realistic", "custom", "chroma"};
+    private static final String[] SKY_MOON_PHASES = {"vanilla", "full", "waning", "quarter", "crescent", "new"};
     private static final String[] WP_EDIT_STYLES = {"global", "lunar", "block", "dot", "beacon"};
     private static final String[] WP_DIMS = {"minecraft:overworld", "minecraft:the_nether", "minecraft:the_end"};
     private static final String[] WP_NAME_PRESETS = {"Base", "Home", "Portal", "Farm", "Raid", "End", "Stronghold", "Village"};
@@ -87,7 +90,7 @@ public class SharedModMenu {
     private static final String[] THEME_MODES = {"midnight", "obsidian", "slate", "cyber", "sakura", "emerald_glass", "crimson_dark"};
     private static final String[][] ACCENTS = {{"white","Obsidian"},{"crimson","Crimson"},{"cyan","Cyan"},{"emerald","Emerald"},{"amethyst","Amethyst"},{"amber","Amber"},{"lime","Lime"},{"rose","Rose"},{"cobalt","Cobalt"},{"mint","Mint"},{"gold","Gold"},{"custom","Custom"}};
 
-    private String activeMenu = "all", editingModId = null, inspectorTab = "settings", settingsSubTab = "themes", ambientSubTab = "general", chatSubTab = "general", searchQuery = "", listeningKeyOptId = null, modTextFieldKey = "", modTextBuf = "";
+    private String activeMenu = "all", editingModId = null, inspectorTab = "settings", settingsSubTab = "themes", ambientSubTab = "general", chatSubTab = "general", skySubTab = "presets", searchQuery = "", listeningKeyOptId = null, modTextFieldKey = "", modTextBuf = "";
     private String editingWaypointId = null, editingWpField = "", wpEditBuf = "";
     private String editingTitleWidgetId = null, editingPauseWidgetId = null, titleTextBuf = "";
     private String accountInput = "", msaInput = "", accTagFilter = "All", accStatusMsg = "", waypointNameInput = "", hoveredTooltip = null;
@@ -471,7 +474,7 @@ public class SharedModMenu {
             int next = 0; for (int i = 0; i < MENU_LAYOUTS.length; i++) if (MENU_LAYOUTS[i].equalsIgnoreCase(layout)) next = (i + 1) % MENU_LAYOUTS.length;
             cfg.setOption("ui_menu_layout", MENU_LAYOUTS[next]); return true;
         }
-        String[][] cats = {{"all","All"},{"favorites","Fav"},{"pvp","PvP"},{"visuals","Vis"},{"world","World"},{"system","Sys"},{"utility","Util"},{"waypoints","WP"},{"title_screen","Home"},{"pause_screen","Pause"},{"accounts","Acc"},{"profiles","Prof"},{"ui_engine","Set"}};
+        String[][] cats = {{"all","All"},{"favorites","Fav"},{"pvp","PvP"},{"visuals","Vis"},{"world","World"},{"system","Sys"},{"utility","Util"},{"waypoints","WP"},{"skybox","Sky"},{"title_screen","Home"},{"pause_screen","Pause"},{"accounts","Acc"},{"profiles","Prof"},{"ui_engine","Set"}};
         int cx = px + 12, cy = py + topH + 8, cw = panelW - 24, ch = panelH - topH - 16;
         if ("sidebar".equals(layout)) {
             int sideW = 86; if (!click) g.fill(px + sideW + 8, py + topH + 4, px + sideW + 9, py + panelH - 6, ClientState.UI_BORDER);
@@ -529,7 +532,7 @@ public class SharedModMenu {
         if (!foldScreens) {
             if (sy + 16 <= sideMaxY && drawSideItem(g, "1cp_hud", sx, sy, sbW, 16, Math.max(3, menuRad / 2), "Edit HUD Layout", false, accent, mx, my, click)) { listeningKeyOptId = null; if (actions != null) actions.openHudEditor(); return true; }
             sy += 17;
-            String[][] pers = {{"title_screen","Homescreen"},{"pause_screen","Pause Screen"},{"waypoints","Waypoints"},{"profiles","HUD Profiles"}};
+            String[][] pers = {{"title_screen","Homescreen"},{"pause_screen","Pause Screen"},{"skybox","Sky Studio"},{"waypoints","Waypoints"},{"profiles","HUD Profiles"}};
             for (int i = 0; i < pers.length; i++) {
                 if (sy + 16 > sideMaxY) break;
                 boolean sel = editingModId == null && editingWaypointId == null && activeMenu.equals(pers[i][0]);
@@ -577,6 +580,7 @@ public class SharedModMenu {
                 : "title_screen".equals(activeMenu) ? "Screens > Homescreen"
                 : "pause_screen".equals(activeMenu) ? "Screens > Pause Screen"
                 : "accounts".equals(activeMenu) ? "Account Manager"
+                : "skybox".equals(activeMenu) ? "Screens > Sky Studio"
                 : "waypoints".equals(activeMenu) ? "Screens > Waypoints"
                 : "profiles".equals(activeMenu) ? "Screens > HUD Profiles"
                 : "ui_engine".equals(activeMenu) ? ("Settings > " + getSettingsTabLabel(settingsSubTab))
@@ -591,7 +595,7 @@ public class SharedModMenu {
         if (mx >= layX && mx <= layX + 34 && my >= py + 10 && my <= py + 28) hoveredTooltip = "Switch Menu Layout Mode";
         if (drawBtn(g, "1c_lay", layX, py + 10, 34, 18, 5, "MOD", 0xFF191922, ClientState.UI_TEXT_MUTED, false, mx, my, click)) { ClientConfig.get().setOption("ui_menu_layout", "topbar"); return true; }
         boolean showModTools = editingModId == null && editingWaypointId == null && editingTitleWidgetId == null && editingPauseWidgetId == null
-            && !"accounts".equals(activeMenu) && !"waypoints".equals(activeMenu) && !"title_screen".equals(activeMenu) && !"pause_screen".equals(activeMenu)
+            && !"accounts".equals(activeMenu) && !"waypoints".equals(activeMenu) && !"skybox".equals(activeMenu) && !"title_screen".equals(activeMenu) && !"pause_screen".equals(activeMenu)
             && !"profiles".equals(activeMenu) && !"ui_engine".equals(activeMenu);
         if (showModTools) {
             int sbW2 = 122, sbX = layX - sbW2 - 5; boolean sHov = mx >= sbX && mx <= sbX + sbW2 && my >= py + 10 && my <= py + 28;
@@ -609,6 +613,8 @@ public class SharedModMenu {
         if (editingModId != null) return renderModSettingsPage(g, cx, cy, cw, ch, mx, my, click, accent, accentFg, menuRad);
         if ("title_screen".equals(activeMenu)) return renderHomescreenPage(g, cx, cy, cw, ch, mx, my, click, accent, accentFg, menuRad);
         if ("pause_screen".equals(activeMenu)) return renderPauseScreenPage(g, cx, cy, cw, ch, mx, my, click, accent, accentFg, menuRad);
+        if ("skybox".equals(activeMenu)) return renderSkyboxStudioPage(g, cx, cy, cw, ch, mx, my, click, accent, accentFg, menuRad);
+        if ("skybox".equals(activeMenu)) return renderSkyboxStudioPage(g, cx, cy, cw, ch, mx, my, click, accent, accentFg, menuRad);
         if ("waypoints".equals(activeMenu)) return renderWaypointsPage(g, cx, cy, cw, ch, mx, my, click, accent, accentFg, menuRad);
         if ("accounts".equals(activeMenu)) return renderAccountsPage(g, cx, cy, cw, ch, mx, my, click, accent, accentFg, menuRad);
         if ("ui_engine".equals(activeMenu)) return renderUiEnginePage(g, cx, cy, cw, ch, mx, my, click, accent, accentFg, menuRad);
@@ -623,6 +629,8 @@ public class SharedModMenu {
         if (editingModId != null) return renderModSettingsPage(g, cx, cy, cw, ch, mx, my, click, accent, accentFg, menuRad);
         if ("title_screen".equals(activeMenu)) return renderHomescreenPage(g, cx, cy, cw, ch, mx, my, click, accent, accentFg, menuRad);
         if ("pause_screen".equals(activeMenu)) return renderPauseScreenPage(g, cx, cy, cw, ch, mx, my, click, accent, accentFg, menuRad);
+        if ("skybox".equals(activeMenu)) return renderSkyboxStudioPage(g, cx, cy, cw, ch, mx, my, click, accent, accentFg, menuRad);
+        if ("skybox".equals(activeMenu)) return renderSkyboxStudioPage(g, cx, cy, cw, ch, mx, my, click, accent, accentFg, menuRad);
         if ("waypoints".equals(activeMenu)) return renderWaypointsPage(g, cx, cy, cw, ch, mx, my, click, accent, accentFg, menuRad);
         if ("accounts".equals(activeMenu)) return renderAccountsPage(g, cx, cy, cw, ch, mx, my, click, accent, accentFg, menuRad);
         if ("ui_engine".equals(activeMenu)) return renderUiEnginePage(g, cx, cy, cw, ch, mx, my, click, accent, accentFg, menuRad);
@@ -636,6 +644,191 @@ public class SharedModMenu {
             if (!searchQuery.isEmpty()) g.text("x", sbX + sbW - 12, sbY + 6, ClientState.UI_TEXT_MUTED, false);
         } else if (sHov) { g.playClickSound(); accountInputFocused = false; msaInputFocused = false; waypointInputFocused = false; if (!searchQuery.isEmpty() && mx >= sbX + sbW - 16) { searchQuery = ""; resetScroll(); } else searchFocused = true; return true; } else searchFocused = false;
         return renderModCardGrid(g, cx, cy + 26, cw, ch - 26, mx, my, click, accent, accentFg, menuRad, isPalette);
+    }
+
+    private SettingRow skyPresetCardRow(final String id, final String title, final String desc) {
+        return new SettingRow() {
+            @Override public int height() { return 38; }
+            @Override public boolean renderOrHandle(UiBridge.UiDraw g, int x, int y, int w, int mx, int my, boolean click, int accent, int accentFg, int menuRad) {
+                boolean active = id.equalsIgnoreCase(ClientConfig.get().getString("sky_preset", "midnight_nebula")) && ClientConfig.get().getBool("sky_enabled", false);
+                if (!click) {
+                    g.drawGlassCard(x, y, w, 38, menuRad, ClientState.getThemeCardBg(), active ? accent : ClientState.getThemeBorder());
+                    g.text(title, x + 12, y + 8, ClientState.UI_TEXT, false);
+                    g.text(trimToWidth(g, desc, w - 100), x + 12, y + 21, ClientState.UI_TEXT_MUTED, false);
+                }
+                if (drawBtn(g, "skypre_" + id, x + w - 76, y + 9, 66, 20, Math.max(2, menuRad / 2), active ? "ACTIVE" : "Apply", active ? accent : 0xFF1E1E28, active ? accentFg : ClientState.UI_TEXT, active, mx, my, click)) {
+                    ClientConfig.get().applySkyboxPreset(id);
+                    return true;
+                }
+                return false;
+            }
+        };
+    }
+
+    private SettingRow skyImageFileRow(final String fileName) {
+        return new SettingRow() {
+            @Override public int height() { return 34; }
+            @Override public boolean renderOrHandle(UiBridge.UiDraw g, int x, int y, int w, int mx, int my, boolean click, int accent, int accentFg, int menuRad) {
+                String cur = ClientConfig.get().getString("sky_img_file", "");
+                boolean sel = fileName.equalsIgnoreCase(cur);
+                if (!click) {
+                    g.drawGlassCard(x, y, w, 34, menuRad, ClientState.getThemeCardBg(), sel ? accent : ClientState.getThemeBorder());
+                    g.text(trimToWidth(g, fileName, w - 95), x + 12, y + 13, sel ? accent : ClientState.UI_TEXT, false);
+                }
+                if (drawBtn(g, "skyimg_" + fileName, x + w - 76, y + 7, 66, 20, 4, sel ? "ACTIVE" : "Use", sel ? accent : 0xFF1E2232, sel ? accentFg : ClientState.UI_TEXT, sel, mx, my, click)) {
+                    ClientConfig.get().setOption("sky_img_file", fileName);
+                    ClientConfig.get().setOption("sky_img_enabled", Boolean.TRUE);
+                    ClientConfig.get().setOption("sky_enabled", Boolean.TRUE);
+                    return true;
+                }
+                return false;
+            }
+        };
+    }
+
+    private boolean renderSkyboxStudioPage(UiBridge.UiDraw g, int cx, int cy, int cw, int ch, int mx, int my, boolean click, int accent, int accentFg, int menuRad) {
+        ClientConfig cfg = ClientConfig.get();
+        boolean skyOn = cfg.getBool("sky_enabled", false);
+        if (!click) {
+            g.drawGlassCard(cx, cy, cw, 34, menuRad, 0xFF14141B, skyOn ? accent : ClientState.UI_BORDER);
+            g.text("Custom Skybox Studio (Hybrid Procedural + PNG)", cx + 10, cy + 7, ClientState.UI_TEXT, false);
+            g.text("Customize Day/Sunset/Night colors, fading, stars, Milky Way, Aurora & PNG skyboxes", cx + 10, cy + 19, ClientState.UI_TEXT_DIM, false);
+        }
+        if (drawSwitch(g, "sky_master", cx + cw - 48, cy + 8, 38, 18, skyOn, accent, accentFg, mx, my, click)) {
+            cfg.setOption("sky_enabled", Boolean.valueOf(!skyOn)); return true;
+        }
+
+        String[][] tabs = {{"presets","Presets"},{"colors","Sky & Fade"},{"stars","Stars & Galaxy"},{"celestial","Sun, Moon & Aurora"},{"image","Image PNG"}};
+        int tx = cx, tabY = cy + 40;
+        for (int i = 0; i < tabs.length; i++) {
+            int tw = g.textWidth(tabs[i][1]) + 12;
+            if (tx + tw > cx + cw) break;
+            boolean sel = skySubTab.equals(tabs[i][0]);
+            if (drawBtn(g, "skytab_" + tabs[i][0], tx, tabY, tw, 19, Math.max(2, menuRad / 2), tabs[i][1], sel ? ClientState.withAlpha(accent, 44) : 0xFF16161E, sel ? accent : ClientState.UI_TEXT_MUTED, false, mx, my, click)) {
+                skySubTab = tabs[i][0]; resetScroll(); return true;
+            }
+            if (!click && sel) {
+                int irad = Math.max(2, menuRad / 2);
+                g.drawRoundedOutline(tx, tabY, tw, 19, irad, 1, "solid", ClientState.withAlpha(accent, 115), ClientState.withAlpha(accent, 115));
+                g.enableScissor(tx, tabY + 16, tx + tw, tabY + 19);
+                g.drawRoundedRect(tx, tabY, tw, 19, irad, accent);
+                g.disableScissor();
+            }
+            tx += tw + 4;
+        }
+
+        int listTop = cy + 65;
+        List<SettingRow> rows = new ArrayList<SettingRow>();
+        if ("colors".equals(skySubTab)) {
+            rows.add(accordionRow("sky_day", "DAYTIME SKY & GRADIENT"));
+            if (!foldedAccordions.contains("sky_day")) {
+                rows.add(colorRow("Day Zenith Color", "opt:sky_day_zenith"));
+                rows.add(colorRow("Day Horizon / Fog Color", "opt:sky_day_horizon"));
+                rows.add(sliderRow("Day Sky Brightness", "Scale overall daytime sky intensity (0.2x - 1.6x)", "sky_day_brightness", 0.2, 1.6, 0.05, false));
+            }
+            rows.add(accordionRow("sky_sun_set", "SUNRISE / SUNSET GLOW & FADING"));
+            if (!foldedAccordions.contains("sky_sun_set")) {
+                rows.add(boolRow("Show Sunrise/Sunset Glow", "Render warm horizon glow during dawn & dusk", "sky_sunset_show", true));
+                rows.add(colorRow("Sunrise / Sunset Glow Color", "opt:sky_sunset_color"));
+                rows.add(sliderRow("Sunset Glow Intensity", "Strength of sunset color & horizon wash (0.0x - 2.0x)", "sky_sunset_intensity", 0.0, 2.0, 0.05, false));
+                rows.add(sliderRow("Sunset Spread Scale", "Width/height of sunrise & sunset disc (0.5x - 2.0x)", "sky_sunset_spread", 0.5, 2.0, 0.05, false));
+                rows.add(sliderRow("Day-Night Fade Curve", "Controls how smoothly day fades through sunset to night (0.3x - 2.5x)", "sky_fade_curve", 0.3, 2.5, 0.05, false));
+            }
+            rows.add(accordionRow("sky_night", "NIGHTTIME SKY & CHROMA"));
+            if (!foldedAccordions.contains("sky_night")) {
+                rows.add(colorRow("Night Zenith Color", "opt:sky_night_zenith"));
+                rows.add(colorRow("Night Horizon Color", "opt:sky_night_horizon"));
+                rows.add(sliderRow("Night Sky Brightness", "Darken or brighten night sky (0.1x - 1.6x)", "sky_night_brightness", 0.1, 1.6, 0.05, false));
+                rows.add(sliderRow("Sky Dome Gradient Strength", "Horizon-to-zenith atmospheric gradient band (0% - 100%)", "sky_dome_grad", 0.0, 1.0, 0.05, false));
+                rows.add(sliderRow("Horizon Clear Color Blend", "Blend world horizon fog to match skybox (0% - 100%)", "sky_horizon_blend", 0.0, 1.0, 0.05, false));
+                rows.add(sliderRow("Rain Sky Keep-Bright", "Prevent rain from darkening your custom sky (0% - 100%)", "sky_rain_dim_override", 0.0, 1.0, 0.05, false));
+                rows.add(boolRow("Chroma RGB Sky Wave", "Animate sky colors through a smooth RGB spectrum", "sky_chroma", false));
+                rows.add(sliderRow("Chroma Cycle Speed", "Speed of Chroma sky color cycle (0.1x - 3.0x)", "sky_chroma_speed", 0.1, 3.0, 0.1, false));
+                rows.add(boolRow("Custom End Sky Tint", "Tint The End sky & horizon fog", "sky_end_custom", false));
+                rows.add(colorRow("End Sky Tint Color", "opt:sky_end_tint"));
+            }
+        } else if ("stars".equals(skySubTab)) {
+            rows.add(accordionRow("sky_st_main", "STARFIELD GEOMETRY & TWINKLE"));
+            if (!foldedAccordions.contains("sky_st_main")) {
+                rows.add(boolRow("Show Stars", "Enable custom procedural starfield", "sky_stars_show", true));
+                rows.add(cycleRow("Star Shape", "Vanilla, Square, Diamond, Cross, Starburst, Circle, or Mixed", "sky_star_shape", SKY_STAR_SHAPES));
+                rows.add(sliderRow("Star Density", "Number of procedural stars (0.2x - 4.0x)", "sky_star_density", 0.2, 4.0, 0.1, false));
+                rows.add(sliderRow("Star Size", "Scale individual star size (0.4x - 2.8x)", "sky_star_size", 0.4, 2.8, 0.05, false));
+                rows.add(sliderRow("Star Brightness", "Overall star glow brightness (0.2x - 2.5x)", "sky_star_brightness", 0.2, 2.5, 0.05, false));
+                rows.add(boolRow("Visible Daytime Stars", "Keep stars faintly or brightly visible during the day", "sky_day_stars", false));
+                rows.add(sliderRow("Daytime Star Opacity", "Visibility of stars in full daylight (5% - 100%)", "sky_day_star_alpha", 0.05, 1.0, 0.05, false));
+                rows.add(sliderRow("Twinkle Speed", "Speed of organic star shimmering (0.0x - 3.0x)", "sky_star_twinkle_speed", 0.0, 3.0, 0.1, false));
+                rows.add(sliderRow("Twinkle Depth", "How strongly stars pulse in brightness (0% - 100%)", "sky_star_twinkle_depth", 0.0, 1.0, 0.05, false));
+                rows.add(cycleRow("Star Color Mode", "White, Realistic Spectral, Custom Color, or Chroma", "sky_star_color_mode", SKY_STAR_COL_MODES));
+                rows.add(colorRow("Custom Star Color", "opt:sky_star_color"));
+                rows.add(sliderRow("Star Rotation Speed", "Celestial sphere spin multiplier (0.0x - 4.0x)", "sky_star_spin_speed", 0.0, 4.0, 0.1, false));
+            }
+            rows.add(accordionRow("sky_gal", "MILKY WAY GALAXY & SHOOTING STARS"));
+            if (!foldedAccordions.contains("sky_gal")) {
+                rows.add(boolRow("Milky Way Galaxy Band", "Render a glowing dual-tone nebula band across the sky", "sky_galaxy_enabled", true));
+                rows.add(colorRow("Galaxy Core Color 1", "opt:sky_galaxy_col1"));
+                rows.add(colorRow("Galaxy Core Color 2", "opt:sky_galaxy_col2"));
+                rows.add(sliderRow("Galaxy Band Opacity", "Brightness of the Milky Way band (10% - 100%)", "sky_galaxy_alpha", 0.1, 1.0, 0.05, false));
+                rows.add(sliderRow("Galaxy Tilt Angle", "Tilt angle across the sky sphere (0 - 180 deg)", "sky_galaxy_tilt", 0.0, 180.0, 5.0, true));
+                rows.add(boolRow("Shooting Stars", "Periodic animated shooting stars streaking overhead", "sky_shooting_stars", true));
+                rows.add(sliderRow("Shooting Star Frequency", "How often meteors streak across the sky (0.2x - 3.0x)", "sky_shooting_freq", 0.2, 3.0, 0.1, false));
+                rows.add(sliderRow("Shooting Star Length", "Trail length of shooting stars (0.5x - 2.5x)", "sky_shooting_len", 0.5, 2.5, 0.1, false));
+                rows.add(colorRow("Shooting Star Color", "opt:sky_shooting_color"));
+            }
+        } else if ("celestial".equals(skySubTab)) {
+            rows.add(accordionRow("sky_sunmoon", "SUN & MOON CUSTOMIZATION"));
+            if (!foldedAccordions.contains("sky_sunmoon")) {
+                rows.add(boolRow("Show Sun", "Toggle Sun visibility", "sky_sun_show", true));
+                rows.add(sliderRow("Sun Size", "Resize the Sun disc (0.3x - 3.5x)", "sky_sun_scale", 0.3, 3.5, 0.05, false));
+                rows.add(sliderRow("Sun Glow Halo", "Soft radial glow halo around the Sun (0% - 100%)", "sky_sun_halo", 0.0, 1.0, 0.05, false));
+                rows.add(colorRow("Sun Tint Color", "opt:sky_sun_color"));
+                rows.add(boolRow("Show Moon", "Toggle Moon visibility", "sky_moon_show", true));
+                rows.add(sliderRow("Moon Size", "Resize the Moon disc (0.3x - 3.5x)", "sky_moon_scale", 0.3, 3.5, 0.05, false));
+                rows.add(sliderRow("Moon Glow Halo", "Soft radial glow halo around the Moon (0% - 100%)", "sky_moon_halo", 0.0, 1.0, 0.05, false));
+                rows.add(cycleRow("Moon Phase Override", "Vanilla cycle or lock Full/Crescent/Quarter/New", "sky_moon_phase", SKY_MOON_PHASES));
+                rows.add(colorRow("Moon Tint Color", "opt:sky_moon_color"));
+                rows.add(sliderRow("Celestial Spin Speed", "Sun & Moon orbit speed multiplier (0.0x - 4.0x)", "sky_celestial_speed", 0.0, 4.0, 0.1, false));
+            }
+            rows.add(accordionRow("sky_aur", "AURORA BOREALIS CURTAINS"));
+            if (!foldedAccordions.contains("sky_aur")) {
+                rows.add(boolRow("Aurora Borealis", "Animated northern lights curtains across the night sky", "sky_aurora_enabled", false));
+                rows.add(boolRow("Show Aurora During Day", "Keep aurora curtains visible in daylight too", "sky_aurora_always", false));
+                rows.add(colorRow("Aurora Primary Color", "opt:sky_aurora_col1"));
+                rows.add(colorRow("Aurora Secondary Color", "opt:sky_aurora_col2"));
+                rows.add(sliderRow("Aurora Opacity", "Curtain glow intensity (10% - 100%)", "sky_aurora_alpha", 0.1, 1.0, 0.05, false));
+                rows.add(sliderRow("Aurora Wave Speed", "Speed of curtain ripples (0.2x - 3.0x)", "sky_aurora_speed", 0.2, 3.0, 0.1, false));
+                rows.add(sliderRow("Aurora Curtain Height", "Vertical reach of aurora ribbons (0.2x - 1.0x)", "sky_aurora_height", 0.2, 1.0, 0.05, false));
+            }
+        } else if ("image".equals(skySubTab)) {
+            rows.add(boolRow("Enable PNG Skybox Overlay", "Render a custom equirectangular/panorama PNG onto the sky dome", "sky_img_enabled", false));
+            rows.add(actionRow("Open Skyboxes Folder", "Drop .png panorama skybox textures into config/aetheria/skyboxes", "sky_open_dir"));
+            rows.add(sliderRow("Skybox Image Opacity", "Blend image skybox over sky gradients (10% - 100%)", "sky_img_alpha", 0.1, 1.0, 0.05, false));
+            rows.add(sliderRow("Image Rotation Speed", "Slowly rotate custom skybox panorama (0.0x - 3.0x)", "sky_img_speed", 0.0, 3.0, 0.05, false));
+            rows.add(sliderRow("Image Vertical Tilt", "Pitch offset in degrees (-45 to +45)", "sky_img_tilt", -45.0, 45.0, 1.0, true));
+            rows.add(colorRow("Image Tint Color", "opt:sky_img_tint"));
+            rows.add(boolRow("Hide Sun/Moon Behind Image", "Hide vanilla Sun & Moon when PNG skybox is active", "sky_img_hide_celestials", false));
+            String[] imgs = uiHostBridge != null ? uiHostBridge.listSkyboxImages() : new String[0];
+            if (imgs.length > 0) {
+                rows.add(accordionRow("sky_img_list", "AVAILABLE SKYBOX PNGs (" + imgs.length + ")"));
+                if (!foldedAccordions.contains("sky_img_list")) {
+                    for (int i = 0; i < imgs.length; i++) rows.add(skyImageFileRow(imgs[i]));
+                }
+            }
+        } else {
+            rows.add(actionRow("Export Skybox Code", "Copy your full Sky Studio preset to clipboard", "sky_export"));
+            rows.add(actionRow("Import Skybox Code", "Apply AETHSKY1:... code from clipboard", "sky_import"));
+            rows.add(skyPresetCardRow("midnight_nebula", "Midnight Nebula", "Deep indigo sky, Milky Way core, mixed spectral stars & shooting stars"));
+            rows.add(skyPresetCardRow("northern_aurora", "Northern Aurora", "Crisp arctic night with shimmering emerald-violet Aurora Borealis"));
+            rows.add(skyPresetCardRow("synthwave", "Synthwave Horizon", "Violet-magenta twilight, giant neon sun & retro starbursts"));
+            rows.add(skyPresetCardRow("blood_moon", "Blood Moon Eclipse", "Crimson horizon, giant blood-red full moon & daytime stars"));
+            rows.add(skyPresetCardRow("golden_celestial", "Golden Celestial", "Rich golden-amber sunset glow, warm sun halo & shooting stars"));
+            rows.add(skyPresetCardRow("cherry_dusk", "Cherry Blossom Dusk", "Pastel lavender & rose twilight with soft pink aurora"));
+            rows.add(skyPresetCardRow("supernova", "Cosmic Supernova", "3.6x dense spectral starfield, bright Milky Way & meteor shower"));
+            rows.add(skyPresetCardRow("solar_flare", "Solar Flare", "Blazing 2.8x sun with vivid orange-gold atmospheric scatter"));
+            rows.add(skyPresetCardRow("cyber_void", "Cyber Void (PvP)", "High-contrast obsidian void with sharp cyan diamond stars"));
+            rows.add(skyPresetCardRow("vanilla_plus", "Vanilla+", "Enhanced clean Minecraft sky with diamond stars & subtle shooting stars"));
+        }
+        return renderScrollableRows(g, rows, cx, listTop, cw - 10, (cy + ch) - listTop, cw, mx, my, click, accent, accentFg, menuRad);
     }
 
     private boolean renderWaypointsPage(UiBridge.UiDraw g, int cx, int cy, int cw, int ch, int mx, int my, boolean click, int accent, int accentFg, int menuRad) {
@@ -2483,6 +2676,9 @@ public class SharedModMenu {
                     else if ("sw_reset".equals(actId)) ClientState.resetStopwatch();
                     else if ("cd_60".equals(actId)) ClientState.startCountdown(60);
                     else if ("chat_pos_reset".equals(actId)) ClientConfig.get().resetModule("chat_box");
+                    else if ("sky_open_dir".equals(actId)) { if (uiHostBridge != null) uiHostBridge.openSkyboxesFolder(); }
+                    else if ("sky_export".equals(actId)) { if (uiHostBridge != null) uiHostBridge.setClipboardText(ClientConfig.get().exportSkyboxCode()); }
+                    else if ("sky_import".equals(actId)) { if (uiHostBridge != null) ClientConfig.get().importSkyboxCode(uiHostBridge.clipboardText()); }
                     return true;
                 }
                 return false;
@@ -2519,6 +2715,7 @@ public class SharedModMenu {
         if ("ui_menu_rounding".equals(key)) return cfg.getDouble("ui_menu_rounding", 10.0);
         if ("ui_card_width".equals(key)) return cfg.getDouble("ui_card_width", 138);
         if ("ui_anim_speed".equals(key)) return cfg.getDouble("ui_anim_speed", 1.0); if ("ui_scroll_blur_strength".equals(key)) return cfg.getDouble("ui_scroll_blur_strength", 0.65); if ("ui_menu_tint_strength".equals(key)) return cfg.getDouble("ui_menu_tint_strength", 0.0); if ("ui_menu_backdrop_dim".equals(key)) return cfg.getDouble("ui_menu_backdrop_dim", 0.42); if ("ui_menu_opacity".equals(key)) return cfg.getDouble("ui_menu_opacity", 0.90); if ("ui_scroll_blur_strength".equals(key)) return cfg.getDouble("ui_scroll_blur_strength", 0.65);
+        if (key.startsWith("sky_")) return cfg.getDouble(key, ("sky_star_density".equals(key) ? 1.6 : ("sky_galaxy_tilt".equals(key) ? 38.0 : ("sky_aurora_height".equals(key) ? 0.45 : ("sky_day_star_alpha".equals(key) ? 0.35 : 1.0)))));
         if (key.startsWith("amb_")) return cfg.getDouble(key, "amb_bird_count".equals(key) ? 14.0 : ("amb_leaf_density".equals(key) ? 1.2 : 1.0));
         if ("util_fullbright_level".equals(key)) return cfg.getDouble("util_fullbright_level", 12.0);
         if ("xhair_pixel_scale".equals(key)) return cfg.getDouble("pvp_xhair_pixel_scale", 1);
@@ -2592,6 +2789,7 @@ public class SharedModMenu {
         else if ("ui_card_width".equals(key)) cfg.setOption("ui_card_width", Integer.valueOf((int) Math.round(snapped)));
         else if ("ui_anim_speed".equals(key)) cfg.setOption("ui_anim_speed", Double.valueOf(Math.round(snapped * 10.0) / 10.0)); else if ("ui_scroll_blur_strength".equals(key) || "ui_menu_tint_strength".equals(key) || "ui_menu_backdrop_dim".equals(key) || "ui_menu_opacity".equals(key)) cfg.setOption(key, Double.valueOf(Math.round(snapped * 100.0) / 100.0)); else if ("ui_scroll_blur_strength".equals(key)) cfg.setOption("ui_scroll_blur_strength", Double.valueOf(Math.round(snapped * 100.0) / 100.0));
         else if ("amb_bird_count".equals(key)) cfg.setOption(key, Integer.valueOf((int) Math.round(snapped)));
+        else if (key.startsWith("sky_")) cfg.setOption(key, Double.valueOf(Math.round(snapped * 100.0) / 100.0));
         else if (key.startsWith("amb_")) cfg.setOption(key, Double.valueOf(Math.round(snapped * 100.0) / 100.0));
         else if ("util_fullbright_level".equals(key)) cfg.setOption("util_fullbright_level", Double.valueOf(Math.round(snapped * 10.0) / 10.0));
         else if ("xhair_pixel_scale".equals(key)) cfg.setOption("pvp_xhair_pixel_scale", Integer.valueOf((int) Math.round(snapped)));

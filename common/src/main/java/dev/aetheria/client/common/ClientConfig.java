@@ -624,6 +624,165 @@ public class ClientConfig {
         save();
     }
 
+    public synchronized void applySkyboxPreset(String name) {
+        if (name == null || name.isEmpty()) return;
+        options.put("sky_enabled", new JsonPrimitive(Boolean.TRUE));
+        options.put("sky_preset", new JsonPrimitive(name));
+        options.put("sky_chroma", new JsonPrimitive(Boolean.FALSE));
+        options.put("sky_stars_show", new JsonPrimitive(Boolean.TRUE));
+        options.put("sky_sun_show", new JsonPrimitive(Boolean.TRUE));
+        options.put("sky_moon_show", new JsonPrimitive(Boolean.TRUE));
+        options.put("sky_sunset_show", new JsonPrimitive(Boolean.TRUE));
+        options.put("sky_day_stars", new JsonPrimitive(Boolean.FALSE));
+        options.put("sky_aurora_enabled", new JsonPrimitive(Boolean.FALSE));
+        options.put("sky_galaxy_enabled", new JsonPrimitive(Boolean.FALSE));
+        options.put("sky_shooting_stars", new JsonPrimitive(Boolean.FALSE));
+
+        if ("vanilla_plus".equals(name)) {
+            setSkyCols("#3b82f6", "#93c5fd", "#fb923c", "#070b18", "#172554");
+            options.put("sky_star_shape", new JsonPrimitive("diamond"));
+            options.put("sky_star_density", new JsonPrimitive(Double.valueOf(1.3)));
+            options.put("sky_star_size", new JsonPrimitive(Double.valueOf(1.0)));
+            options.put("sky_star_brightness", new JsonPrimitive(Double.valueOf(1.2)));
+            options.put("sky_star_color_mode", new JsonPrimitive("realistic"));
+            options.put("sky_shooting_stars", new JsonPrimitive(Boolean.TRUE));
+            options.put("sky_sun_scale", new JsonPrimitive(Double.valueOf(1.1)));
+            options.put("sky_moon_scale", new JsonPrimitive(Double.valueOf(1.1)));
+        } else if ("blood_moon".equals(name)) {
+            setSkyCols("#1f1016", "#7f1d1d", "#dc2626", "#090306", "#450a0a");
+            options.put("sky_star_shape", new JsonPrimitive("cross"));
+            options.put("sky_star_density", new JsonPrimitive(Double.valueOf(1.8)));
+            options.put("sky_star_color_mode", new JsonPrimitive("custom"));
+            options.put("sky_star_color", new JsonPrimitive("#fca5a5"));
+            options.put("sky_moon_scale", new JsonPrimitive(Double.valueOf(2.4)));
+            options.put("sky_moon_color", new JsonPrimitive("#ef4444"));
+            options.put("sky_moon_halo", new JsonPrimitive(Double.valueOf(0.85)));
+            options.put("sky_moon_phase", new JsonPrimitive("full"));
+            options.put("sky_day_stars", new JsonPrimitive(Boolean.TRUE));
+        } else if ("synthwave".equals(name)) {
+            setSkyCols("#3b0764", "#ec4899", "#f97316", "#0f0524", "#701a75");
+            options.put("sky_star_shape", new JsonPrimitive("starburst"));
+            options.put("sky_star_density", new JsonPrimitive(Double.valueOf(2.0)));
+            options.put("sky_star_color_mode", new JsonPrimitive("custom"));
+            options.put("sky_star_color", new JsonPrimitive("#f0abfc"));
+            options.put("sky_sun_scale", new JsonPrimitive(Double.valueOf(2.6)));
+            options.put("sky_sun_color", new JsonPrimitive("#f43f5e"));
+            options.put("sky_sun_halo", new JsonPrimitive(Double.valueOf(0.90)));
+            options.put("sky_galaxy_enabled", new JsonPrimitive(Boolean.TRUE));
+            options.put("sky_galaxy_col1", new JsonPrimitive("#d946ef"));
+            options.put("sky_galaxy_col2", new JsonPrimitive("#f97316"));
+        } else if ("northern_aurora".equals(name)) {
+            setSkyCols("#1d4ed8", "#7dd3fc", "#38bdf8", "#040814", "#0f172a");
+            options.put("sky_star_shape", new JsonPrimitive("circle"));
+            options.put("sky_star_density", new JsonPrimitive(Double.valueOf(2.2)));
+            options.put("sky_star_color_mode", new JsonPrimitive("realistic"));
+            options.put("sky_aurora_enabled", new JsonPrimitive(Boolean.TRUE));
+            options.put("sky_aurora_col1", new JsonPrimitive("#10b981"));
+            options.put("sky_aurora_col2", new JsonPrimitive("#a855f7"));
+            options.put("sky_aurora_alpha", new JsonPrimitive(Double.valueOf(0.75)));
+            options.put("sky_shooting_stars", new JsonPrimitive(Boolean.TRUE));
+        } else if ("golden_celestial".equals(name)) {
+            setSkyCols("#1d4ed8", "#fde68a", "#f59e0b", "#0b0d1c", "#451a03");
+            options.put("sky_sunset_intensity", new JsonPrimitive(Double.valueOf(1.65)));
+            options.put("sky_sun_scale", new JsonPrimitive(Double.valueOf(1.8)));
+            options.put("sky_sun_halo", new JsonPrimitive(Double.valueOf(0.80)));
+            options.put("sky_star_shape", new JsonPrimitive("starburst"));
+            options.put("sky_star_color_mode", new JsonPrimitive("custom"));
+            options.put("sky_star_color", new JsonPrimitive("#fde047"));
+            options.put("sky_shooting_stars", new JsonPrimitive(Boolean.TRUE));
+        } else if ("cyber_void".equals(name)) {
+            setSkyCols("#05060a", "#0f172a", "#22d3ee", "#020306", "#090d16");
+            options.put("sky_sunset_show", new JsonPrimitive(Boolean.FALSE));
+            options.put("sky_sun_show", new JsonPrimitive(Boolean.FALSE));
+            options.put("sky_moon_color", new JsonPrimitive("#22d3ee"));
+            options.put("sky_star_shape", new JsonPrimitive("diamond"));
+            options.put("sky_star_density", new JsonPrimitive(Double.valueOf(2.4)));
+            options.put("sky_day_stars", new JsonPrimitive(Boolean.TRUE));
+            options.put("sky_day_star_alpha", new JsonPrimitive(Double.valueOf(0.85)));
+            options.put("sky_star_color_mode", new JsonPrimitive("custom"));
+            options.put("sky_star_color", new JsonPrimitive("#22d3ee"));
+        } else if ("cherry_dusk".equals(name)) {
+            setSkyCols("#4c1d95", "#fbcfe8", "#f472b6", "#1e102e", "#831843");
+            options.put("sky_star_shape", new JsonPrimitive("cross"));
+            options.put("sky_star_density", new JsonPrimitive(Double.valueOf(1.8)));
+            options.put("sky_star_color_mode", new JsonPrimitive("custom"));
+            options.put("sky_star_color", new JsonPrimitive("#fce7f3"));
+            options.put("sky_moon_color", new JsonPrimitive("#fbcfe8"));
+            options.put("sky_aurora_enabled", new JsonPrimitive(Boolean.TRUE));
+            options.put("sky_aurora_col1", new JsonPrimitive("#f472b6"));
+            options.put("sky_aurora_col2", new JsonPrimitive("#c084fc"));
+            options.put("sky_aurora_alpha", new JsonPrimitive(Double.valueOf(0.45)));
+        } else if ("supernova".equals(name)) {
+            setSkyCols("#0f172a", "#38bdf8", "#a855f7", "#03040a", "#1e1b4b");
+            options.put("sky_star_shape", new JsonPrimitive("mixed"));
+            options.put("sky_star_density", new JsonPrimitive(Double.valueOf(3.6)));
+            options.put("sky_star_size", new JsonPrimitive(Double.valueOf(1.35)));
+            options.put("sky_star_brightness", new JsonPrimitive(Double.valueOf(1.85)));
+            options.put("sky_star_color_mode", new JsonPrimitive("realistic"));
+            options.put("sky_day_stars", new JsonPrimitive(Boolean.TRUE));
+            options.put("sky_day_star_alpha", new JsonPrimitive(Double.valueOf(0.55)));
+            options.put("sky_galaxy_enabled", new JsonPrimitive(Boolean.TRUE));
+            options.put("sky_galaxy_alpha", new JsonPrimitive(Double.valueOf(0.68)));
+            options.put("sky_shooting_stars", new JsonPrimitive(Boolean.TRUE));
+            options.put("sky_shooting_freq", new JsonPrimitive(Double.valueOf(2.4)));
+        } else if ("solar_flare".equals(name)) {
+            setSkyCols("#0284c7", "#fde047", "#ea580c", "#0c0a09", "#431407");
+            options.put("sky_sun_scale", new JsonPrimitive(Double.valueOf(2.8)));
+            options.put("sky_sun_color", new JsonPrimitive("#fffbeb"));
+            options.put("sky_sun_halo", new JsonPrimitive(Double.valueOf(1.0)));
+            options.put("sky_sunset_intensity", new JsonPrimitive(Double.valueOf(1.8)));
+            options.put("sky_star_shape", new JsonPrimitive("circle"));
+            options.put("sky_star_density", new JsonPrimitive(Double.valueOf(1.2)));
+        } else {
+            // midnight_nebula
+            setSkyCols("#2563eb", "#93c5fd", "#fb923c", "#040714", "#172554");
+            options.put("sky_star_shape", new JsonPrimitive("mixed"));
+            options.put("sky_star_density", new JsonPrimitive(Double.valueOf(2.2)));
+            options.put("sky_star_size", new JsonPrimitive(Double.valueOf(1.2)));
+            options.put("sky_star_brightness", new JsonPrimitive(Double.valueOf(1.6)));
+            options.put("sky_star_color_mode", new JsonPrimitive("realistic"));
+            options.put("sky_galaxy_enabled", new JsonPrimitive(Boolean.TRUE));
+            options.put("sky_galaxy_col1", new JsonPrimitive("#7c3aed"));
+            options.put("sky_galaxy_col2", new JsonPrimitive("#22d3ee"));
+            options.put("sky_galaxy_alpha", new JsonPrimitive(Double.valueOf(0.48)));
+            options.put("sky_shooting_stars", new JsonPrimitive(Boolean.TRUE));
+        }
+        refreshHotCache();
+        save();
+    }
+
+    private void setSkyCols(String dz, String dh, String ss, String nz, String nh) {
+        options.put("sky_day_zenith", new JsonPrimitive(dz));
+        options.put("sky_day_horizon", new JsonPrimitive(dh));
+        options.put("sky_sunset_color", new JsonPrimitive(ss));
+        options.put("sky_night_zenith", new JsonPrimitive(nz));
+        options.put("sky_night_horizon", new JsonPrimitive(nh));
+    }
+
+    public synchronized String exportSkyboxCode() {
+        JsonObject root = new JsonObject();
+        for (Map.Entry<String, JsonElement> e : options.entrySet()) {
+            if (e.getKey().startsWith("sky_")) root.add(e.getKey(), e.getValue());
+        }
+        return "AETHSKY1:" + Base64.getEncoder().encodeToString(GSON.toJson(root).getBytes(StandardCharsets.UTF_8));
+    }
+
+    public synchronized boolean importSkyboxCode(String code) {
+        if (code == null) return false;
+        String t = code.trim();
+        if (t.startsWith("AETHSKY1:")) t = t.substring(9);
+        try {
+            String json = new String(Base64.getDecoder().decode(t), StandardCharsets.UTF_8);
+            JsonObject root = JsonParser.parseString(json).getAsJsonObject();
+            for (Map.Entry<String, JsonElement> e : root.entrySet()) {
+                if (e.getKey().startsWith("sky_")) options.put(e.getKey(), e.getValue());
+            }
+            refreshHotCache();
+            save();
+            return true;
+        } catch (Exception ignored) { return false; }
+    }
+
     public synchronized void addAccount(String name, String type, String tag) { addOrUpdateAccount(name, type, tag, "", "", "", 0L); }
     public synchronized AccountEntry addOrUpdateAccount(String name, String type, String tag, String uuid, String accessToken, String refreshToken, long expiresAt) {
         if (name == null || name.trim().isEmpty()) return null;
