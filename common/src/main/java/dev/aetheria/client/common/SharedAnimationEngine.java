@@ -3,8 +3,8 @@ package dev.aetheria.client.common;
 import java.util.*;
 
 public final class SharedAnimationEngine {
-    public static final String[] MENU_ANIM_MODES = {"smart_mix", "pushback", "kebab", "gooey", "fold_down", "btn_panel", "palette"};
-    public static final String[] BAR_ANIM_MODES = {"smart_mix", "3d_flip", "glow_trail", "particle_gather", "elastic_string", "seesaw_tilt", "slot_reel"};
+    public static final String[] MENU_ANIM_MODES = {"off", "pushback", "kebab", "gooey", "fold_down", "btn_panel", "palette"};
+    public static final String[] BAR_ANIM_MODES = {"off", "3d_flip", "glow_trail", "particle_gather", "elastic_string", "seesaw_tilt", "slot_reel"};
 
     private SharedAnimationEngine() {}
 
@@ -25,29 +25,29 @@ public final class SharedAnimationEngine {
         return 1.0F - u * u * u;
     }
 
-    public static float easeOutBack(float t) {
-        float u = clamp01(t) - 1.0F;
-        return 1.0F + 2.6F * u * u * u + 1.6F * u * u;
-    }
-
     public static float easeInOutCubic(float t) {
         t = clamp01(t);
         return t < 0.5F ? 4.0F * t * t * t : 1.0F - (float) Math.pow(-2.0F * t + 2.0F, 3) * 0.5F;
     }
 
     public static String menuMode() {
-        return ClientConfig.get().getString("ui_menu_anim_mode", "smart_mix").toLowerCase();
+        String m = ClientConfig.get().cachedMenuAnimMode;
+        if (m == null || m.isEmpty() || "smart_mix".equalsIgnoreCase(m)) return "pushback";
+        return m.toLowerCase();
     }
 
     public static String barMode() {
-        return ClientConfig.get().getString("ui_bar_anim_mode", "smart_mix").toLowerCase();
+        String m = ClientConfig.get().cachedBarAnimMode;
+        if (m == null || m.isEmpty() || "smart_mix".equalsIgnoreCase(m)) return "glow_trail";
+        return m.toLowerCase();
     }
 
-    public static boolean useBarFeature(String feature, String smartDefaultFor) {
-        if (!animsEnabled()) return false;
-        String m = barMode();
-        if ("smart_mix".equals(m)) return feature.equals(smartDefaultFor);
-        return feature.equals(m);
+    public static boolean isMenuMode(String mode) {
+        return animsEnabled() && mode.equalsIgnoreCase(menuMode());
+    }
+
+    public static boolean isBarMode(String mode) {
+        return animsEnabled() && mode.equalsIgnoreCase(barMode());
     }
 
     // =========================================================================
@@ -58,17 +58,17 @@ public final class SharedAnimationEngine {
         private boolean open = false;
 
         public void setOpen(boolean open) {
-            if (!animsEnabled()) { this.open = open; this.t = open ? 1.0F : 0.0F; return; }
+            if (!isMenuMode("pushback")) { this.open = false; this.t = 0.0F; return; }
             this.open = open;
         }
         public void snap(boolean open) { this.open = open; this.t = open ? 1.0F : 0.0F; }
         public void step(float dt) {
+            if (!isMenuMode("pushback")) { t = 0.0F; open = false; return; }
             float target = open ? 1.0F : 0.0F;
-            if (!animsEnabled()) { t = target; return; }
             t += (target - t) * Math.min(1.0F, dt * 13.0F * animSpeed());
             if (Math.abs(target - t) < 0.002F) t = target;
         }
-        public boolean isActive() { return t > 0.004F; }
+        public boolean isActive() { return isMenuMode("pushback") && t > 0.004F; }
         public float progress() { return easeOutCubic(t); }
         public float outScale() { return 1.0F - 0.11F * progress(); }
         public float outShiftX(int width) { return width * 0.14F * progress(); }
@@ -144,13 +144,13 @@ public final class SharedAnimationEngine {
             int popH = pad * 2 + items.size() * rowH;
             int px = alignRight ? (bx + bw - popW) : bx;
             int py = by + bh + 4;
-            float e = easeOutBack(t);
+            float e = easeOutCubic(t);
             float popReveal = clamp01((t - 0.12F) / 0.88F);
 
             if (!click) {
                 if (popReveal > 0.02F) {
-                    int pwNow = Math.max(bw, Math.round(popW * Math.min(1.0F, e)));
-                    int phNow = Math.max(bh, Math.round(popH * Math.min(1.0F, e)));
+                    int pwNow = Math.max(bw, Math.round(popW * e));
+                    int phNow = Math.max(bh, Math.round(popH * e));
                     int rx = alignRight ? (bx + bw - pwNow) : px;
                     g.drawSoftShadow(rx, py, pwNow, phNow, Math.max(5, menuRad));
                     g.drawGlassCard(rx, py, pwNow, phNow, Math.max(5, menuRad), ClientState.scaleAlpha(0xF010121C, popReveal), ClientState.scaleAlpha(accent, popReveal * 0.85F));
@@ -213,7 +213,7 @@ public final class SharedAnimationEngine {
         public void step(float dt) {
             float target = open ? 1.0F : 0.0F;
             if (!animsEnabled()) { t = target; return; }
-            t += (target - t) * Math.min(1.0F, dt * 12.5F * animSpeed());
+            t += (target - t) * Math.min(1.0F, dt * 13.5F * animSpeed());
             if (Math.abs(target - t) < 0.002F) t = target;
         }
 
@@ -225,7 +225,7 @@ public final class SharedAnimationEngine {
                 for (int i = 0; i < n; i++) {
                     KebabItem it = items.get(i);
                     float localT = clamp01((t - i * 0.055F) / 0.78F);
-                    float e = easeOutBack(localT);
+                    float e = easeOutCubic(localT);
                     float dist = (fabR + childR + 9 + i * (childR * 2 + 8)) * e;
                     float cx = verticalUp ? fabX : (float) (fabX - Math.cos(i * (Math.PI * 0.5 / Math.max(1, n - 1))) * dist);
                     float cy = verticalUp ? (fabY - dist) : (float) (fabY - Math.sin(i * (Math.PI * 0.5 / Math.max(1, n - 1))) * dist);
@@ -254,11 +254,9 @@ public final class SharedAnimationEngine {
                 }
             }
             if (!click) {
-                float pulse = 1.0F + (t > 0.05F && t < 0.95F ? (float) Math.sin(t * Math.PI) * 0.12F : 0.0F);
-                int rNow = Math.max(8, Math.round(fabR * pulse));
-                g.drawGlowOrb(fabX, fabY, rNow * 1.15F, accent, fabHov || open ? 0.55F : 0.25F);
-                g.drawCircleFilled(fabX, fabY, rNow, open ? 0xFF1C2030 : accent);
-                g.drawCircle(fabX, fabY, rNow, 1, open ? accent : 0x55FFFFFF);
+                g.drawGlowOrb(fabX, fabY, fabR * 1.12F, accent, fabHov || open ? 0.55F : 0.25F);
+                g.drawCircleFilled(fabX, fabY, fabR, open ? 0xFF1C2030 : accent);
+                g.drawCircle(fabX, fabY, fabR, 1, open ? accent : 0x55FFFFFF);
                 String sym = open ? "x" : "+";
                 g.text(sym, fabX - g.textWidth(sym) / 2, fabY - 4, open ? accent : accentFg, false);
             } else if (fabHov) {
@@ -273,46 +271,48 @@ public final class SharedAnimationEngine {
     }
 
     // =========================================================================
-    // 4. FOLD DOWN: Rows unfold down one by one like folded paper, pushing next
+    // 4. FOLD DOWN: Rows unfold down one by one like folded paper (only when fold_down active!)
     // =========================================================================
     public static final class FoldDownController {
         private long startNs = System.nanoTime();
-        private final Map<String, Float> accOpen = new HashMap<String, Float>();
+        private boolean forceActive = false;
+
+        public FoldDownController() { this(false); }
+        public FoldDownController(boolean forceActive) { this.forceActive = forceActive; }
+
+        private boolean active() {
+            return animsEnabled() && (forceActive || "fold_down".equals(menuMode()));
+        }
 
         public void trigger() { startNs = System.nanoTime(); }
+
         public float rowProgress(int index) {
-            if (!animsEnabled()) return 1.0F;
+            if (!active()) return 1.0F;
             float elapsed = (System.nanoTime() - startNs) / 1_000_000_000.0F;
-            float delay = Math.min(0.45F, index * 0.032F);
-            float dur = 0.22F / animSpeed();
+            float delay = Math.min(0.42F, index * 0.036F);
+            float dur = 0.24F / animSpeed();
             return clamp01((elapsed - delay) / Math.max(0.04F, dur));
         }
+
         public int pushedHeight(int index, int fullH) {
             float p = rowProgress(index);
             if (p >= 0.995F) return fullH;
             float e = (float) Math.sin(p * Math.PI * 0.5);
             return Math.max(1, Math.round(fullH * e));
         }
-        public float stepAccordion(String key, boolean isOpen, float dt) {
-            float target = isOpen ? 1.0F : 0.0F;
-            Float prev = accOpen.get(key);
-            float cur = prev != null ? prev.floatValue() : target;
-            if (!animsEnabled()) cur = target;
-            else cur += (target - cur) * Math.min(1.0F, dt * 15.0F * animSpeed());
-            accOpen.put(key, Float.valueOf(cur));
-            return cur;
-        }
+
         public boolean pushFold(UiBridge.UiDraw g, int x, int y, int fullH, int index) {
             float p = rowProgress(index);
             if (p >= 0.995F) return false;
-            float e = Math.max(0.10F, (float) Math.sin(p * Math.PI * 0.5));
-            g.pushTransform(x * (1.0F - 1.0F), y * (1.0F - e), 1.0F, e);
+            float e = Math.max(0.08F, (float) Math.sin(p * Math.PI * 0.5));
+            g.pushTransform(0.0F, y * (1.0F - e), 1.0F, e);
             return true;
         }
+
         public void drawFoldCrease(UiBridge.UiDraw g, int x, int y, int w, int fullH, int index) {
             float p = rowProgress(index);
             if (p >= 0.995F) return;
-            int a = Math.round((1.0F - p) * 95.0F);
+            int a = Math.round((1.0F - p) * 105.0F);
             if (a > 3) g.fill(x, y, x + w, y + Math.max(2, fullH / 3), (a << 24));
         }
     }
@@ -328,24 +328,24 @@ public final class SharedAnimationEngine {
         public void openFrom(int btnX, int btnY, int btnW, int btnH, int btnR) {
             this.sx = btnX; this.sy = btnY; this.sw = Math.max(12, btnW); this.sh = Math.max(10, btnH); this.sr = btnR;
             this.open = true;
-            if (!animsEnabled()) this.t = 1.0F;
+            if (!isMenuMode("btn_panel")) this.t = 1.0F;
         }
         public void close() {
             this.open = false;
-            if (!animsEnabled()) this.t = 0.0F;
+            if (!isMenuMode("btn_panel")) this.t = 0.0F;
         }
         public void step(float dt) {
             float target = open ? 1.0F : 0.0F;
-            if (!animsEnabled()) { t = target; return; }
+            if (!isMenuMode("btn_panel")) { t = target; return; }
             t += (target - t) * Math.min(1.0F, dt * 14.0F * animSpeed());
             if (Math.abs(target - t) < 0.002F) t = target;
         }
         public boolean isVisible() { return open || t > 0.02F; }
-        public float contentAlpha() { return clamp01((t - 0.22F) / 0.78F); }
+        public float contentAlpha() { return !isMenuMode("btn_panel") ? (open ? 1.0F : 0.0F) : clamp01((t - 0.22F) / 0.78F); }
 
         public int[] interpolateRect(int tx, int ty, int tw, int th, int tr) {
+            if (!isMenuMode("btn_panel") || sw <= 0 || sh <= 0) return new int[]{tx, ty, tw, th, tr};
             float e = easeOutCubic(t);
-            if (sw <= 0 || sh <= 0) return new int[]{tx, ty, tw, th, tr};
             int cx = Math.round(sx + (tx - sx) * e);
             int cy = Math.round(sy + (ty - sy) * e);
             int cw = Math.round(sw + (tw - sw) * e);
@@ -362,7 +362,7 @@ public final class SharedAnimationEngine {
         private final Map<String, Float> timers = new HashMap<String, Float>();
 
         public void trigger(String key) {
-            if (!animsEnabled()) return;
+            if (!isBarMode("3d_flip")) return;
             timers.put(key, Float.valueOf(0.001F));
         }
         public void step(float dt) {
@@ -375,21 +375,21 @@ public final class SharedAnimationEngine {
                 else e.setValue(Float.valueOf(nv));
             }
         }
-        public boolean isFlipping(String key) { return timers.containsKey(key); }
+        public boolean isFlipping(String key) { return isBarMode("3d_flip") && timers.containsKey(key); }
         public float progress(String key) { Float f = timers.get(key); return f != null ? f.floatValue() : 1.0F; }
         public int flippedGlowColor(float t) {
             return ClientState.lerpColor(0xFFA855F7, 0xFF22D3EE, clamp01((t - 0.45F) / 0.55F));
         }
         public void drawModIconFlipped(UiBridge.UiDraw g, String key, String modId, int x, int y, float scale, int normalCol) {
             Float f = timers.get(key);
-            if (f == null || !animsEnabled()) {
+            if (f == null || !isBarMode("3d_flip")) {
                 g.drawModIcon(modId, x, y, scale, normalCol);
                 return;
             }
             float t = f.floatValue();
             double theta = t * Math.PI;
             float sx = Math.max(0.08F, Math.abs((float) Math.cos(theta)));
-            float sy = 1.0F + (float) Math.sin(theta) * 0.16F;
+            float sy = 1.0F + (float) Math.sin(theta) * 0.14F;
             float cx = x + 8.0F * scale, cy = y + 8.0F * scale;
             boolean backFace = t >= 0.48F;
             int col = backFace ? flippedGlowColor(t) : normalCol;
@@ -408,9 +408,16 @@ public final class SharedAnimationEngine {
         private int col = 0xFF22D3EE;
         private boolean init = false;
 
+        public void syncAnchor(float ax, float ay, int color) {
+            this.col = color;
+            if (!init) {
+                this.sx = ax; this.sy = ay; this.ex = ax; this.ey = ay;
+                this.t = 1.0F; this.fadeAfter = 0.0F; this.init = true;
+            }
+        }
         public void moveTo(float nx, float ny, int color) {
             this.col = color;
-            if (!init || !animsEnabled()) {
+            if (!init || !isBarMode("glow_trail")) {
                 this.sx = nx; this.sy = ny; this.ex = nx; this.ey = ny;
                 this.t = 1.0F; this.fadeAfter = 0.0F; this.init = true;
                 return;
@@ -424,79 +431,95 @@ public final class SharedAnimationEngine {
             this.fadeAfter = 1.0F;
         }
         public void step(float dt) {
-            if (t < 1.0F) {
-                t = Math.min(1.0F, t + dt * 4.4F * animSpeed());
-            } else if (fadeAfter > 0.0F) {
-                fadeAfter = Math.max(0.0F, fadeAfter - dt * 3.8F * animSpeed());
-            }
+            if (t < 1.0F) t = Math.min(1.0F, t + dt * 4.2F * animSpeed());
+            else if (fadeAfter > 0.0F) fadeAfter = Math.max(0.0F, fadeAfter - dt * 3.8F * animSpeed());
         }
         public void render(UiBridge.UiDraw g) {
-            if (!init || !animsEnabled() || (t >= 1.0F && fadeAfter <= 0.01F)) return;
-            int nodes = 13;
+            if (!init || !isBarMode("glow_trail") || (t >= 1.0F && fadeAfter <= 0.01F)) return;
+            int nodes = 12;
             float headT = easeOutCubic(t);
             float dx = ex - sx, dy = ey - sy;
-            float arcH = Math.min(18.0F, Math.max(4.0F, (float) Math.hypot(dx, dy) * 0.14F));
+            float arcH = Math.min(16.0F, Math.max(3.0F, (float) Math.hypot(dx, dy) * 0.12F));
+            int tailTint = ClientState.brightenArgb(col, 40);
             for (int i = nodes; i >= 0; i--) {
                 float u = Math.max(0.0F, headT - i * 0.042F);
                 float px = sx + dx * u;
                 float py = sy + dy * u - (float) Math.sin(u * Math.PI) * arcH;
                 float tailFade = (1.0F - i / (float) (nodes + 1)) * (t < 1.0F ? 1.0F : fadeAfter);
-                float rad = (1.6F + (1.0F - i / (float) nodes) * 3.2F);
-                int nodeCol = ClientState.lerpColor(col, 0xFFA855F7, i / (float) nodes);
+                float rad = (1.5F + (1.0F - i / (float) nodes) * 2.8F);
+                int nodeCol = ClientState.lerpColor(col, tailTint, i / (float) nodes);
                 g.drawGlowOrb(px, py, rad, nodeCol, tailFade * 0.78F);
             }
         }
     }
 
     // =========================================================================
-    // 9. PARTICLE GATHER: Old icon bursts into particles & forms the new icon
+    // 9. PARTICLE GATHER: Old button dissolves into particles & reforms on new
     // =========================================================================
     public static final class ParticleGatherState {
-        private static final int COUNT = 26;
+        private static final int COLS = 6, ROWS = 3, COUNT = COLS * ROWS;
         private final float[] ox = new float[COUNT], oy = new float[COUNT];
         private final float[] cx = new float[COUNT], cy = new float[COUNT];
         private final float[] tx = new float[COUNT], ty = new float[COUNT];
-        private final int[] cols = new int[COUNT];
         private float t = 1.0F;
-        private float lastX, lastY;
-        private boolean hasLast = false;
-        private final Random rng = new Random(90210L);
+        private float anchorX, anchorY, anchorW = 24.0F, anchorH = 16.0F;
+        private int col1 = 0xFF22D3EE, col2 = 0xFFFFFFFF;
+        private boolean hasAnchor = false;
 
-        public void transitionTo(float nx, float ny, int c1, int c2) {
-            if (!hasLast || !animsEnabled()) {
-                lastX = nx; lastY = ny; hasLast = true; t = 1.0F; return;
+        public void syncAnchor(float x, float y, float w, float h) {
+            if (!hasAnchor || (t >= 1.0F && Math.hypot(x - anchorX, y - anchorY) > 1.0F)) {
+                anchorX = x; anchorY = y; anchorW = Math.max(8.0F, w); anchorH = Math.max(6.0F, h);
+                hasAnchor = true;
             }
-            if (Math.hypot(nx - lastX, ny - lastY) < 2.0F) return;
-            float sx0 = lastX, sy0 = lastY;
-            lastX = nx; lastY = ny;
-            for (int i = 0; i < COUNT; i++) {
-                double a = (i / (double) COUNT) * Math.PI * 2.0 + rng.nextDouble() * 0.4;
-                float burstR = 14.0F + rng.nextFloat() * 24.0F;
-                ox[i] = sx0 + (float) Math.cos(a) * 4.0F;
-                oy[i] = sy0 + (float) Math.sin(a) * 4.0F;
-                cx[i] = (sx0 + nx) * 0.5F + (float) Math.cos(a) * burstR * 1.4F;
-                cy[i] = (sy0 + ny) * 0.5F + (float) Math.sin(a) * burstR * 1.4F;
-                tx[i] = nx + (float) Math.cos(a) * 5.0F;
-                ty[i] = ny + (float) Math.sin(a) * 5.0F;
-                cols[i] = (i % 2 == 0) ? c1 : c2;
+        }
+
+        public void transitionTo(float nx, float ny, float nw, float nh, int accentCol) {
+            this.col1 = accentCol;
+            this.col2 = ClientState.brightenArgb(accentCol, 55);
+            if (!hasAnchor || !isBarMode("particle_gather")) {
+                anchorX = nx; anchorY = ny; anchorW = Math.max(8.0F, nw); anchorH = Math.max(6.0F, nh);
+                hasAnchor = true;
+                t = 1.0F;
+                return;
+            }
+            if (Math.hypot((nx + nw * 0.5F) - (anchorX + anchorW * 0.5F), (ny + nh * 0.5F) - (anchorY + anchorH * 0.5F)) < 4.0F) return;
+
+            float sx0 = anchorX, sy0 = anchorY, sw0 = anchorW, sh0 = anchorH;
+            anchorX = nx; anchorY = ny; anchorW = Math.max(8.0F, nw); anchorH = Math.max(6.0F, nh);
+
+            int idx = 0;
+            for (int r = 0; r < ROWS; r++) {
+                float vr = (r + 0.5F) / ROWS;
+                for (int c = 0; c < COLS; c++) {
+                    float uc = (c + 0.5F) / COLS;
+                    ox[idx] = sx0 + sw0 * uc;
+                    oy[idx] = sy0 + sh0 * vr;
+                    tx[idx] = nx + nw * uc;
+                    ty[idx] = ny + nh * vr;
+                    float midX = (ox[idx] + tx[idx]) * 0.5F;
+                    float midY = (oy[idx] + ty[idx]) * 0.5F;
+                    float arc = ((r - 1) * 9.0F) + ((c % 2 == 0) ? -10.0F : 10.0F);
+                    cx[idx] = midX + (uc - 0.5F) * 14.0F;
+                    cy[idx] = midY + arc;
+                    idx++;
+                }
             }
             t = 0.0F;
         }
+
         public void step(float dt) {
-            if (t < 1.0F) t = Math.min(1.0F, t + dt * 2.35F * animSpeed());
+            if (t < 1.0F) t = Math.min(1.0F, t + dt * 2.6F * animSpeed());
         }
+
         public void render(UiBridge.UiDraw g) {
-            if (t >= 0.995F || !animsEnabled()) return;
+            if (t >= 0.995F || !isBarMode("particle_gather")) return;
             float e = easeInOutCubic(t);
             float inv = 1.0F - e;
+            float alpha = (float) Math.sin(t * Math.PI);
             for (int i = 0; i < COUNT; i++) {
                 float px = inv * inv * ox[i] + 2.0F * inv * e * cx[i] + e * e * tx[i];
                 float py = inv * inv * oy[i] + 2.0F * inv * e * cy[i] + e * e * ty[i];
-                float alpha = (float) Math.sin(t * Math.PI);
-                g.drawGlowOrb(px, py, 1.8F + (1.0F - Math.abs(t - 0.5F) * 2.0F) * 1.4F, cols[i], alpha);
-            }
-            if (t > 0.78F) {
-                g.drawGlowOrb(lastX, lastY, 10.0F * (1.0F - (t - 0.78F) / 0.22F), cols[0], 0.55F);
+                g.drawGlowOrb(px, py, 2.0F, (i % 2 == 0) ? col1 : col2, Math.max(0.25F, alpha));
             }
         }
     }
@@ -518,26 +541,29 @@ public final class SharedAnimationEngine {
             }
         }
         public void pluck(float tapAtX, float newBeadX) {
+            if (!isBarMode("elastic_string")) {
+                this.beadX = newBeadX; this.targetBeadX = newBeadX; this.slideT = 1.0F;
+                return;
+            }
             this.tapX = tapAtX;
             this.oldBeadX = this.beadX;
             this.targetBeadX = newBeadX;
             this.pluckAge = 0.0F;
-            this.slideT = animsEnabled() ? 0.0F : 1.0F;
-            if (!animsEnabled()) this.beadX = newBeadX;
+            this.slideT = 0.0F;
         }
         public void step(float dt) {
             if (!init) return;
             pluckAge += dt;
             if (slideT < 1.0F) {
                 slideT = Math.min(1.0F, slideT + dt * 4.5F * animSpeed());
-                beadX = oldBeadX + (targetBeadX - oldBeadX) * easeOutBack(slideT);
+                beadX = oldBeadX + (targetBeadX - oldBeadX) * easeOutCubic(slideT);
             } else {
                 beadX = targetBeadX;
             }
         }
         public void render(UiBridge.UiDraw g) {
-            if (!init || barX1 <= barX0 + 8.0F || !animsEnabled()) return;
-            float amp = (pluckAge < 1.3F) ? (6.5F * (float) Math.exp(-4.8 * pluckAge) * (float) Math.sin(24.0 * pluckAge)) : 0.0F;
+            if (!init || barX1 <= barX0 + 8.0F || !isBarMode("elastic_string")) return;
+            float amp = (pluckAge < 1.2F) ? (6.5F * (float) Math.exp(-5.0 * pluckAge) * (float) Math.sin(24.0 * pluckAge)) : 0.0F;
             int segs = 18;
             float len = barX1 - barX0;
             float spread = Math.max(18.0F, len * 0.22F);
@@ -548,7 +574,7 @@ public final class SharedAnimationEngine {
                 float dx = px - (slideT < 1.0F ? beadX : tapX);
                 float disp = amp * edgeEnv * (float) Math.exp(-(dx * dx) / (2.0 * spread * spread));
                 int nx = Math.round(px), ny = Math.round(stringY + disp);
-                g.drawLine(prevX, prevY, nx, ny, 1, ClientState.withAlpha(col, 145));
+                g.drawLine(prevX, prevY, nx, ny, 1, ClientState.withAlpha(col, 150));
                 prevX = nx; prevY = ny;
             }
             float bdx = beadX - (slideT < 1.0F ? beadX : tapX);
@@ -564,13 +590,13 @@ public final class SharedAnimationEngine {
         private float side = 0.0F, age = 10.0F;
 
         public void tap(float tapX, float barCenterX, float barHalfWidth) {
-            if (!animsEnabled()) return;
+            if (!isBarMode("seesaw_tilt")) return;
             this.side = Math.max(-1.0F, Math.min(1.0F, (tapX - barCenterX) / Math.max(10.0F, barHalfWidth)));
             this.age = 0.0F;
         }
         public void step(float dt) { if (age < 2.0F) age += dt; }
         public float currentAngleRad() {
-            if (!animsEnabled() || age >= 0.9F) return 0.0F;
+            if (!isBarMode("seesaw_tilt") || age >= 0.9F) return 0.0F;
             return side * 0.036F * (float) Math.exp(-6.5 * age) * (float) Math.cos(15.5 * age);
         }
         public boolean push(UiBridge.UiDraw g, float pivotX, float pivotY) {
@@ -590,7 +616,7 @@ public final class SharedAnimationEngine {
         private final Map<String, Float> timers = new HashMap<String, Float>();
 
         public void spin(String key) {
-            if (!animsEnabled()) return;
+            if (!isBarMode("slot_reel")) return;
             timers.put(key, Float.valueOf(0.001F));
         }
         public void step(float dt) {
@@ -598,19 +624,19 @@ public final class SharedAnimationEngine {
             Iterator<Map.Entry<String, Float>> it = timers.entrySet().iterator();
             while (it.hasNext()) {
                 Map.Entry<String, Float> e = it.next();
-                float nv = e.getValue().floatValue() + dt * 2.2F * animSpeed();
+                float nv = e.getValue().floatValue() + dt * 2.4F * animSpeed();
                 if (nv >= 1.0F) it.remove();
                 else e.setValue(Float.valueOf(nv));
             }
         }
         public void drawReelingModIcon(UiBridge.UiDraw g, String key, String modId, int x, int y, int boxSz, float scale, int col, int accent) {
             Float f = timers.get(key);
-            if (f == null || !animsEnabled()) {
+            if (f == null || !isBarMode("slot_reel")) {
                 g.drawModIcon(modId, x, y, scale, col);
                 return;
             }
             float t = f.floatValue();
-            float spinPos = (1.0F - easeOutBack(t)) * 3.0F * boxSz;
+            float spinPos = (1.0F - easeOutCubic(t)) * 3.0F * boxSz;
             g.enableScissor(x - 1, y - 1, x + boxSz + 1, y + boxSz + 1);
             try {
                 float off = spinPos % boxSz;
@@ -623,8 +649,8 @@ public final class SharedAnimationEngine {
         }
         public float textReelOffsetY(String key, int rowH) {
             Float f = timers.get(key);
-            if (f == null || !animsEnabled()) return 0.0F;
-            return (1.0F - easeOutBack(f.floatValue())) * rowH * 0.9F;
+            if (f == null || !isBarMode("slot_reel")) return 0.0F;
+            return (1.0F - easeOutCubic(f.floatValue())) * rowH * 0.85F;
         }
     }
 }

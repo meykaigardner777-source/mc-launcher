@@ -300,11 +300,14 @@ public class SharedWorldMap {
             g.text(camBadge, sw - cbw - 81, sby + 5, ClientState.UI_TEXT, false);
         }
 
-        btn(g, sw - 80, sby, 18, 18, "+", 0xFF161622, ClientState.UI_TEXT, mx, my, false);
-        btn(g, sw - 58, sby, 18, 18, "-", 0xFF161622, ClientState.UI_TEXT, mx, my, false);
+        boolean showGooey = SharedAnimationEngine.isMenuMode("gooey");
+        int zShift = showGooey ? 32 : 0;
+        btn(g, sw - 48 - zShift, sby, 18, 18, "+", 0xFF161622, ClientState.UI_TEXT, mx, my, false);
+        btn(g, sw - 26 - zShift, sby, 18, 18, "-", 0xFF161622, ClientState.UI_TEXT, mx, my, false);
 
-        // Gooey Quick-Action FAB in bottom-right corner
-        mapGooeyFab.renderOrClick(g, sw - 22, sh - 18, 12, 10, true, mx, my, false, accent, accentFg);
+        if (showGooey) {
+            mapGooeyFab.renderOrClick(g, sw - 22, sh - 18, 12, 10, true, mx, my, false, accent, accentFg);
+        }
 
         if (SharedChatFeatures.isShareModalOpen()) SharedChatFeatures.renderShareModal(g, d, sw, sh, mx, my);
         else if (cmdPalette.isOpen()) cmdPalette.render(g, sw, sh, mx, my, cmdHost(null));
@@ -370,7 +373,8 @@ public class SharedWorldMap {
         this.lastSw = Math.max(1, sw);
         this.lastSh = Math.max(1, sh);
         int accent = ClientState.getAccentColor(), accentFg = ClientState.getAccentFg();
-        if (btn == 0) {
+        boolean showGooey = SharedAnimationEngine.isMenuMode("gooey");
+        if (btn == 0 && showGooey) {
             String fabPick = mapGooeyFab.renderOrClick(g, sw - 22, sh - 18, 12, 10, true, (int) mx, (int) my, true, accent, accentFg);
             if (fabPick != null) {
                 if ("gm_wp".equals(fabPick)) {
@@ -401,8 +405,9 @@ public class SharedWorldMap {
             return true;
         }
         int sby = sh - 24;
-        if (btn == 0 && btn(g, sw - 80, sby, 18, 18, "+", 0, 0, (int) mx, (int) my, true)) { mouseScrolled(g, 1.0); return true; }
-        if (btn == 0 && btn(g, sw - 58, sby, 18, 18, "-", 0, 0, (int) mx, (int) my, true)) { mouseScrolled(g, -1.0); return true; }
+        int zShift = showGooey ? 32 : 0;
+        if (btn == 0 && btn(g, sw - 48 - zShift, sby, 18, 18, "+", 0, 0, (int) mx, (int) my, true)) { mouseScrolled(g, 1.0); return true; }
+        if (btn == 0 && btn(g, sw - 26 - zShift, sby, 18, 18, "-", 0, 0, (int) mx, (int) my, true)) { mouseScrolled(g, -1.0); return true; }
         if (btn == 0 && wpPopupOpen && drawOrHandleQuickWpBar(g, d, sw, (int) mx, (int) my, true, accent, accentFg)) {
             return true;
         }

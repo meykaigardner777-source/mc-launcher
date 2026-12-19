@@ -137,7 +137,11 @@ public class SharedModMenu {
     private final SharedAnimationEngine.ButtonPanelMorph accFormMorph = new SharedAnimationEngine.ButtonPanelMorph();
     private final SharedAnimationEngine.Flip3DState flip3d = new SharedAnimationEngine.Flip3DState();
     private final SharedAnimationEngine.GlowTrailState sidebarGlowTrail = new SharedAnimationEngine.GlowTrailState();
-    private final SharedAnimationEngine.ParticleGatherState particleGather = new SharedAnimationEngine.ParticleGatherState();
+    private final SharedAnimationEngine.ParticleGatherState sidebarParticles = new SharedAnimationEngine.ParticleGatherState();
+    private final SharedAnimationEngine.ParticleGatherState tabParticles = new SharedAnimationEngine.ParticleGatherState();
+    private String ddOpenKey = null, ddModId = null, ddModField = null;
+    private String[] ddOptions = null;
+    private int ddX = 0, ddY = 0, ddW = 120;
     private final SharedAnimationEngine.ElasticStringState tabElasticString = new SharedAnimationEngine.ElasticStringState();
     private final SharedAnimationEngine.SeesawTiltState tabSeesawTilt = new SharedAnimationEngine.SeesawTiltState();
     private final SharedAnimationEngine.SeesawTiltState topBarSeesaw = new SharedAnimationEngine.SeesawTiltState();
@@ -206,7 +210,8 @@ public class SharedModMenu {
         accFormMorph.step(frameDt);
         flip3d.step(frameDt);
         sidebarGlowTrail.step(frameDt);
-        particleGather.step(frameDt);
+        sidebarParticles.step(frameDt);
+        tabParticles.step(frameDt);
         tabElasticString.step(frameDt);
         tabSeesawTilt.step(frameDt);
         topBarSeesaw.step(frameDt);
@@ -221,7 +226,7 @@ public class SharedModMenu {
         float openT = anim ? Math.min(1.0F, ((now - openedNs) / 150_000_000.0F) * mult) : 1.0F;
         float ease = 1.0F - (float) Math.pow(1.0F - openT, 3);
         double menuScale = Math.max(0.70, Math.min(1.45, cfg.getDouble("ui_menu_scale", 1.0)));
-        float scale = (0.95F + 0.05F * ease) * (float) menuScale;
+        float scale = (float) menuScale;
         int umx = (int) Math.round((mx - sw / 2.0) / Math.max(0.5, scale) + sw / 2.0);
         int umy = (int) Math.round((my - sh / 2.0) / Math.max(0.5, scale) + sh / 2.0);
         int baseTintRgb = ClientState.getThemePanelRgb();
@@ -530,6 +535,7 @@ public class SharedModMenu {
     }
 
     public boolean handleEscape() {
+        if (ddOpenKey != null) { ddOpenKey = null; ddOptions = null; return true; }
         if (cmdPalette.isOpen()) { cmdPalette.close(); return true; }
         if (topKebab.isOpen()) { topKebab.close(); return true; }
         if (gooeyFab.isOpen()) { gooeyFab.close(); return true; }
@@ -557,7 +563,7 @@ public class SharedModMenu {
         editingTitleWidgetId = null; editingPauseWidgetId = null; titleTextFocused = false; modTextInputFocused = false; modTextFieldKey = ""; bgDropdownOpen = false; seedInputFocused = false;
         listeningKeyOptId = null; searchFocused = false; accountInputFocused = false; msaInputFocused = false; waypointInputFocused = false;
         wpAddPanelOpen = false; accAddPanelOpen = false; wpFormMorph.close(); accFormMorph.close();
-        topKebab.close(); gooeyFab.close();
+        topKebab.close(); gooeyFab.close(); ddOpenKey = null; ddOptions = null;
     }
 
     private ClientConfig.Waypoint findWaypoint(String id) {
@@ -566,7 +572,7 @@ public class SharedModMenu {
         return null;
     }
 
-    private void resetScroll() { scrollPhys.reset(); pageFadeT = 0.0F; foldDown.trigger(); }
+    private void resetScroll() { scrollPhys.reset(); pageFadeT = 1.0F; ddOpenKey = null; if (SharedAnimationEngine.isMenuMode("fold_down")) foldDown.trigger(); }
     private float animHover(String key, boolean hov) { Float p = hoverAnim.get(key); float cur = p != null ? p.floatValue() : 0.0F; cur = ClientConfig.get().getBool("ui_animations", true) ? (cur + ((hov ? 1.0F : 0.0F) - cur) * Math.min(1.0F, frameDt * 16.0F)) : (hov ? 1.0F : 0.0F); hoverAnim.put(key, Float.valueOf(cur)); return cur; }
     private float animPill(String key, boolean on) { Float p = pillAnim.get(key); float t = on ? 1.0F : 0.0F, cur = p != null ? p.floatValue() : t; cur = ClientConfig.get().getBool("ui_animations", true) ? (cur + (t - cur) * Math.min(1.0F, frameDt * 18.0F)) : t; pillAnim.put(key, Float.valueOf(cur)); return cur; }
 
@@ -603,15 +609,22 @@ public class SharedModMenu {
         if (isOneClient) handled = renderOneClientFrame(g, px, py, panelW, panelH, mx, my, click, actions, accent, accentFg, menuRad);
         else handled = renderClassicFrame(g, px, py, panelW, panelH, mx, my, click, actions, accent, accentFg, menuRad, layout);
 
-        // Gooey Menu Floating Quick-Action FAB (bottom-right of Mod Menu)
-        int fabX = px + panelW - 22, fabY = py + panelH - 22;
-        String gPick = gooeyFab.renderOrClick(g, fabX, fabY, 12, 10, true, mx, my, click, accent, accentFg);
-        if (click && gPick != null) { handleOverlayChoice(gPick); return true; }
+        // Dropdown overlay rendered on top of everything (unclipped)
+        if (renderDropdownOverlay(g, px, py, panelW, panelH, mx, my, click, accent, accentFg, menuRad)) return true;
 
-        // Top-right Kebab Popover (rendered on top so dots fly cleanly over the menu!)
-        int kebX = px + panelW - 48, kebY = py + 10;
-        String kPick = topKebab.renderOrClick(g, kebX, kebY, 18, 18, 146, true, mx, my, click, accent, menuRad);
-        if (click && kPick != null) { handleOverlayChoice(kPick); return true; }
+        // Gooey Menu Floating Quick-Action FAB ONLY when Gooey Menu animation is active
+        if (SharedAnimationEngine.isMenuMode("gooey")) {
+            int fabX = px + panelW - 22, fabY = py + panelH - 22;
+            String gPick = gooeyFab.renderOrClick(g, fabX, fabY, 12, 10, true, mx, my, click, accent, accentFg);
+            if (click && gPick != null) { handleOverlayChoice(gPick); return true; }
+        }
+
+        // Top-right Kebab Popover ONLY when Kebab Popover animation is active
+        if (SharedAnimationEngine.isMenuMode("kebab")) {
+            int kebX = px + panelW - 48, kebY = py + 10;
+            String kPick = topKebab.renderOrClick(g, kebX, kebY, 18, 18, 146, true, mx, my, click, accent, menuRad);
+            if (click && kPick != null) { handleOverlayChoice(kPick); return true; }
+        }
 
         return handled;
     }
@@ -637,7 +650,7 @@ public class SharedModMenu {
                 g.text("x", closeX + 6, closeY + 5, closeHov ? 0xFFFFFFFF : ClientState.UI_TEXT_MUTED, false);
             } else if (closeHov) { g.playClickSound(); listeningKeyOptId = null; cfg.save(); if (actions != null) actions.closeMenu(); return true; }
 
-            int ehW = 58, ehX = closeX - ehW - 26;
+            int ehW = 58, ehX = closeX - ehW - (SharedAnimationEngine.isMenuMode("kebab") ? 26 : 6);
             if (drawBtn(g, "btn_edithud", ehX, py + 9, ehW, 20, Math.max(2, menuRad / 2), "Edit HUD", accent, accentFg, true, mx, my, click)) {
                 topBarSeesaw.tap(mx, px + panelW * 0.5F, panelW * 0.5F);
                 listeningKeyOptId = null; if (actions != null) actions.openHudEditor(); return true;
@@ -655,8 +668,9 @@ public class SharedModMenu {
                 for (int i = 0; i < cats.length; i++) {
                     int by = py + topH + 8 + i * 24; if (by + 20 > py + panelH - 6) break;
                     boolean sel = editingModId == null && editingWaypointId == null && editingTitleWidgetId == null && editingPauseWidgetId == null && activeMenu.equals(cats[i][0]);
+                    if (!click && sel) sidebarParticles.syncAnchor(px + 10, by, sideW - 6, 20);
                     if (drawBtn(g, "sb_" + cats[i][0], px + 10, by, sideW - 6, 20, Math.max(2, menuRad / 2), cats[i][1], sel ? ClientState.withAlpha(accent, 45) : 0x00000000, sel ? ClientState.UI_TEXT : ClientState.UI_TEXT_MUTED, false, mx, my, click)) {
-                        particleGather.transitionTo(px + 48, by + 10, accent, 0xFFA855F7);
+                        sidebarParticles.transitionTo(px + 10, by, sideW - 6, 20, accent);
                         activeMenu = cats[i][0]; clearSubEdits(); resetScroll(); return true;
                     }
                 }
@@ -667,6 +681,7 @@ public class SharedModMenu {
                     String id = cats[i][0], lbl = cats[i][1]; int bw = g.textWidth(lbl) + 8; if (navX + bw > navRight) break;
                     boolean sel = (editingModId == null && editingWaypointId == null && editingTitleWidgetId == null && editingPauseWidgetId == null) && activeMenu.equals(id), hov = mx >= navX && mx <= navX + bw && my >= py + 9 && my <= py + 29;
                     if (!click) {
+                        if (sel) sidebarParticles.syncAnchor(navX, py + 9, bw, 20);
                         float ht = animHover("nav_" + id, hov);
                         int bg = sel ? ClientState.withAlpha(accent, 40) : ClientState.lerpColor(0x00000000, 0x22FFFFFF, ht), brd = sel ? accent : ClientState.lerpColor(0x00000000, ClientState.UI_BORDER, ht);
                         if ((bg >>> 24) > 4 || (brd >>> 24) > 4) g.drawGlassCard(navX, py + 9, bw, 20, Math.max(2, menuRad / 2), bg, brd);
@@ -674,13 +689,13 @@ public class SharedModMenu {
                     } else if (hov) {
                         g.playClickSound();
                         topBarSeesaw.tap(mx, px + panelW * 0.5F, panelW * 0.5F);
-                        particleGather.transitionTo(navX + bw * 0.5F, py + 19, accent, 0xFFA855F7);
+                        sidebarParticles.transitionTo(navX, py + 9, bw, 20, accent);
                         activeMenu = id; clearSubEdits(); resetScroll(); return true;
                     }
                     navX += bw + 2;
                 }
             }
-            particleGather.render(g);
+            sidebarParticles.render(g);
             return renderActiveContent(g, cx, cy, cw, ch, mx, my, click, accent, accentFg, menuRad, "palette".equals(layout));
         } finally {
             topBarSeesaw.pop(g, hdrTilt);
@@ -741,7 +756,7 @@ public class SharedModMenu {
         }
         if (!click) {
             sidebarGlowTrail.render(g);
-            particleGather.render(g);
+            sidebarParticles.render(g);
         }
 
         int acX = px + 8, acY = py + panelH - accCardH - 6, acW = sideW - 14;
@@ -785,17 +800,22 @@ public class SharedModMenu {
             if (!click) { if (closeHov) { hoveredTooltip = "Close Menu (ESC)"; g.drawRoundedRect(closeX, py + 10, 18, 18, 4, ClientState.UI_DANGER); } g.text("x", closeX + 6, py + 15, closeHov ? 0xFFFFFFFF : ClientState.UI_TEXT_MUTED, false); }
             else if (closeHov) { g.playClickSound(); listeningKeyOptId = null; ClientConfig.get().save(); if (actions != null) actions.closeMenu(); return true; }
 
-            int layX = closeX - 60;
+            boolean showKebab = SharedAnimationEngine.isMenuMode("kebab");
+            boolean showPaletteBtn = SharedAnimationEngine.isMenuMode("palette");
+            int layX = closeX - (showKebab ? 60 : 38);
             if (mx >= layX && mx <= layX + 34 && my >= py + 10 && my <= py + 28) hoveredTooltip = "Switch Menu Layout Mode";
             if (drawBtn(g, "1c_lay", layX, py + 10, 34, 18, 5, "MOD", 0xFF191922, ClientState.UI_TEXT_MUTED, false, mx, my, click)) {
                 topBarSeesaw.tap(mx, cx + cw * 0.5F, cw * 0.5F);
                 ClientConfig.get().setOption("ui_menu_layout", "topbar"); return true;
             }
-            int cmdBtnX = layX - 36;
-            if (mx >= cmdBtnX && mx <= cmdBtnX + 32 && my >= py + 10 && my <= py + 28) hoveredTooltip = "Command Palette (Ctrl+K)";
-            if (drawBtn(g, "1c_cmd", cmdBtnX, py + 10, 32, 18, 5, "K>", 0xFF1A1E2E, accent, false, mx, my, click)) {
-                topBarSeesaw.tap(mx, cx + cw * 0.5F, cw * 0.5F);
-                cmdPalette.toggle(); return true;
+            int cmdBtnX = layX;
+            if (showPaletteBtn) {
+                cmdBtnX = layX - 36;
+                if (mx >= cmdBtnX && mx <= cmdBtnX + 32 && my >= py + 10 && my <= py + 28) hoveredTooltip = "Command Palette (Ctrl+K)";
+                if (drawBtn(g, "1c_cmd", cmdBtnX, py + 10, 32, 18, 5, "K>", 0xFF1A1E2E, accent, false, mx, my, click)) {
+                    topBarSeesaw.tap(mx, cx + cw * 0.5F, cw * 0.5F);
+                    cmdPalette.toggle(); return true;
+                }
             }
 
             boolean showModTools = editingModId == null && editingWaypointId == null && editingTitleWidgetId == null && editingPauseWidgetId == null
@@ -1300,7 +1320,7 @@ public class SharedModMenu {
     }
 
     private boolean drawAnimatedTabStrip(UiBridge.UiDraw g, String stripId, String[][] tabs, String activeId, int x, int y, int maxW, int mx, int my, boolean click, int accent, int menuRad) {
-        boolean tilt = SharedAnimationEngine.useBarFeature("seesaw_tilt", "seesaw_tilt") && tabSeesawTilt.push(g, x + maxW * 0.5F, y + 9.5F);
+        boolean tilt = SharedAnimationEngine.isBarMode("seesaw_tilt") && tabSeesawTilt.push(g, x + maxW * 0.5F, y + 9.5F);
         try {
             int tx = x;
             float activeCx = x + 30;
@@ -1308,37 +1328,50 @@ public class SharedModMenu {
                 int tw = g.textWidth(tabs[i][1]) + 12;
                 if (tx + tw > x + maxW) break;
                 boolean sel = activeId.equals(tabs[i][0]);
-                if (sel) activeCx = tx + tw * 0.5F;
-                if (drawBtn(g, stripId + "_" + tabs[i][0], tx, y, tw, 19, Math.max(2, menuRad / 2), tabs[i][1], sel ? ClientState.withAlpha(accent, 44) : 0xFF16161E, sel ? accent : ClientState.UI_TEXT_MUTED, false, mx, my, click)) {
-                    tabSeesawTilt.tap(mx, x + maxW * 0.5F, maxW * 0.5F);
-                    tabElasticString.pluck(tx + tw * 0.5F, tx + tw * 0.5F);
-                    sidebarGlowTrail.moveTo(tx + tw * 0.5F, y + 9.5F, accent);
-                    particleGather.transitionTo(tx + tw * 0.5F, y + 9.5F, accent, 0xFFA855F7);
-                    flip3d.trigger(stripId + "_" + tabs[i][0]);
-                    if ("sky_tabs".equals(stripId)) skySubTab = tabs[i][0];
-                    else if ("set_tabs".equals(stripId)) settingsSubTab = tabs[i][0];
-                    else if ("mod_tabs".equals(stripId)) inspectorTab = tabs[i][0];
-                    else if ("amb_tabs".equals(stripId)) ambientSubTab = tabs[i][0];
-                    else if ("chat_tabs".equals(stripId)) chatSubTab = tabs[i][0];
-                    resetScroll();
-                    return true;
+                if (sel) {
+                    activeCx = tx + tw * 0.5F;
+                    if (!click) tabParticles.syncAnchor(tx, y, tw, 19);
                 }
-                if (!click && sel) {
-                    int irad = Math.max(2, menuRad / 2);
-                    g.drawRoundedOutline(tx, y, tw, 19, irad, 1, "solid", ClientState.withAlpha(accent, 115), ClientState.withAlpha(accent, 115));
-                    g.enableScissor(tx, y + 16, tx + tw, y + 19);
-                    g.drawRoundedRect(tx, y, tw, 19, irad, accent);
-                    g.disableScissor();
+                String tKey = stripId + "_" + tabs[i][0];
+                boolean flip = !click && flip3d.isFlipping(tKey);
+                float ft = flip3d.progress(tKey);
+                int fCol = flip && ft >= 0.48F ? flip3d.flippedGlowColor(ft) : (sel ? accent : ClientState.UI_TEXT_MUTED);
+                float rOff = slotReel.textReelOffsetY(tKey, 16);
+                if (flip) g.pushTransformMatrix(tx + tw * 0.5F, y + 9.5F, 0.0F, Math.max(0.10F, Math.abs((float) Math.cos(ft * Math.PI))), 1.0F);
+                else if (!click && Math.abs(rOff) > 0.2F) g.pushTransform(0.0F, rOff, 1.0F);
+                try {
+                    if (drawBtn(g, tKey, tx, y, tw, 19, Math.max(2, menuRad / 2), tabs[i][1], sel ? ClientState.withAlpha(fCol, 44) : 0xFF16161E, fCol, false, mx, my, click)) {
+                        tabSeesawTilt.tap(mx, x + maxW * 0.5F, maxW * 0.5F);
+                        tabElasticString.pluck(tx + tw * 0.5F, tx + tw * 0.5F);
+                        sidebarGlowTrail.moveTo(tx + tw * 0.5F, y + 9.5F, accent);
+                        tabParticles.transitionTo(tx, y, tw, 19, accent);
+                        flip3d.trigger(tKey);
+                        slotReel.spin(tKey);
+                        if ("sky_tabs".equals(stripId)) skySubTab = tabs[i][0];
+                        else if ("set_tabs".equals(stripId)) settingsSubTab = tabs[i][0];
+                        else if ("mod_tabs".equals(stripId)) inspectorTab = tabs[i][0];
+                        else if ("amb_tabs".equals(stripId)) ambientSubTab = tabs[i][0];
+                        else if ("chat_tabs".equals(stripId)) chatSubTab = tabs[i][0];
+                        resetScroll();
+                        return true;
+                    }
+                    if (!click && sel) {
+                        int irad = Math.max(2, menuRad / 2);
+                        g.drawRoundedOutline(tx, y, tw, 19, irad, 1, "solid", ClientState.withAlpha(fCol, 115), ClientState.withAlpha(fCol, 115));
+                        g.enableScissor(tx, y + 16, tx + tw, y + 19);
+                        g.drawRoundedRect(tx, y, tw, 19, irad, fCol);
+                        g.disableScissor();
+                    }
+                } finally {
+                    if (flip || (!click && Math.abs(rOff) > 0.2F)) g.popTransform();
                 }
                 tx += tw + 4;
             }
             if (!click && tx > x) {
                 tabElasticString.updateBounds(x + 2, tx - 4, y - 2, activeCx, accent);
-                if (SharedAnimationEngine.useBarFeature("elastic_string", "elastic_string")) {
-                    tabElasticString.render(g);
-                }
-                if (SharedAnimationEngine.useBarFeature("glow_trail", "none")) sidebarGlowTrail.render(g);
-                if (SharedAnimationEngine.useBarFeature("particle_gather", "none")) particleGather.render(g);
+                tabElasticString.render(g);
+                sidebarGlowTrail.render(g);
+                tabParticles.render(g);
             }
             return false;
         } finally {
@@ -1363,9 +1396,10 @@ public class SharedModMenu {
             g.playClickSound(); cfg.setOption("wp_hide_coords", Boolean.valueOf(!globalHide)); return true;
         }
 
-        // Button to Panel morph: "+ New WP" button grows into creator bar
+        // Button to Panel morph (only collapses to button when btn_panel is chosen, otherwise clean direct input bar!)
         int addY = cy + 40;
-        if (!wpAddPanelOpen && !wpFormMorph.isVisible()) {
+        boolean wpMorphMode = SharedAnimationEngine.isMenuMode("btn_panel");
+        if (wpMorphMode && !wpAddPanelOpen && !wpFormMorph.isVisible()) {
             if (drawBtn(g, "wp_open_morph", cx, addY, 108, 22, Math.max(3, menuRad / 2), "+ New Waypoint", accent, accentFg, true, mx, my, click)) {
                 wpAddPanelOpen = true; waypointInputFocused = true;
                 wpFormMorph.openFrom(cx, addY, 108, 22, Math.max(3, menuRad / 2));
@@ -1376,16 +1410,17 @@ public class SharedModMenu {
                 return true;
             }
         } else {
-            int[] mr = wpFormMorph.interpolateRect(cx, addY, cw, 24, Math.max(4, menuRad / 2));
+            int[] mr = wpMorphMode ? wpFormMorph.interpolateRect(cx, addY, cw, 24, Math.max(4, menuRad / 2)) : new int[]{cx, addY, cw, 24, Math.max(4, menuRad / 2)};
+            float wpAlpha = wpMorphMode ? wpFormMorph.contentAlpha() : 1.0F;
             if (!click) {
                 g.drawGlassCard(mr[0], mr[1], mr[2], mr[3], mr[4], 0xFF141724, accent);
-                if (wpFormMorph.contentAlpha() > 0.15F) {
+                if (wpAlpha > 0.15F) {
                     g.enableScissor(mr[0] + 2, mr[1], mr[0] + mr[2] - 2, mr[1] + mr[3]);
                     int inW = cw - 122;
                     g.drawGlassCard(cx + 3, addY + 2, inW, 20, 4, ClientState.UI_INPUT, waypointInputFocused ? accent : ClientState.UI_BORDER);
                     g.text(waypointNameInput.isEmpty() ? (waypointInputFocused ? "_" : "Type waypoint name...") : (waypointNameInput + (waypointInputFocused ? "_" : "")), cx + 9, addY + 8, waypointNameInput.isEmpty() ? ClientState.UI_TEXT_DIM : ClientState.UI_TEXT, false);
                     drawBtn(g, "wp_save_here", cx + inW + 7, addY + 2, 82, 20, 4, "Save Here", accent, accentFg, true, mx, my, false);
-                    drawBtn(g, "wp_cancel_m", cx + cw - 28, addY + 2, 24, 20, 4, "x", 0xFF3B1A1E, 0xFFFFFFFF, false, mx, my, false);
+                    if (SharedAnimationEngine.isMenuMode("btn_panel")) drawBtn(g, "wp_cancel_m", cx + cw - 28, addY + 2, 24, 20, 4, "x", 0xFF3B1A1E, 0xFFFFFFFF, false, mx, my, false);
                     g.disableScissor();
                 }
             } else {
@@ -1397,7 +1432,7 @@ public class SharedModMenu {
                     cfg.addWaypointAt(waypointNameInput.trim(), ClientState.getPlayerX(), ClientState.getPlayerY(), ClientState.getPlayerZ(), ClientState.getPlayerDim(), curW);
                     waypointNameInput = ""; waypointInputFocused = false; wpAddPanelOpen = false; wpFormMorph.close(); return true;
                 }
-                if (drawBtn(g, "wp_cancel_m", cx + cw - 28, addY + 2, 24, 20, 4, "x", 0xFF3B1A1E, 0xFFFFFFFF, false, mx, my, true)) {
+                if (SharedAnimationEngine.isMenuMode("btn_panel") && drawBtn(g, "wp_cancel_m", cx + cw - 28, addY + 2, 24, 20, 4, "x", 0xFF3B1A1E, 0xFFFFFFFF, false, mx, my, true)) {
                     waypointInputFocused = false; wpAddPanelOpen = false; wpFormMorph.close(); return true;
                 }
             }
@@ -1603,25 +1638,27 @@ public class SharedModMenu {
             return true;
         }
 
-        // Button to Panel morph for "+ Add Offline Alt"
+        // Button to Panel morph (only collapses to button when btn_panel is chosen!)
         int addY = cy + 68;
-        if (!accAddPanelOpen && !accFormMorph.isVisible()) {
+        boolean accMorphMode = SharedAnimationEngine.isMenuMode("btn_panel");
+        if (accMorphMode && !accAddPanelOpen && !accFormMorph.isVisible()) {
             if (drawBtn(g, "acc_open_morph", cx, addY, 126, 20, Math.max(3, menuRad / 2), "+ Add Offline Alt", accent, accentFg, true, mx, my, click)) {
                 accAddPanelOpen = true; accountInputFocused = true;
                 accFormMorph.openFrom(cx, addY, 126, 20, Math.max(3, menuRad / 2));
                 return true;
             }
         } else {
-            int[] mr = accFormMorph.interpolateRect(cx, addY, cw, 22, Math.max(3, menuRad / 2));
+            int[] mr = accMorphMode ? accFormMorph.interpolateRect(cx, addY, cw, 22, Math.max(3, menuRad / 2)) : new int[]{cx, addY, cw, 22, Math.max(3, menuRad / 2)};
+            float accAlpha = accMorphMode ? accFormMorph.contentAlpha() : 1.0F;
             if (!click) {
                 g.drawGlassCard(mr[0], mr[1], mr[2], mr[3], mr[4], 0xFF141724, accent);
-                if (accFormMorph.contentAlpha() > 0.15F) {
+                if (accAlpha > 0.15F) {
                     g.enableScissor(mr[0] + 2, mr[1], mr[0] + mr[2] - 2, mr[1] + mr[3]);
                     int inW = cw - 108;
                     g.drawGlassCard(cx + 3, addY + 1, inW, 20, 4, ClientState.UI_INPUT, accountInputFocused ? accent : ClientState.UI_BORDER);
                     g.text(accountInput.isEmpty() ? (accountInputFocused ? "_" : "Type Offline Alt username...") : (accountInput + (accountInputFocused ? "_" : "")), cx + 9, addY + 7, accountInput.isEmpty() ? ClientState.UI_TEXT_DIM : ClientState.UI_TEXT, false);
                     drawBtn(g, "acc_add", cx + inW + 7, addY + 1, 70, 20, 4, "+ Save Alt", accent, accentFg, true, mx, my, false);
-                    drawBtn(g, "acc_cancel_m", cx + cw - 27, addY + 1, 24, 20, 4, "x", 0xFF3B1A1E, 0xFFFFFFFF, false, mx, my, false);
+                    if (SharedAnimationEngine.isMenuMode("btn_panel")) drawBtn(g, "acc_cancel_m", cx + cw - 27, addY + 1, 24, 20, 4, "x", 0xFF3B1A1E, 0xFFFFFFFF, false, mx, my, false);
                     g.disableScissor();
                 }
             } else {
@@ -1636,7 +1673,7 @@ public class SharedModMenu {
                     }
                     accAddPanelOpen = false; accFormMorph.close(); return true;
                 }
-                if (drawBtn(g, "acc_cancel_m", cx + cw - 27, addY + 1, 24, 20, 4, "x", 0xFF3B1A1E, 0xFFFFFFFF, false, mx, my, true)) {
+                if (SharedAnimationEngine.isMenuMode("btn_panel") && drawBtn(g, "acc_cancel_m", cx + cw - 27, addY + 1, 24, 20, 4, "x", 0xFF3B1A1E, 0xFFFFFFFF, false, mx, my, true)) {
                     accountInputFocused = false; accAddPanelOpen = false; accFormMorph.close(); return true;
                 }
             }
@@ -1997,6 +2034,8 @@ public class SharedModMenu {
         boolean hov = mx >= x && mx <= x + w && my >= y && my <= y + h;
         if (!click) {
             if (sel) {
+                sidebarGlowTrail.syncAnchor(x + 10.0F, y + h * 0.5F, accent);
+                sidebarParticles.syncAnchor(x, y, w, h);
                 if (sideIndY < 0.0F || !ClientConfig.get().getBool("ui_sidebar_anim", true)) sideIndY = y;
                 else sideIndY += (y - sideIndY) * Math.min(1.0F, frameDt * 22.0F);
                 int indY = Math.round(sideIndY);
@@ -2014,7 +2053,7 @@ public class SharedModMenu {
         if (hov && click) {
             modTextInputFocused = false; g.playClickSound();
             sidebarGlowTrail.moveTo(x + 10.0F, y + h * 0.5F, accent);
-            particleGather.transitionTo(x + w * 0.5F, y + h * 0.5F, accent, 0xFFA855F7);
+            sidebarParticles.transitionTo(x, y, w, h, accent);
             return true;
         }
         return false;
@@ -2159,15 +2198,15 @@ public class SharedModMenu {
     }
 
     private void triggerCardToggleAnim(String modId) {
-        flip3d.trigger("card_" + modId);
-        slotReel.spin("card_" + modId);
+        if (SharedAnimationEngine.isBarMode("3d_flip")) flip3d.trigger("card_" + modId);
+        else if (SharedAnimationEngine.isBarMode("slot_reel")) slotReel.spin("card_" + modId);
     }
 
     private void drawAnimatedCardIcon(UiBridge.UiDraw g, String modId, int x, int y, float sc, int col, int accent) {
         String key = "card_" + modId;
-        if (flip3d.isFlipping(key)) {
+        if (SharedAnimationEngine.isBarMode("3d_flip")) {
             flip3d.drawModIconFlipped(g, key, modId, x, y, sc, col);
-        } else if (SharedAnimationEngine.useBarFeature("slot_reel", "slot_reel")) {
+        } else if (SharedAnimationEngine.isBarMode("slot_reel")) {
             slotReel.drawReelingModIcon(g, key, modId, x, y, 16, sc, col, accent);
         } else {
             g.drawModIcon(modId, x, y, sc, col);
@@ -2386,8 +2425,8 @@ public class SharedModMenu {
             rows.add(accordionRow("set_anim", "ANIMATIONS & AUDIO (12 EFFECTS)"));
             if (!foldedAccordions.contains("set_anim")) {
                 rows.add(boolRow("UI Animations", "Master toggle for all 12 menu, bar & HUD animations", "ui_animations", true));
-                rows.add(cycleRow("Menu Animation Mode", "Smart Mix or force Pushback/Kebab/Gooey/FoldDown/BtnPanel/Palette", "ui_menu_anim_mode", SharedAnimationEngine.MENU_ANIM_MODES));
-                rows.add(cycleRow("Bar & Icon Animation", "Smart Mix or force 3DFlip/GlowTrail/ParticleGather/ElasticString/Seesaw/SlotReel", "ui_bar_anim_mode", SharedAnimationEngine.BAR_ANIM_MODES));
+                rows.add(cycleRow("Menu Animation", "Choose 1 active menu transition (Pushback/Kebab/Gooey/FoldDown/BtnPanel/Palette/Off)", "ui_menu_anim_mode", SharedAnimationEngine.MENU_ANIM_MODES));
+                rows.add(cycleRow("Bar & Icon Animation", "Choose 1 active bar/icon effect (3DFlip/GlowTrail/ParticleGather/ElasticString/Seesaw/SlotReel)", "ui_bar_anim_mode", SharedAnimationEngine.BAR_ANIM_MODES));
                 rows.add(boolRow("In-Game HUD Animations", "Hotbar elastic comet, 3D flip keystrokes & fold-down toasts", "ui_hud_anims", true));
                 rows.add(boolRow("Inertial Elastic Scrolling", "Zalith-style momentum glide & rubber-band edge bounce", "ui_scroll_blur", true));
                 rows.add(boolRow("Sidebar Jump Animation", "Smoothly slide indicator between menu tabs", "ui_sidebar_anim", true));
@@ -2948,41 +2987,95 @@ public class SharedModMenu {
             }
         };
     }
+    private boolean renderDropdownOverlay(UiBridge.UiDraw g, int px, int py, int panelW, int panelH, int mx, int my, boolean click, int accent, int accentFg, int menuRad) {
+        if (ddOpenKey == null || ddOptions == null || ddOptions.length == 0) return false;
+        int itemH = 18;
+        int menuH = ddOptions.length * itemH + 8;
+        int maxBot = py + panelH - 8;
+        int drawY = (ddY + menuH > maxBot) ? Math.max(py + 42, ddY - 24 - menuH) : ddY;
+        int drawX = Math.max(px + 8, Math.min(px + panelW - ddW - 8, ddX));
+        String curVal = "";
+        if (ddModId != null) {
+            ClientConfig.HudModule m = ClientConfig.get().hudModules.get(ddModId);
+            if (m != null) curVal = "anchor".equals(ddModField) ? m.anchor : ("borderStyle".equals(ddModField) ? m.borderStyle : ("bracketStyle".equals(ddModField) ? m.bracketStyle : m.fontWeight));
+        } else {
+            curVal = ClientConfig.get().getString(ddOpenKey, ddOptions[0]);
+            if ("smart_mix".equalsIgnoreCase(curVal)) curVal = ddOptions[0];
+        }
+
+        if (click) {
+            if (mx >= drawX && mx <= drawX + ddW && my >= drawY && my <= drawY + menuH) {
+                int idx = (my - (drawY + 4)) / itemH;
+                if (idx >= 0 && idx < ddOptions.length) {
+                    g.playClickSound();
+                    String chosen = ddOptions[idx];
+                    if (ddModId != null) {
+                        ClientConfig.HudModule m = ClientConfig.get().hudModules.get(ddModId);
+                        if (m != null) {
+                            if ("anchor".equals(ddModField)) m.anchor = chosen;
+                            else if ("borderStyle".equals(ddModField)) m.borderStyle = chosen;
+                            else if ("bracketStyle".equals(ddModField)) m.bracketStyle = chosen;
+                            else m.fontWeight = chosen;
+                            ClientConfig.get().save();
+                        }
+                    } else {
+                        ClientConfig.get().setOption(ddOpenKey, chosen);
+                    }
+                    slotReel.spin(ddOpenKey);
+                }
+                ddOpenKey = null; ddOptions = null;
+                return true;
+            }
+            ddOpenKey = null; ddOptions = null;
+            return true;
+        }
+
+        g.drawSoftShadow(drawX, drawY, ddW, menuH, 6);
+        g.drawGlassCard(drawX, drawY, ddW, menuH, 6, 0xF510121B, accent);
+        for (int i = 0; i < ddOptions.length; i++) {
+            int iy = drawY + 4 + i * itemH;
+            boolean sel = ddOptions[i].equalsIgnoreCase(curVal);
+            boolean hov = mx >= drawX + 3 && mx <= drawX + ddW - 3 && my >= iy && my <= iy + itemH;
+            if (sel || hov) g.drawRoundedRect(drawX + 3, iy, ddW - 6, itemH - 1, 4, sel ? ClientState.withAlpha(accent, 52) : 0x22FFFFFF);
+            g.text(ddOptions[i].toUpperCase(), drawX + 8, iy + 5, sel ? accent : ClientState.UI_TEXT, false);
+        }
+        return false;
+    }
+
     private SettingRow modCycleRow(final String label, final String desc, final String modId, final String field, final String[] vals) {
         return new SettingRow() {
             @Override public int height() { return 36; }
             @Override public boolean renderOrHandle(UiBridge.UiDraw g, int x, int y, int w, int mx, int my, boolean click, int accent, int accentFg, int menuRad) {
                 ClientConfig.HudModule m = ClientConfig.get().hudModules.get(modId); if (m == null) return false;
                 String cur = "anchor".equals(field) ? m.anchor : "borderStyle".equals(field) ? m.borderStyle : "bracketStyle".equals(field) ? m.bracketStyle : m.fontWeight;
-                if (!click) { g.drawGlassCard(x, y, w, 36, menuRad, ClientState.getThemeCardBg(), ClientState.getThemeBorder()); g.text(label, x + 12, y + 8, ClientState.UI_TEXT, false); g.text(desc, x + 12, y + 20, ClientState.UI_TEXT_DIM, false); }
-                float reelOff = slotReel.textReelOffsetY("mc_" + modId + "_" + field, 16);
-                if (!click && Math.abs(reelOff) > 0.2F) g.pushTransform(0.0F, reelOff, 1.0F);
-                try {
-                    if (drawBtn(g, "mc_" + modId + "_" + field, x + w - 102, y + 8, 92, 20, Math.max(2, menuRad / 2), cur.toUpperCase(), 0xFF1E1E28, ClientState.UI_TEXT, false, mx, my, click)) {
-                        slotReel.spin("mc_" + modId + "_" + field);
-                        int next = 0; for (int i = 0; i < vals.length; i++) if (vals[i].equalsIgnoreCase(cur)) next = (i + 1) % vals.length;
-                        if ("anchor".equals(field)) m.anchor = vals[next]; else if ("borderStyle".equals(field)) m.borderStyle = vals[next]; else if ("bracketStyle".equals(field)) m.bracketStyle = vals[next]; else m.fontWeight = vals[next];
-                        ClientConfig.get().save(); return true;
-                    }
-                } finally { if (!click && Math.abs(reelOff) > 0.2F) g.popTransform(); }
+                String dKey = "mc_" + modId + "_" + field;
+                boolean isOpen = dKey.equals(ddOpenKey);
+                if (!click) { g.drawGlassCard(x, y, w, 36, menuRad, ClientState.getThemeCardBg(), isOpen ? accent : ClientState.getThemeBorder()); g.text(label, x + 12, y + 8, ClientState.UI_TEXT, false); g.text(desc, x + 12, y + 20, ClientState.UI_TEXT_DIM, false); }
+                int bx = x + w - 114, bw = 104;
+                if (drawBtn(g, dKey, bx, y + 8, bw, 20, Math.max(2, menuRad / 2), cur.toUpperCase() + (isOpen ? " ^" : " v"), isOpen ? ClientState.withAlpha(accent, 42) : 0xFF1E1E28, isOpen ? accent : ClientState.UI_TEXT, false, mx, my, click)) {
+                    if (isOpen) { ddOpenKey = null; ddOptions = null; }
+                    else { ddOpenKey = dKey; ddModId = modId; ddModField = field; ddOptions = vals; ddX = bx; ddY = y + 30; ddW = Math.max(bw, 126); }
+                    return true;
+                }
                 return false;
             }
         };
     }
+
     private SettingRow cycleRow(final String label, final String desc, final String optId, final String[] values) {
         return new SettingRow() {
             @Override public int height() { return 36; }
             @Override public boolean renderOrHandle(UiBridge.UiDraw g, int x, int y, int w, int mx, int my, boolean click, int accent, int accentFg, int menuRad) {
                 String cur = ClientConfig.get().getString(optId, values[0]);
-                if (!click) { if (mx >= x && mx <= x + w && my >= y && my <= y + 36) hoveredTooltip = desc; g.drawGlassCard(x, y, w, 36, menuRad, ClientState.getThemeCardBg(), ClientState.getThemeBorder()); g.text(label, x + 12, y + 8, ClientState.UI_TEXT, false); g.text(desc, x + 12, y + 20, ClientState.UI_TEXT_DIM, false); }
-                float reelOff = slotReel.textReelOffsetY("cyc_" + optId, 16);
-                if (!click && Math.abs(reelOff) > 0.2F) g.pushTransform(0.0F, reelOff, 1.0F);
-                try {
-                    if (drawBtn(g, "cyc_" + optId, x + w - 94, y + 8, 84, 20, Math.max(2, menuRad / 2), cur.toUpperCase(), 0xFF1E1E28, ClientState.UI_TEXT, false, mx, my, click)) {
-                        slotReel.spin("cyc_" + optId);
-                        int next = 0; for (int i = 0; i < values.length; i++) if (values[i].equalsIgnoreCase(cur)) next = (i + 1) % values.length; ClientConfig.get().setOption(optId, values[next]); return true;
-                    }
-                } finally { if (!click && Math.abs(reelOff) > 0.2F) g.popTransform(); }
+                if ("smart_mix".equalsIgnoreCase(cur)) cur = values[0];
+                boolean isOpen = optId.equals(ddOpenKey);
+                if (!click) { if (mx >= x && mx <= x + w && my >= y && my <= y + 36) hoveredTooltip = desc; g.drawGlassCard(x, y, w, 36, menuRad, ClientState.getThemeCardBg(), isOpen ? accent : ClientState.getThemeBorder()); g.text(label, x + 12, y + 8, ClientState.UI_TEXT, false); g.text(desc, x + 12, y + 20, ClientState.UI_TEXT_DIM, false); }
+                int bx = x + w - 118, bw = 108;
+                if (drawBtn(g, "cyc_" + optId, bx, y + 8, bw, 20, Math.max(2, menuRad / 2), cur.toUpperCase() + (isOpen ? " ^" : " v"), isOpen ? ClientState.withAlpha(accent, 42) : 0xFF1E1E28, isOpen ? accent : ClientState.UI_TEXT, false, mx, my, click)) {
+                    if (isOpen) { ddOpenKey = null; ddOptions = null; }
+                    else { ddOpenKey = optId; ddModId = null; ddModField = null; ddOptions = values; ddX = bx - 16; ddY = y + 30; ddW = Math.max(bw + 16, 132); }
+                    return true;
+                }
                 return false;
             }
         };

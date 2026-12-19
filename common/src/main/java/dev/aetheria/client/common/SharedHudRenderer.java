@@ -103,23 +103,24 @@ public final class SharedHudRenderer {
             hbX = b[0]; hbY = b[1]; sc = (float) Math.max(0.25, Math.min(4.0, hb.scale));
         }
         int accent = ClientState.getAccentColor();
-        float slotCenterX = hbX + (11.0F + slot * 20.0F) * sc;
+        float slotX = hbX + (1.0F + slot * 20.0F) * sc;
+        float slotW = 20.0F * sc;
+        float slotCenterX = slotX + slotW * 0.5F;
         float barTopY = hbY - 2.0F;
         hotbarElastic.updateBounds(hbX + 6.0F * sc, hbX + 176.0F * sc, barTopY, slotCenterX, accent);
-        if (prevHotbarSlot != slot) {
-            if (prevHotbarSlot >= 0) {
-                hotbarElastic.pluck(slotCenterX, slotCenterX);
-                hotbarTrail.moveTo(slotCenterX, barTopY + 11.0F * sc, accent);
-                hotbarGather.transitionTo(slotCenterX, barTopY + 11.0F * sc, accent, 0xFFA855F7);
-            } else {
-                hotbarTrail.moveTo(slotCenterX, barTopY + 11.0F * sc, accent);
-                hotbarGather.transitionTo(slotCenterX, barTopY + 11.0F * sc, accent, 0xFFA855F7);
-            }
+        if (prevHotbarSlot < 0) {
+            hotbarTrail.syncAnchor(slotCenterX, barTopY + 11.0F * sc, accent);
+            hotbarGather.syncAnchor(slotX, hbY, slotW, 20.0F * sc);
+            prevHotbarSlot = slot;
+        } else if (prevHotbarSlot != slot) {
+            hotbarElastic.pluck(slotCenterX, slotCenterX);
+            hotbarTrail.moveTo(slotCenterX, barTopY + 11.0F * sc, accent);
+            hotbarGather.transitionTo(slotX, hbY, slotW, 20.0F * sc, accent);
             prevHotbarSlot = slot;
         }
-        hotbarElastic.render(g);
-        hotbarTrail.render(g);
-        hotbarGather.render(g);
+        if (SharedAnimationEngine.isBarMode("elastic_string")) hotbarElastic.render(g);
+        else if (SharedAnimationEngine.isBarMode("glow_trail")) hotbarTrail.render(g);
+        else if (SharedAnimationEngine.isBarMode("particle_gather")) hotbarGather.render(g);
     }
 
     private static void renderWaypointsInWorld(UiBridge.UiDraw g, UiBridge.HudData d, ClientConfig cfg, int sw, int sh) {
@@ -241,13 +242,14 @@ public final class SharedHudRenderer {
         else if (hudAnims && toastFoldT < 1.0F) toastFoldT = Math.min(1.0F, toastFoldT + dt * 6.5F);
         int accent = ClientState.getAccentColor();
         int w = g.textWidth(msg) + 20, x = (sw - w) / 2, y = 6;
-        float sy = Math.max(0.15F, (float) Math.sin(toastFoldT * Math.PI * 0.5));
-        g.pushTransform(0.0F, y * (1.0F - sy), 1.0F, sy);
+        boolean doFold = hudAnims && SharedAnimationEngine.isMenuMode("fold_down");
+        float sy = doFold ? Math.max(0.15F, (float) Math.sin(toastFoldT * Math.PI * 0.5)) : 1.0F;
+        if (doFold) g.pushTransform(0.0F, y * (1.0F - sy), 1.0F, sy);
         try {
             g.drawGlassCard(x, y, w, 16, 6, 0xD8090B12, accent);
             g.text(msg, x + 10, y + 4, accent, true);
         } finally {
-            g.popTransform();
+            if (doFold) g.popTransform();
         }
     }
 

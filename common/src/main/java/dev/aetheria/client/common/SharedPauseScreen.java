@@ -107,7 +107,7 @@ public class SharedPauseScreen {
         float openT = (anim && !editorMode) ? Math.min(1.0F, (now - openedNs) / 150_000_000.0F) : 1.0F;
         float ease = 1.0F - (float) Math.pow(1.0F - openT, 3);
         double pauseScale = editorMode ? 1.0 : Math.max(0.65, Math.min(1.45, cfg.getDouble("ui_pause_scale", 1.0)));
-        float scale = (editorMode ? 1.0F : (0.94F + 0.06F * ease)) * (float) pauseScale;
+        float scale = (float) pauseScale;
 
         int umx = (int) Math.round((mx - sw / 2.0) / Math.max(0.4, scale) + sw / 2.0);
         int umy = (int) Math.round((my - sh / 2.0) / Math.max(0.4, scale) + sh / 2.0);
@@ -158,7 +158,7 @@ public class SharedPauseScreen {
         catalogPushback.popBackground(g);
         if (catalogPushback.isActive()) g.fill(0, 0, sw, sh, (catalogPushback.backdropDimAlpha() << 24) | 0x05060B);
 
-        if (!editorMode) {
+        if (!editorMode && SharedAnimationEngine.isMenuMode("kebab")) {
             ClientConfig.TitleWidget hdr = cfg.pauseWidgets.get("header_card");
             if (hdr != null && hdr.enabled) {
                 int[] hb = getWidgetBounds(hdr, sw, sh);
@@ -181,7 +181,7 @@ public class SharedPauseScreen {
         int umx = (int) Math.round((mx - sw / 2.0) / ps + sw / 2.0);
         int umy = (int) Math.round((my - sh / 2.0) / ps + sh / 2.0);
 
-        if (!editorMode) {
+        if (!editorMode && SharedAnimationEngine.isMenuMode("kebab")) {
             ClientConfig.TitleWidget hdr = cfg.pauseWidgets.get("header_card");
             if (hdr != null && hdr.enabled) {
                 int[] hb = getWidgetBounds(hdr, sw, sh);

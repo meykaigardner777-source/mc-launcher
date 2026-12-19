@@ -26,7 +26,7 @@ public final class SharedCommandPalette {
     private String query = "";
     private int selectedIdx = 0;
     private long lastNs = System.nanoTime();
-    private final SharedAnimationEngine.FoldDownController fold = new SharedAnimationEngine.FoldDownController();
+    private final SharedAnimationEngine.FoldDownController fold = new SharedAnimationEngine.FoldDownController(true);
     private final SharedScrollPhysics scroll = new SharedScrollPhysics();
 
     public boolean isOpen() { return open; }
@@ -107,7 +107,7 @@ public final class SharedCommandPalette {
 
         scroll.step(dt, SharedAnimationEngine.animsEnabled());
         int accent = ClientState.getAccentColor(), accentFg = ClientState.getAccentFg();
-        float ease = SharedAnimationEngine.easeOutBack(Math.min(1.0F, openT));
+        float ease = SharedAnimationEngine.easeOutCubic(Math.min(1.0F, openT));
         float sc = 0.90F + 0.10F * ease;
 
         g.fill(0, 0, sw, sh, ClientState.scaleAlpha(0x92040509, openT));

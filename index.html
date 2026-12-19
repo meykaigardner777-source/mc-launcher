@@ -392,9 +392,13 @@
         <div class="card flex-between" style="flex-wrap:wrap;"><div><h3 style="font-size:0.92rem; font-weight:600;">Overview Page Widgets (21×21 Grid)</h3><p id="settings-widget-summary" style="font-size:0.78rem; color:var(--text-muted); margin-top:4px;">3 of 20 widgets active on Overview</p></div><button class="btn" onclick="enterWidgetEditMode()">Adjust Overview Widgets</button></div>
         <div class="card"><h3 style="font-size:0.9rem; margin-bottom:10px;">OLED &amp; Color Panels</h3><p style="font-size:0.75rem; color:var(--text-muted); margin-bottom:8px;">Customize background base, borders, widget highlights, and animated canvas colors.</p><div class="color-panel-grid" id="color-panel-grid"></div></div>
         <div class="card">
-          <div class="grid-2" style="gap:16px; margin-bottom:0; align-items:start;">
+          <div class="grid-2" style="gap:16px; margin-bottom:12px; align-items:start;">
             <div><h3 style="font-size:0.88rem; margin-bottom:8px;">Background Engine (20 Presets + Screenshot)</h3><div class="custom-select" id="cfg-bg-preset"></div></div>
             <div><h3 style="font-size:0.88rem; margin-bottom:8px;">iOS Animation Speed</h3><div class="custom-select" id="cfg-anim-speed"></div></div>
+          </div>
+          <div class="grid-2" style="gap:16px; margin-bottom:0; align-items:start;">
+            <div><h3 style="font-size:0.88rem; margin-bottom:8px;">Menu Animation</h3><div class="custom-select" id="cfg-menu-anim-mode"></div></div>
+            <div><h3 style="font-size:0.88rem; margin-bottom:8px;">Bar &amp; Icon Animation</h3><div class="custom-select" id="cfg-bar-anim-mode"></div></div>
           </div>
           <div id="screenshot-bg-controls" style="display:none; margin-top:16px; padding-top:14px; border-top:1px solid var(--border);">
             <div class="flex-between" style="flex-wrap:wrap; margin-bottom:10px;"><div><strong style="font-size:0.82rem;">Screenshot / Custom Image Wallpaper</strong><span id="bg-ss-current-name" style="display:block; font-size:0.72rem; color:var(--text-muted);">No image selected</span></div><div style="display:flex; gap:8px;"><button class="btn-secondary" onclick="loadBackgroundScreenshotPicker()">Refresh Screenshots</button><button class="btn" onclick="browseCustomBackgroundImage()">Browse Image...</button></div></div>
@@ -1017,6 +1021,8 @@
       const newRuntimes = runtimes.filter(r => r.value !== 'custom');
       initCustomSelect('cfg-bg-preset', BG_PRESET_OPTIONS, 'waves', setBgPreset);
       initCustomSelect('cfg-anim-speed', [{ value: '0', label: 'Off (Instant)' }, { value: '0.5', label: '0.5× (Relaxed iOS)' }, { value: '1', label: '1.0× (iOS Standard)' }, { value: '1.5', label: '1.5× (Fast Spring)' }, { value: '2', label: '2.0× (Snappy)' }], '1', setAnimationSpeed);
+      initCustomSelect('cfg-menu-anim-mode', [{ value: 'off', label: 'Off (None)' }, { value: 'pushback', label: 'Pushback' }, { value: 'kebab', label: 'Kebab Popover' }, { value: 'gooey', label: 'Gooey Menu' }, { value: 'fold_down', label: 'Fold Down' }, { value: 'btn_panel', label: 'Button to Panel' }, { value: 'palette', label: 'Command Palette' }], 'pushback', setLauncherMenuAnim);
+      initCustomSelect('cfg-bar-anim-mode', [{ value: 'off', label: 'Off (None)' }, { value: '3d_flip', label: '3D Flip' }, { value: 'glow_trail', label: 'Glow Trail' }, { value: 'particle_gather', label: 'Particle Gather' }, { value: 'elastic_string', label: 'Elastic String' }, { value: 'seesaw_tilt', label: 'Seesaw Tilt' }, { value: 'slot_reel', label: 'Slot Reel' }], 'glow_trail', setLauncherBarAnim);
       initCustomSelect('hub-version-filter', [{ value: '1.20.4', label: '1.20.4' }], '1.20.4', executeHubSearch);
       initCustomSelect('hub-sort-filter', [{ value: 'relevance', label: 'Sort: Relevance' }, { value: 'az', label: 'Sort: A - Z' }, { value: 'installed', label: 'Sort: Installed' }], 'relevance', executeHubSearch);
       initCustomSelect('hub-loader-filter', [{ value: 'all', label: 'All Loaders' }, { value: 'fabric', label: 'Fabric' }, { value: 'neoforge', label: 'NeoForge' }, { value: 'forge', label: 'Forge' }, { value: 'quilt', label: 'Quilt' }], 'all', executeHubSearch);
@@ -1042,6 +1048,9 @@
       applyColorPanelVisual(currentConfig.colorPanel || 'standard');
       const spd = currentConfig.animSpeed !== undefined ? currentConfig.animSpeed : 1;
       applyAnimationSpeedVisual(spd); setSelectVal('cfg-anim-speed', String(spd)); setSelectVal('cfg-bg-preset', currentConfig.bgPreset || 'waves');
+      setSelectVal('cfg-menu-anim-mode', currentConfig.launcherMenuAnim || 'pushback');
+      setSelectVal('cfg-bar-anim-mode', currentConfig.launcherBarAnim || 'glow_trail');
+      syncLauncherAnimUI();
 
       const ss = currentConfig.bgScreenshot || { path: '', blur: 6, dim: 0.55 };
       const blur = ss.blur !== undefined ? ss.blur : 6, dimPct = Math.round((ss.dim !== undefined ? ss.dim : 0.55) * 100);
@@ -1955,68 +1964,70 @@
     });
 
     function animateNavBarEffects(btn) {
-      if (!btn || currentConfig.animSpeed === 0) return;
+      const barMode = getLauncherBarAnim();
+      if (!btn || barMode === 'off') return;
       const nav = $('main-top-nav'), rect = btn.getBoundingClientRect(), navRect = nav.getBoundingClientRect();
       const cx = rect.left + rect.width / 2, cy = rect.top + rect.height / 2;
+      const accentHex = getActiveColorPanelObject().accent || '#ffffff';
 
-      // Seesaw Tilt on #main-top-nav
-      const side = ((cx - (navRect.left + navRect.width / 2)) / Math.max(40, navRect.width / 2));
-      nav.style.transform = `perspective(600px) rotateY(${(side * 6).toFixed(2)}deg) rotateX(${(-Math.abs(side) * 2).toFixed(2)}deg)`;
-      setTimeout(() => { nav.style.transform = 'none'; }, 240);
-
-      // 3D Flip + Slot Reel on tapped tab
-      btn.classList.remove('anim-3d-flip', 'anim-slot-reel');
-      void btn.offsetWidth;
-      btn.classList.add('anim-3d-flip', 'anim-slot-reel');
-
-      // Glow Trail + Particle Gather + Elastic String
-      if (lastNavCenter) {
-        const ox = lastNavCenter.x, oy = lastNavCenter.y;
+      if (barMode === 'seesaw_tilt') {
+        const side = ((cx - (navRect.left + navRect.width / 2)) / Math.max(40, navRect.width / 2));
+        nav.style.transform = `perspective(600px) rotateY(${(side * 6).toFixed(2)}deg) rotateX(${(-Math.abs(side) * 2).toFixed(2)}deg)`;
+        setTimeout(() => { nav.style.transform = 'none'; }, 240);
+      } else if (barMode === '3d_flip') {
+        btn.classList.remove('anim-3d-flip'); void btn.offsetWidth; btn.classList.add('anim-3d-flip');
+      } else if (barMode === 'slot_reel') {
+        btn.classList.remove('anim-slot-reel'); void btn.offsetWidth; btn.classList.add('anim-slot-reel');
+      } else if (barMode === 'glow_trail' && lastNavRect) {
+        const ox = lastNavRect.left + lastNavRect.width / 2, oy = lastNavRect.top + lastNavRect.height / 2;
         const comet = $('nav-glow-comet');
-        if (comet) {
+        if (comet && Math.hypot(cx - ox, cy - oy) > 4) {
+          comet.style.background = `radial-gradient(circle, #fff 0%, ${accentHex} 50%, transparent 80%)`;
+          comet.style.boxShadow = `0 0 14px ${accentHex}`;
           comet.animate([
-            { left: `${ox - 5}px`, top: `${oy - 5}px`, opacity: 0.95, transform: 'scale(1.4)' },
-            { left: `${(ox + cx)/2 - 5}px`, top: `${oy - 14}px`, opacity: 1, transform: 'scale(1.1)' },
+            { left: `${ox - 5}px`, top: `${oy - 5}px`, opacity: 0.95, transform: 'scale(1.3)' },
+            { left: `${(ox + cx)/2 - 5}px`, top: `${oy - 10}px`, opacity: 1, transform: 'scale(1.05)' },
             { left: `${cx - 5}px`, top: `${cy - 5}px`, opacity: 0, transform: 'scale(0.5)' }
-          ], { duration: 360, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' });
+          ], { duration: 340, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' });
         }
-        // Particle Gather burst
-        for (let i = 0; i < 14; i++) {
-          const d = document.createElement('div');
-          d.className = 'aeth-particle-dot';
-          d.style.background = i % 2 === 0 ? '#22d3ee' : '#a855f7';
-          document.body.appendChild(d);
-          const ang = (i / 14) * Math.PI * 2;
-          d.animate([
-            { left: `${ox}px`, top: `${oy}px`, opacity: 1, transform: 'scale(1)' },
-            { left: `${(ox + cx) * 0.5 + Math.cos(ang) * 26}px`, top: `${(oy + cy) * 0.5 + Math.sin(ang) * 18}px`, opacity: 0.9, transform: 'scale(1.2)' },
-            { left: `${cx}px`, top: `${cy}px`, opacity: 0, transform: 'scale(0.3)' }
-          ], { duration: 420, easing: 'ease-in-out' }).onfinish = () => d.remove();
+      } else if (barMode === 'particle_gather' && lastNavRect) {
+        if (Math.hypot(rect.left - lastNavRect.left, rect.top - lastNavRect.top) > 4) {
+          for (let i = 0; i < 16; i++) {
+            const u = ((i % 6) + 0.5) / 6, v = (Math.floor(i / 6) + 0.5) / 3;
+            const sx = lastNavRect.left + lastNavRect.width * u, sy = lastNavRect.top + lastNavRect.height * v;
+            const tx = rect.left + rect.width * u, ty = rect.top + rect.height * v;
+            const d = document.createElement('div');
+            d.className = 'aeth-particle-dot';
+            d.style.background = accentHex;
+            document.body.appendChild(d);
+            d.animate([
+              { left: `${sx}px`, top: `${sy}px`, opacity: 0.95, transform: 'scale(1)' },
+              { left: `${(sx + tx) * 0.5}px`, top: `${(sy + ty) * 0.5 + (i % 2 === 0 ? -12 : 12)}px`, opacity: 0.85, transform: 'scale(1.1)' },
+              { left: `${tx}px`, top: `${ty}px`, opacity: 0, transform: 'scale(0.5)' }
+            ], { duration: 380, easing: 'cubic-bezier(0.4, 0, 0.2, 1)' }).onfinish = () => d.remove();
+          }
         }
-      }
-
-      // Elastic String across nav bar
-      const path = $('nav-elastic-path'), bead = $('nav-elastic-bead');
-      if (path && bead) {
-        const x0 = navRect.left + 4, x1 = navRect.right - 4, y0 = navRect.top + 3;
-        const startBx = lastNavCenter ? lastNavCenter.x : cx;
-        let t0 = performance.now();
-        if (elasticAnimRaf) cancelAnimationFrame(elasticAnimRaf);
-        const stepStr = now => {
-          const elapsed = (now - t0) / 1000;
-          if (elapsed > 0.75) { path.setAttribute('d', `M ${x0} ${y0} L ${x1} ${y0}`); bead.setAttribute('cx', cx); bead.setAttribute('cy', y0); return; }
-          const p = Math.min(1, elapsed / 0.34);
-          const ep = 1 - Math.pow(1 - p, 3);
-          const bx = startBx + (cx - startBx) * ep;
-          const amp = 9 * Math.exp(-5.5 * elapsed) * Math.sin(26 * elapsed);
-          path.setAttribute('d', `M ${x0} ${y0} Q ${bx} ${y0 + amp} ${x1} ${y0}`);
-          bead.setAttribute('cx', bx);
-          bead.setAttribute('cy', y0 + amp * 0.5);
+      } else if (barMode === 'elastic_string') {
+        const path = $('nav-elastic-path'), bead = $('nav-elastic-bead');
+        if (path && bead) {
+          path.setAttribute('stroke', accentHex); bead.setAttribute('fill', accentHex);
+          const x0 = navRect.left + 4, x1 = navRect.right - 4, y0 = navRect.top + 3;
+          const startBx = lastNavRect ? (lastNavRect.left + lastNavRect.width / 2) : cx;
+          let t0 = performance.now();
+          if (elasticAnimRaf) cancelAnimationFrame(elasticAnimRaf);
+          const stepStr = now => {
+            const elapsed = (now - t0) / 1000;
+            if (elapsed > 0.75) { path.setAttribute('d', `M ${x0} ${y0} L ${x1} ${y0}`); bead.setAttribute('cx', cx); bead.setAttribute('cy', y0); return; }
+            const p = Math.min(1, elapsed / 0.34), ep = 1 - Math.pow(1 - p, 3);
+            const bx = startBx + (cx - startBx) * ep, amp = 9 * Math.exp(-5.5 * elapsed) * Math.sin(26 * elapsed);
+            path.setAttribute('d', `M ${x0} ${y0} Q ${bx} ${y0 + amp} ${x1} ${y0}`);
+            bead.setAttribute('cx', bx); bead.setAttribute('cy', y0 + amp * 0.5);
+            elasticAnimRaf = requestAnimationFrame(stepStr);
+          };
           elasticAnimRaf = requestAnimationFrame(stepStr);
-        };
-        elasticAnimRaf = requestAnimationFrame(stepStr);
+        }
       }
-      lastNavCenter = { x: cx, y: cy };
+      lastNavRect = { left: rect.left, top: rect.top, width: rect.width, height: rect.height };
     }
 
     const _origSwitchTab = switchTab;
@@ -2029,14 +2040,16 @@
     const _origOpenNewProfileModal = openNewProfileModal;
     openNewProfileModal = function() {
       _origOpenNewProfileModal();
-      const box = $('modal-new-profile')?.querySelector('.modal-box');
-      if (box) {
-        box.animate([
-          { transform: 'translate(240px, -180px) scale(0.28)', opacity: 0.3, borderRadius: '18px' },
-          { transform: 'translate(0, 0) scale(1)', opacity: 1, borderRadius: '14px' }
-        ], { duration: 340, easing: 'cubic-bezier(0.22, 1.2, 0.36, 1)' });
+      if (getLauncherMenuAnim() === 'btn_panel') {
+        const box = $('modal-new-profile')?.querySelector('.modal-box');
+        if (box) {
+          box.animate([
+            { transform: 'translate(240px, -180px) scale(0.28)', opacity: 0.3, borderRadius: '18px' },
+            { transform: 'translate(0, 0) scale(1)', opacity: 1, borderRadius: '14px' }
+          ], { duration: 320, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' });
+        }
       }
-      $('workspace-stage')?.classList.add('anim-pushback');
+      if (getLauncherMenuAnim() === 'pushback') $('workspace-stage')?.classList.add('anim-pushback');
     };
     const _origCloseNewProfileModal = closeNewProfileModal;
     closeNewProfileModal = function() {
@@ -2047,19 +2060,23 @@
     const _origRenderManagerList = renderManagerList;
     renderManagerList = function(items) {
       _origRenderManagerList(items);
-      document.querySelectorAll('#manager-list .mod-item').forEach((el, idx) => {
-        el.classList.add('fold-row-anim');
-        el.style.animationDelay = `${Math.min(350, idx * 24)}ms`;
-      });
+      if (getLauncherMenuAnim() === 'fold_down') {
+        document.querySelectorAll('#manager-list .mod-item').forEach((el, idx) => {
+          el.classList.add('fold-row-anim');
+          el.style.animationDelay = `${Math.min(350, idx * 24)}ms`;
+        });
+      }
     };
 
     const _origRenderProfileGrid = renderProfileManagerGrid;
     renderProfileManagerGrid = function() {
       _origRenderProfileGrid();
-      document.querySelectorAll('#profiles-grid .card').forEach((card, idx) => {
-        card.classList.add('fold-row-anim');
-        card.style.animationDelay = `${Math.min(280, idx * 35)}ms`;
-      });
+      if (getLauncherMenuAnim() === 'fold_down') {
+        document.querySelectorAll('#profiles-grid .card').forEach((card, idx) => {
+          card.classList.add('fold-row-anim');
+          card.style.animationDelay = `${Math.min(280, idx * 35)}ms`;
+        });
+      }
     };
   </script>
 </body>

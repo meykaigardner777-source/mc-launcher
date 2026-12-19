@@ -133,7 +133,7 @@ public class SharedTitleScreen {
         boolean anim = cfg.getBool("ui_animations", true) && !editorMode;
         float openT = anim ? Math.min(1.0F, (nowNs - openedNs) / 220_000_000.0F) : 1.0F;
         float openEase = 1.0F - (float) Math.pow(1.0F - openT, 3);
-        float uiScale = 0.96F + 0.04F * openEase;
+        float uiScale = 1.0F;
         if (Math.abs(uiScale - 1.0F) > 0.002F) {
             g.pushTransform((sw / 2.0F) * (1.0F - uiScale), (sh / 2.0F) * (1.0F - uiScale) + (1.0F - openEase) * 8.0F, uiScale);
         }
@@ -143,7 +143,7 @@ public class SharedTitleScreen {
         for (ClientConfig.TitleWidget tw : cfg.titleWidgets.values()) {
             if (!tw.enabled) continue;
             float wEase = anim ? Math.max(0.0F, Math.min(1.0F, ((nowNs - openedNs) / 1_000_000.0F - idx * 14.0F) / 180.0F)) : 1.0F;
-            wEase = 1.0F - (float) Math.pow(1.0F - wEase, 3);
+            wEase = 1.0F;
             renderWidget(g, tw, sw, sh, mx, my, accent, accentFg, wEase);
             if (editorMode) {
                 int[] b = getWidgetBounds(tw, sw, sh);

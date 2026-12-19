@@ -38,7 +38,7 @@ public class ClientConfig {
     public int cachedGlobalRound = -1;
     public double cachedGlobalOpacity = -1.0, cachedWpScale = 1.0;
     public String cachedWpStyle = "lunar", cachedXhairStyle = "classic";
-    public String cachedMenuAnimMode = "smart_mix", cachedBarAnimMode = "smart_mix";
+    public String cachedMenuAnimMode = "pushback", cachedBarAnimMode = "glow_trail";
     public boolean cachedHudAnims = true;
 
     public void refreshHotCache() {
@@ -60,8 +60,10 @@ public class ClientConfig {
         cachedWpScale = getDouble("wp_scale", 1.0);
         cachedWpStyle = getString("wp_style", "lunar");
         cachedXhairStyle = getString("pvp_xhair_style", "classic");
-        cachedMenuAnimMode = getString("ui_menu_anim_mode", "smart_mix");
-        cachedBarAnimMode = getString("ui_bar_anim_mode", "smart_mix");
+        cachedMenuAnimMode = getString("ui_menu_anim_mode", "pushback");
+        if ("smart_mix".equalsIgnoreCase(cachedMenuAnimMode)) cachedMenuAnimMode = "pushback";
+        cachedBarAnimMode = getString("ui_bar_anim_mode", "glow_trail");
+        if ("smart_mix".equalsIgnoreCase(cachedBarAnimMode)) cachedBarAnimMode = "glow_trail";
         cachedHudAnims = getBool("ui_hud_anims", true);
     }
 
@@ -493,8 +495,8 @@ public class ClientConfig {
         setDefaultOpt("clock_24h", Boolean.FALSE); setDefaultOpt("clock_seconds", Boolean.FALSE); setDefaultOpt("compass_degrees", Boolean.TRUE);
         setDefaultOpt("armor_percent", Boolean.TRUE); setDefaultOpt("keystrokes_cps", Boolean.TRUE); setDefaultOpt("keystrokes_space", Boolean.TRUE);
         setDefaultOpt("keystrokes_mods", Boolean.FALSE); setDefaultOpt("togglesprint_hide_hud", Boolean.FALSE); setDefaultOpt("speed_unit", "bps");
-        setDefaultOpt("ui_menu_anim_mode", "smart_mix");
-        setDefaultOpt("ui_bar_anim_mode", "smart_mix");
+        setDefaultOpt("ui_menu_anim_mode", "pushback");
+        setDefaultOpt("ui_bar_anim_mode", "glow_trail");
         setDefaultOpt("ui_hud_anims", Boolean.TRUE);
         setDefaultOpt("sky_enabled", Boolean.FALSE);
         setDefaultOpt("sky_preset", "midnight_nebula");
