@@ -213,6 +213,47 @@
     .screenshot-picker-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 8px; max-height: 220px; overflow-y: auto; margin-top: 10px; }
     .ss-bg-thumb { width: 100%; height: 68px; object-fit: cover; border-radius: 6px; border: 2px solid var(--border); cursor: pointer; }
     .ss-bg-thumb:hover { border-color: var(--accent); transform: scale(1.03); }
+      /* === 12 Unified Animations (Launcher Mirror) === */
+    #workspace-stage { transition: transform 340ms var(--ease-ios), opacity 280ms var(--ease-ios); transform-origin: center center; }
+    #workspace-stage.anim-pushback { transform: scale(0.90) translateX(52px); opacity: 0.52; }
+    .top-nav { position: relative; perspective: 650px; transform-style: preserve-3d; transition: transform 320ms var(--ease-spring); }
+    .top-nav-btn { position: relative; overflow: hidden; transform-style: preserve-3d; transition: transform 280ms var(--ease-spring), background 240ms var(--ease-ios), color 200ms; }
+    .top-nav-btn.anim-3d-flip { animation: aethFlip3D 460ms var(--ease-spring); }
+    @keyframes aethFlip3D {
+      0% { transform: perspective(400px) rotateY(0deg); }
+      50% { transform: perspective(400px) rotateY(90deg) scale(1.08); box-shadow: 0 0 18px rgba(168,85,247,0.8); color: #22d3ee; }
+      100% { transform: perspective(400px) rotateY(0deg); box-shadow: 0 0 14px rgba(34,211,238,0.45); }
+    }
+    .top-nav-btn .slot-reel-wrap { display: inline-block; transition: transform 340ms var(--ease-spring); }
+    .top-nav-btn.anim-slot-reel .slot-reel-wrap { animation: aethSlotReel 420ms var(--ease-spring); }
+    @keyframes aethSlotReel {
+      0% { transform: translateY(-120%); opacity: 0.2; }
+      70% { transform: translateY(15%); opacity: 1; }
+      100% { transform: translateY(0); }
+    }
+    #nav-elastic-svg { position: fixed; top: 0; left: 0; pointer-events: none; z-index: 1200; }
+    #nav-glow-comet { position: fixed; width: 10px; height: 10px; border-radius: 50%; pointer-events: none; z-index: 1201; opacity: 0; background: radial-gradient(circle, #fff 0%, #22d3ee 45%, rgba(168,85,247,0) 75%); box-shadow: 0 0 16px #22d3ee, 0 0 26px #a855f7; }
+    .aeth-particle-dot { position: fixed; width: 5px; height: 5px; border-radius: 50%; pointer-events: none; z-index: 1202; }
+
+    .fold-row-anim { transform-origin: top center; animation: aethFoldDown 340ms var(--ease-ios) both; }
+    @keyframes aethFoldDown {
+      0% { opacity: 0; transform: perspective(600px) rotateX(-78deg) scaleY(0.35); }
+      100% { opacity: 1; transform: perspective(600px) rotateX(0deg) scaleY(1); }
+    }
+
+    /* Launcher Gooey FAB */
+    .launcher-gooey-wrap { position: fixed; bottom: 22px; left: 22px; z-index: 1500; filter: url(#aeth-goo-filter); display: flex; flex-direction: column-reverse; align-items: center; gap: 10px; -webkit-app-region: no-drag; }
+    .gooey-fab-main, .gooey-fab-child { border-radius: 50%; border: none; cursor: pointer; display: flex; align-items: center; justify-content: center; font-weight: 700; transition: transform 380ms var(--ease-spring), opacity 260ms var(--ease-ios), background 220ms; }
+    .gooey-fab-main { width: 42px; height: 42px; background: var(--accent); color: var(--accent-fg); font-size: 1.2rem; box-shadow: 0 6px 20px rgba(0,0,0,0.45); position: relative; z-index: 3; }
+    .gooey-fab-child { width: 34px; height: 34px; background: rgba(var(--card-rgb), 0.94); color: var(--text); font-size: 0.72rem; transform: translateY(44px) scale(0.4); opacity: 0; pointer-events: none; }
+    .launcher-gooey-wrap.open .gooey-fab-child { transform: translateY(0) scale(1); opacity: 1; pointer-events: auto; }
+    .launcher-gooey-wrap.open .gooey-fab-main { transform: rotate(45deg) scale(0.94); }
+    .gooey-fab-child:hover { background: var(--accent); color: var(--accent-fg); transform: scale(1.1); }
+
+    /* Profile Kebab Popover */
+    .kebab-trigger { background: transparent; border: 1px solid var(--border); color: var(--text-muted); border-radius: 6px; padding: 4px 8px; cursor: pointer; font-weight: 700; position: relative; }
+    .kebab-popover { position: absolute; right: 0; bottom: 32px; background: rgba(var(--card-rgb), 0.92); backdrop-filter: blur(18px); border: 1px solid var(--accent); border-radius: 10px; padding: 6px; display: none; flex-direction: column; gap: 3px; min-width: 130px; z-index: 4000; box-shadow: 0 12px 28px rgba(0,0,0,0.65); animation: iosPopMenu 240ms var(--ease-spring); }
+    .kebab-popover.open { display: flex; }
   </style>
 </head>
 <body>
@@ -456,6 +497,33 @@
 
   <div class="modal-overlay" id="modal-dialog" style="z-index:9000;">
     <div class="modal-box" style="width:440px;"><h3 id="dialog-title" style="font-size:1rem; margin-bottom:10px;">Notice</h3><p id="dialog-message" style="font-size:0.82rem; color:var(--text-muted); line-height:1.5; margin-bottom:18px; white-space:pre-wrap;"></p><div style="display:flex; justify-content:flex-end; gap:8px;"><button class="btn-secondary" id="dialog-cancel-btn">Cancel</button><button class="btn" id="dialog-ok-btn">OK</button></div></div>
+  </div>
+
+    <svg width="0" height="0" style="position:absolute;">
+    <defs>
+      <filter id="aeth-goo-filter">
+        <feGaussianBlur in="SourceGraphic" stdDeviation="6" result="blur" />
+        <feColorMatrix in="blur" mode="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 22 -9" result="goo" />
+        <feComposite in="SourceGraphic" in2="goo" operator="atop" />
+      </filter>
+    </defs>
+  </svg>
+  <svg id="nav-elastic-svg" width="100%" height="56"><path id="nav-elastic-path" fill="none" stroke="rgba(34,211,238,0.65)" stroke-width="2" /><circle id="nav-elastic-bead" r="4.5" fill="#22d3ee" /></svg>
+  <div id="nav-glow-comet"></div>
+
+  <div class="launcher-gooey-wrap" id="launcher-gooey-fab">
+    <button class="gooey-fab-main" onclick="toggleLauncherGooeyFab()" title="Quick Actions">+</button>
+    <button class="gooey-fab-child" title="Command Palette (Ctrl+K)" onclick="toggleLauncherGooeyFab(); openLauncherCmdPalette();">K</button>
+    <button class="gooey-fab-child" title="Edit 21x21 Widgets" onclick="toggleLauncherGooeyFab(); enterWidgetEditMode();">W</button>
+    <button class="gooey-fab-child" title="Open Skins" onclick="toggleLauncherGooeyFab(); switchTab('skins');">S</button>
+    <button class="gooey-fab-child" title="Settings" onclick="toggleLauncherGooeyFab(); switchTab('settings');">⚙</button>
+  </div>
+
+  <div class="modal-overlay" id="modal-cmd-palette" style="z-index:8500;" onclick="if(event.target===this) closeLauncherCmdPalette()">
+    <div class="modal-box" style="width:500px; padding:16px;">
+      <input type="text" id="cmd-pal-input" class="input-field" placeholder="Type command, tab, or profile... (Esc to close)" oninput="renderLauncherCmdResults()" onkeydown="handleLauncherCmdKey(event)" />
+      <div id="cmd-pal-list" style="margin-top:10px; max-height:280px; overflow-y:auto; display:flex; flex-direction:column; gap:5px;"></div>
+    </div>
   </div>
 
   <div id="toast"></div>
@@ -1820,6 +1888,179 @@
       Object.assign(currentConfig, { minRam: parseInt($('cfg-min-ram').value, 10) || 2048, maxRam: parseInt($('cfg-max-ram').value, 10) || 4096, jvmArgs: $('cfg-jvm-flags').value.trim() || DEFAULT_ORYON, envVars: $('cfg-global-env').value.trim(), closeOnLaunch: !!$('cfg-close-on-launch').checked });
       await ipcRenderer.invoke('save-config', currentConfig); toast('Global preferences saved.');
     }
+    // === 12 Unified Launcher Animations + Ctrl+K Command Palette ===
+    let lastNavCenter = null, elasticAnimRaf = null, launcherCmdIdx = 0;
+
+    function toggleLauncherGooeyFab() {
+      $('launcher-gooey-fab')?.classList.toggle('open');
+    }
+
+    function openLauncherCmdPalette() {
+      const m = $('modal-cmd-palette'); if (!m) return;
+      m.style.display = 'flex';
+      $('workspace-stage')?.classList.add('anim-pushback');
+      const inp = $('cmd-pal-input'); if (inp) { inp.value = ''; inp.focus(); }
+      launcherCmdIdx = 0;
+      renderLauncherCmdResults();
+    }
+    function closeLauncherCmdPalette() {
+      const m = $('modal-cmd-palette'); if (m) m.style.display = 'none';
+      $('workspace-stage')?.classList.remove('anim-pushback');
+    }
+    function getLauncherCmdItems() {
+      const items = [
+        { title: 'Overview (21x21 Grid)', sub: 'Switch to Home Overview', run: () => switchTab('home') },
+        { title: 'Edit Overview Widgets', sub: 'Open 21x21 layout editor', run: () => enterWidgetEditMode() },
+        { title: 'Profiles & Instances', sub: 'Manage native & external profiles', run: () => switchTab('profiles') },
+        { title: 'New Profile (+ Button Morph)', sub: 'Create a new isolated environment', run: () => openNewProfileModal() },
+        { title: 'Mod Hub', sub: 'Search Modrinth & CurseForge', run: () => switchTab('mods') },
+        { title: 'Content Manager', sub: 'Mods, Resource Packs & Shaders', run: () => switchTab('manager') },
+        { title: 'Skin Studio', sub: 'Pixel skin editor & preview', run: () => switchTab('skins') },
+        { title: 'Vault (Worlds & Shots)', sub: 'Backup worlds & view captures', run: () => switchTab('vault') },
+        { title: 'Settings & OLED Themes', sub: 'Backgrounds, colors & ARM64 JDKs', run: () => switchTab('settings') },
+        { title: 'Launch Game (PLAY)', sub: 'Start active Minecraft profile', run: () => playGame() }
+      ];
+      (currentConfig.profiles || []).forEach(p => {
+        items.push({ title: `Activate Profile: ${p.name}`, sub: `MC ${p.version} (${p.loader})`, run: () => selectProfile(p.id) });
+      });
+      const q = ($('cmd-pal-input')?.value || '').trim().toLowerCase();
+      return q ? items.filter(i => i.title.toLowerCase().includes(q) || i.sub.toLowerCase().includes(q)) : items;
+    }
+    function renderLauncherCmdResults() {
+      const list = $('cmd-pal-list'); if (!list) return;
+      const items = getLauncherCmdItems();
+      if (launcherCmdIdx >= items.length) launcherCmdIdx = Math.max(0, items.length - 1);
+      list.innerHTML = '';
+      items.forEach((it, idx) => {
+        const b = document.createElement('button');
+        b.className = `widget-list-row fold-row-anim ${idx === launcherCmdIdx ? 'active' : ''}`;
+        b.style.animationDelay = `${Math.min(280, idx * 28)}ms`;
+        b.innerHTML = `<span><strong style="color:var(--text);">${escapeHtml(it.title)}</strong><br><span style="font-size:0.68rem; color:var(--text-dim);">${escapeHtml(it.sub)}</span></span>`;
+        b.onclick = () => { closeLauncherCmdPalette(); it.run(); };
+        list.appendChild(b);
+      });
+    }
+    function handleLauncherCmdKey(ev) {
+      const items = getLauncherCmdItems();
+      if (ev.key === 'Escape') { closeLauncherCmdPalette(); return; }
+      if (ev.key === 'ArrowDown' && items.length) { ev.preventDefault(); launcherCmdIdx = (launcherCmdIdx + 1) % items.length; renderLauncherCmdResults(); return; }
+      if (ev.key === 'ArrowUp' && items.length) { ev.preventDefault(); launcherCmdIdx = (launcherCmdIdx - 1 + items.length) % items.length; renderLauncherCmdResults(); return; }
+      if (ev.key === 'Enter' && items.length) { ev.preventDefault(); const it = items[launcherCmdIdx]; closeLauncherCmdPalette(); it.run(); }
+    }
+    window.addEventListener('keydown', ev => {
+      if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'k') {
+        ev.preventDefault();
+        $('modal-cmd-palette').style.display === 'flex' ? closeLauncherCmdPalette() : openLauncherCmdPalette();
+      }
+    });
+
+    function animateNavBarEffects(btn) {
+      if (!btn || currentConfig.animSpeed === 0) return;
+      const nav = $('main-top-nav'), rect = btn.getBoundingClientRect(), navRect = nav.getBoundingClientRect();
+      const cx = rect.left + rect.width / 2, cy = rect.top + rect.height / 2;
+
+      // Seesaw Tilt on #main-top-nav
+      const side = ((cx - (navRect.left + navRect.width / 2)) / Math.max(40, navRect.width / 2));
+      nav.style.transform = `perspective(600px) rotateY(${(side * 6).toFixed(2)}deg) rotateX(${(-Math.abs(side) * 2).toFixed(2)}deg)`;
+      setTimeout(() => { nav.style.transform = 'none'; }, 240);
+
+      // 3D Flip + Slot Reel on tapped tab
+      btn.classList.remove('anim-3d-flip', 'anim-slot-reel');
+      void btn.offsetWidth;
+      btn.classList.add('anim-3d-flip', 'anim-slot-reel');
+
+      // Glow Trail + Particle Gather + Elastic String
+      if (lastNavCenter) {
+        const ox = lastNavCenter.x, oy = lastNavCenter.y;
+        const comet = $('nav-glow-comet');
+        if (comet) {
+          comet.animate([
+            { left: `${ox - 5}px`, top: `${oy - 5}px`, opacity: 0.95, transform: 'scale(1.4)' },
+            { left: `${(ox + cx)/2 - 5}px`, top: `${oy - 14}px`, opacity: 1, transform: 'scale(1.1)' },
+            { left: `${cx - 5}px`, top: `${cy - 5}px`, opacity: 0, transform: 'scale(0.5)' }
+          ], { duration: 360, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' });
+        }
+        // Particle Gather burst
+        for (let i = 0; i < 14; i++) {
+          const d = document.createElement('div');
+          d.className = 'aeth-particle-dot';
+          d.style.background = i % 2 === 0 ? '#22d3ee' : '#a855f7';
+          document.body.appendChild(d);
+          const ang = (i / 14) * Math.PI * 2;
+          d.animate([
+            { left: `${ox}px`, top: `${oy}px`, opacity: 1, transform: 'scale(1)' },
+            { left: `${(ox + cx) * 0.5 + Math.cos(ang) * 26}px`, top: `${(oy + cy) * 0.5 + Math.sin(ang) * 18}px`, opacity: 0.9, transform: 'scale(1.2)' },
+            { left: `${cx}px`, top: `${cy}px`, opacity: 0, transform: 'scale(0.3)' }
+          ], { duration: 420, easing: 'ease-in-out' }).onfinish = () => d.remove();
+        }
+      }
+
+      // Elastic String across nav bar
+      const path = $('nav-elastic-path'), bead = $('nav-elastic-bead');
+      if (path && bead) {
+        const x0 = navRect.left + 4, x1 = navRect.right - 4, y0 = navRect.top + 3;
+        const startBx = lastNavCenter ? lastNavCenter.x : cx;
+        let t0 = performance.now();
+        if (elasticAnimRaf) cancelAnimationFrame(elasticAnimRaf);
+        const stepStr = now => {
+          const elapsed = (now - t0) / 1000;
+          if (elapsed > 0.75) { path.setAttribute('d', `M ${x0} ${y0} L ${x1} ${y0}`); bead.setAttribute('cx', cx); bead.setAttribute('cy', y0); return; }
+          const p = Math.min(1, elapsed / 0.34);
+          const ep = 1 - Math.pow(1 - p, 3);
+          const bx = startBx + (cx - startBx) * ep;
+          const amp = 9 * Math.exp(-5.5 * elapsed) * Math.sin(26 * elapsed);
+          path.setAttribute('d', `M ${x0} ${y0} Q ${bx} ${y0 + amp} ${x1} ${y0}`);
+          bead.setAttribute('cx', bx);
+          bead.setAttribute('cy', y0 + amp * 0.5);
+          elasticAnimRaf = requestAnimationFrame(stepStr);
+        };
+        elasticAnimRaf = requestAnimationFrame(stepStr);
+      }
+      lastNavCenter = { x: cx, y: cy };
+    }
+
+    const _origSwitchTab = switchTab;
+    switchTab = function(name, clickedBtn = null) {
+      _origSwitchTab(name, clickedBtn);
+      const btn = clickedBtn || Array.from(document.querySelectorAll('.top-nav-btn')).find(b => b.classList.contains('active'));
+      animateNavBarEffects(btn);
+    };
+
+    const _origOpenNewProfileModal = openNewProfileModal;
+    openNewProfileModal = function() {
+      _origOpenNewProfileModal();
+      const box = $('modal-new-profile')?.querySelector('.modal-box');
+      if (box) {
+        box.animate([
+          { transform: 'translate(240px, -180px) scale(0.28)', opacity: 0.3, borderRadius: '18px' },
+          { transform: 'translate(0, 0) scale(1)', opacity: 1, borderRadius: '14px' }
+        ], { duration: 340, easing: 'cubic-bezier(0.22, 1.2, 0.36, 1)' });
+      }
+      $('workspace-stage')?.classList.add('anim-pushback');
+    };
+    const _origCloseNewProfileModal = closeNewProfileModal;
+    closeNewProfileModal = function() {
+      _origCloseNewProfileModal();
+      $('workspace-stage')?.classList.remove('anim-pushback');
+    };
+
+    const _origRenderManagerList = renderManagerList;
+    renderManagerList = function(items) {
+      _origRenderManagerList(items);
+      document.querySelectorAll('#manager-list .mod-item').forEach((el, idx) => {
+        el.classList.add('fold-row-anim');
+        el.style.animationDelay = `${Math.min(350, idx * 24)}ms`;
+      });
+    };
+
+    const _origRenderProfileGrid = renderProfileManagerGrid;
+    renderProfileManagerGrid = function() {
+      _origRenderProfileGrid();
+      document.querySelectorAll('#profiles-grid .card').forEach((card, idx) => {
+        card.classList.add('fold-row-anim');
+        card.style.animationDelay = `${Math.min(280, idx * 35)}ms`;
+      });
+    };
   </script>
 </body>
 </html>

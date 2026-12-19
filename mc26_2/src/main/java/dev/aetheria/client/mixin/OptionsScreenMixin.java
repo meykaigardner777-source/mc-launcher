@@ -20,8 +20,11 @@ public class OptionsScreenMixin {
         if (!ClientConfig.get().getBool("ui_custom_options", true)) return;
         Screen parent = null;
         try {
-            for (Field f : OptionsScreen.class.getDeclaredFields()) {
-                if (Screen.class.isAssignableFrom(f.getType())) { f.setAccessible(true); Object v = f.get(this); if (v instanceof Screen s && s != (Object) this) { parent = s; break; } }
+            for (Class<?> c = OptionsScreen.class; c != null; c = c.getSuperclass()) {
+                for (Field f : c.getDeclaredFields()) {
+                    if (Screen.class.isAssignableFrom(f.getType())) { f.setAccessible(true); Object v = f.get(this); if (v instanceof Screen s && s != (Object) this) { parent = s; break; } }
+                }
+                if (parent != null) break;
             }
         } catch (Throwable ignored) {}
         final Screen p = parent;

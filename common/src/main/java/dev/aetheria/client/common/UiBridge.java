@@ -9,6 +9,9 @@ public final class UiBridge {
         int textWidth(String txt);
         void pushTransform(float tx, float ty, float scale);
         default void pushTransform(float tx, float ty, float sx, float sy) { pushTransform(tx, ty, (sx + sy) * 0.5F); }
+        default void pushTransformMatrix(float pivotX, float pivotY, float rotRad, float sx, float sy) {
+            pushTransform(pivotX * (1.0F - sx), pivotY * (1.0F - sy), sx, sy);
+        }
         void popTransform();
 
         default void blurBackground() {}
@@ -16,6 +19,8 @@ public final class UiBridge {
         default void disableScissor() {}
         default void sendChatMessage(String text) {}
         default void playClickSound() {}
+        default void spawnPreviewMeteor() {}
+        default void triggerToastMsg(String msg) { ClientState.triggerToast(msg); }
         default String currentUsername() { return "Player"; }
         default String currentUuid() { return ""; }
         default boolean switchAccount(String username, String uuid) { return false; }
@@ -67,7 +72,7 @@ public final class UiBridge {
                 } else if ("freelook".equals(id) || "waila_entity".equals(id)) {
                     drawCircle(8, 8, 5, 1, col);
                     drawCircleFilled(8, 8, 2, col);
-                } else if ("fullbright".equals(id) || "gamma_level".equals(id) || "world_env".equals(id)) {
+                } else if ("fullbright".equals(id) || "gamma_level".equals(id) || "world_env".equals(id) || "skybox".equals(id)) {
                     drawCircleFilled(8, 8, 3, col);
                     fill(7, 1, 9, 3, col); fill(7, 13, 9, 15, col);
                     fill(1, 7, 3, 9, col); fill(13, 7, 15, 9, col);
@@ -178,6 +183,33 @@ public final class UiBridge {
         default void drawCircleFilled(int cx, int cy, int r, int argb) {}
         default void drawCircle(int cx, int cy, int r, int t, int col) {}
 
+        default void drawGlowOrb(float cx, float cy, float radius, int rgb, float alpha) {
+            if (radius <= 0.5F || alpha <= 0.01F) return;
+            int a1 = Math.max(6, Math.min(255, Math.round(alpha * 58.0F)));
+            int a2 = Math.max(10, Math.min(255, Math.round(alpha * 135.0F)));
+            int a3 = Math.max(12, Math.min(255, Math.round(alpha * 240.0F)));
+            drawCircleFilled(Math.round(cx), Math.round(cy), Math.max(2, Math.round(radius * 2.1F)), (a1 << 24) | (rgb & 0x00FFFFFF));
+            drawCircleFilled(Math.round(cx), Math.round(cy), Math.max(1, Math.round(radius * 1.25F)), (a2 << 24) | (rgb & 0x00FFFFFF));
+            drawCircleFilled(Math.round(cx), Math.round(cy), Math.max(1, Math.round(radius * 0.58F)), (a3 << 24) | (ClientState.lerpColor(rgb, 0xFFFFFFFF, 0.55F) & 0x00FFFFFF));
+        }
+
+        default void drawGooeyBridge(float x1, float y1, float r1, float x2, float y2, float r2, int argb) {
+            float dx = x2 - x1, dy = y2 - y1;
+            float d = (float) Math.hypot(dx, dy);
+            float maxD = (r1 + r2) * 2.35F + 14.0F;
+            if (d < 1.0F || d > maxD) return;
+            float stretch = Math.max(0.0F, Math.min(1.0F, (d - (r1 + r2) * 0.55F) / Math.max(1.0F, maxD - (r1 + r2) * 0.55F)));
+            int steps = 10;
+            for (int i = 1; i < steps; i++) {
+                float u = i / (float) steps;
+                float cx = x1 + dx * u, cy = y1 + dy * u;
+                float baseR = r1 + (r2 - r1) * u;
+                float pinch = (float) Math.sin(u * Math.PI);
+                float r = Math.max(1.5F, baseR * (1.0F - stretch * 0.72F * pinch));
+                drawCircleFilled(Math.round(cx), Math.round(cy), Math.max(1, Math.round(r)), argb);
+            }
+        }
+
         default void drawLine(int x0, int y0, int x1, int y1, int t, int col) {
             if (x0 == x1) fill(x0, Math.min(y0, y1), x0 + t, Math.max(y0, y1) + 1, col);
             else if (y0 == y1) fill(Math.min(x0, x1), y0, Math.max(x0, x1) + 1, y0 + t, col);
@@ -230,6 +262,7 @@ public final class UiBridge {
         default String worldKey() { return isSingleplayer() ? "sp:local" : ("srv:" + (serverIp() == null || serverIp().isEmpty() ? "local" : serverIp().toLowerCase())); }
         default boolean isSingleplayer() { return false; }
         default boolean showSurvivalBars() { return true; }
+        default int selectedHotbarSlot() { return 0; }
         default String[] armorSlotReadouts() { return new String[0]; }
         default float pitch() { return 0.0F; }
         default boolean isSneaking() { return false; }
@@ -241,7 +274,7 @@ public final class UiBridge {
         default int blockLight() { return 15; } default int skyLight() { return 15; }
         default long worldTime() { return 6000L; } default int moonPhase() { return 0; } default String weather() { return "Clear"; }
         default float health() { return 20.0F; } default float maxHealth() { return 20.0F; } default float absorption() { return 0.0F; }
-        default int foodLevel() { return 20; } default float saturation() { return 5.0F; } 
+        default int foodLevel() { return 20; } default float saturation() { return 5.0F; }
         default int airSupply() { return 300; } default int maxAirSupply() { return 300; }
         default int onlinePlayers() { return 1; } default int maxPlayers() { return 20; }
         default String[] onlinePlayerNames() { return new String[0]; }
@@ -250,12 +283,11 @@ public final class UiBridge {
         default String targetName() { return ""; } default float targetHealth() { return 0.0F; } default float targetMaxHealth() { return 20.0F; } default double targetDistance() { return 0.0; }
         default float targetAbsorption() { return 0.0F; }
         default int countItem(String keyword) { return 0; } default int freeSlots() { return 36; } default int usedSlots() { return 0; }
-        default String offhandDurability() { return "Off: --"; } 
+        default String offhandDurability() { return "Off: --"; }
         default float attackCooldownPct() { return 1.0F; } default boolean isBlockingOrCooling() { return false; }
         default double fovDegrees() { return 70.0; } default double gammaPercent() { return 100.0; }
         default boolean isFirstPerson() { return true; }
         default boolean isF1Hidden() { return false; } default boolean isChatOpen() { return false; }
         default boolean isInventoryOpen() { return false; } default boolean isF3Open() { return false; }
-        
     }
 }

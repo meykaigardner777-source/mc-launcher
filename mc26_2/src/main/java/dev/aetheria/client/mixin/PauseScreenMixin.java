@@ -9,6 +9,8 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
+import java.lang.reflect.Field;
+
 @Mixin(PauseScreen.class)
 public class PauseScreenMixin {
     @Inject(method = "init", at = @At("HEAD"), cancellable = true, require = 0)
@@ -18,7 +20,17 @@ public class PauseScreenMixin {
         try {
             Object r = ((Object) this).getClass().getMethod("showsPauseMenu").invoke(this);
             if (r instanceof Boolean b) showMenu = b.booleanValue();
-        } catch (Throwable ignored) {}
+        } catch (Throwable ignored) {
+            try {
+                for (Field f : PauseScreen.class.getDeclaredFields()) {
+                    if (f.getType() == boolean.class) {
+                        f.setAccessible(true);
+                        showMenu = f.getBoolean(this);
+                        break;
+                    }
+                }
+            } catch (Throwable ignored2) {}
+        }
         if (showMenu) {
             Minecraft mc = Minecraft.getInstance();
             mc.execute(() -> { if (mc.gui.screen() instanceof PauseScreen) mc.gui.setScreen(new AetheriaPauseScreen()); });

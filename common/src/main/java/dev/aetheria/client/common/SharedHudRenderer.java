@@ -20,29 +20,61 @@ public final class SharedHudRenderer {
 
     private static final SimpleDateFormat CLOCK_12 = new SimpleDateFormat("hh:mm a"), CLOCK_12S = new SimpleDateFormat("hh:mm:ss a");
     private static final SimpleDateFormat CLOCK_24 = new SimpleDateFormat("HH:mm"), CLOCK_24S = new SimpleDateFormat("HH:mm:ss");
-    private static long lastClockSec = -1L, lastSysCacheMs = 0L, lastDurSec = -1L;
-    private static boolean lastClock24 = false, lastClockSecFlag = false;
+    private static long lastClockSec = -1L, lastSysCacheMs = 0L, lastDurSec = -1L, lastHudAnimNs = System.nanoTime();
+    private static boolean lastClock24 = false, lastClockSecFlag = false, prevSprintState = false;
     private static String cachedClockStr = "", cachedRamStr = "RAM: --", cachedCpuStr = "CPU: --", cachedGcStr = "GC: --", cachedDurStr = "00:00";
     private static final Map<String, Float> KEY_FADE = new HashMap<String, Float>();
+
+    // HUD Animations across gameplay
+    private static int prevHotbarSlot = -1, prevCombo = 0;
+    private static String prevToast = "";
+    private static float toastFoldT = 0.0F;
+    private static final SharedAnimationEngine.ElasticStringState hotbarElastic = new SharedAnimationEngine.ElasticStringState();
+    private static final SharedAnimationEngine.GlowTrailState hotbarTrail = new SharedAnimationEngine.GlowTrailState();
+    private static final SharedAnimationEngine.ParticleGatherState hotbarGather = new SharedAnimationEngine.ParticleGatherState();
+    private static final SharedAnimationEngine.Flip3DState hudFlip = new SharedAnimationEngine.Flip3DState();
+    private static final SharedAnimationEngine.SlotReelState hudReel = new SharedAnimationEngine.SlotReelState();
 
     private SharedHudRenderer() {}
 
     public static void renderInGame(UiBridge.UiDraw g, UiBridge.HudData d, int sw, int sh) {
+        long nowNs = System.nanoTime();
+        float dt = Math.min(0.05F, Math.max(0.001F, (nowNs - lastHudAnimNs) / 1_000_000_000.0F));
+        lastHudAnimNs = nowNs;
+
         ClientState.recordFrameSample(d.fps());
         ClientState.tickComboTimeout();
         if (d.hasWorld()) {
             ClientState.updatePlayerPos(d.x(), d.y(), d.z(), d.dimensionId(), d.worldKey());
             ClientState.sampleTelemetry(d.pingMs(), d.worldTime(), d.posX(), d.posY(), d.posZ(), d.yaw(), d.pitch(), d.health());
         }
+
         ClientConfig cfg = ClientConfig.get();
+        boolean hudAnims = cfg.cachedHudAnims && cfg.cachedUiAnims;
+        if (hudAnims) {
+            hotbarElastic.step(dt);
+            hotbarTrail.step(dt);
+            hotbarGather.step(dt);
+            hudFlip.step(dt);
+            hudReel.step(dt);
+        }
+
         renderLowHpVignette(g, d, cfg, sw, sh);
         if (!d.isF1Hidden()) {
             renderWaypointsInWorld(g, d, cfg, sw, sh);
             renderCrosshair(g, d, sw, sh);
             renderAppleSkinHungerOverlay(g, d, cfg, sw, sh);
+            renderHotbarAnimations(g, d, cfg, sw, sh, hudAnims);
             renderPingAboveHotbar(g, d, cfg, sw, sh);
             renderLowDurabilityBanner(g, sw);
-            renderToastBanner(g, sw);
+            renderToastBanner(g, sw, dt, hudAnims);
+        }
+
+        if (hudAnims && d.hasWorld()) {
+            boolean spr = d.isSprinting();
+            if (spr != prevSprintState) { prevSprintState = spr; hudFlip.trigger("togglesprint"); }
+            int cmb = ClientState.getComboCount();
+            if (cmb != prevCombo) { prevCombo = cmb; hudReel.spin("combo"); }
         }
 
         boolean globalShadow = cfg.cachedHudShadow;
@@ -57,6 +89,37 @@ public final class SharedHudRenderer {
             if (("minimap".equals(m.id) || "waypoints".equals(m.id)) && ClientState.isServerSafeRestricted()) continue;
             renderModule(g, d, m, sw, sh, globalShadow && m.shadow, false);
         }
+    }
+
+    private static void renderHotbarAnimations(UiBridge.UiDraw g, UiBridge.HudData d, ClientConfig cfg, int sw, int sh, boolean hudAnims) {
+        if (!d.hasWorld() || !hudAnims) return;
+        int slot = Math.max(0, Math.min(8, d.selectedHotbarSlot()));
+        ClientConfig.HudModule hb = cfg.hudModules.get("hotbar");
+        boolean customHb = hb != null && hb.enabled && (Math.abs(hb.x - 0.5) > 0.002 || Math.abs(hb.y - 1.0) > 0.002 || Math.abs(hb.scale - 1.0) > 0.01);
+        int hbX = sw / 2 - 91, hbY = sh - 22;
+        float sc = 1.0F;
+        if (customHb) {
+            int[] b = getModulePixelBounds(g, d, hb, sw, sh);
+            hbX = b[0]; hbY = b[1]; sc = (float) Math.max(0.25, Math.min(4.0, hb.scale));
+        }
+        int accent = ClientState.getAccentColor();
+        float slotCenterX = hbX + (11.0F + slot * 20.0F) * sc;
+        float barTopY = hbY - 2.0F;
+        hotbarElastic.updateBounds(hbX + 6.0F * sc, hbX + 176.0F * sc, barTopY, slotCenterX, accent);
+        if (prevHotbarSlot != slot) {
+            if (prevHotbarSlot >= 0) {
+                hotbarElastic.pluck(slotCenterX, slotCenterX);
+                hotbarTrail.moveTo(slotCenterX, barTopY + 11.0F * sc, accent);
+                hotbarGather.transitionTo(slotCenterX, barTopY + 11.0F * sc, accent, 0xFFA855F7);
+            } else {
+                hotbarTrail.moveTo(slotCenterX, barTopY + 11.0F * sc, accent);
+                hotbarGather.transitionTo(slotCenterX, barTopY + 11.0F * sc, accent, 0xFFA855F7);
+            }
+            prevHotbarSlot = slot;
+        }
+        hotbarElastic.render(g);
+        hotbarTrail.render(g);
+        hotbarGather.render(g);
     }
 
     private static void renderWaypointsInWorld(UiBridge.UiDraw g, UiBridge.HudData d, ClientConfig cfg, int sw, int sh) {
@@ -171,13 +234,21 @@ public final class SharedHudRenderer {
         } finally { if (customHb) g.popTransform(); }
     }
 
-    private static void renderToastBanner(UiBridge.UiDraw g, int sw) {
+    private static void renderToastBanner(UiBridge.UiDraw g, int sw, float dt, boolean hudAnims) {
         String msg = ClientState.getToastBanner();
-        if (msg == null || msg.isEmpty()) return;
+        if (msg == null || msg.isEmpty()) { prevToast = ""; toastFoldT = 0.0F; return; }
+        if (!msg.equals(prevToast)) { prevToast = msg; toastFoldT = hudAnims ? 0.05F : 1.0F; }
+        else if (hudAnims && toastFoldT < 1.0F) toastFoldT = Math.min(1.0F, toastFoldT + dt * 6.5F);
         int accent = ClientState.getAccentColor();
         int w = g.textWidth(msg) + 20, x = (sw - w) / 2, y = 6;
-        g.drawGlassCard(x, y, w, 16, 6, 0xD8090B12, accent);
-        g.text(msg, x + 10, y + 4, accent, true);
+        float sy = Math.max(0.15F, (float) Math.sin(toastFoldT * Math.PI * 0.5));
+        g.pushTransform(0.0F, y * (1.0F - sy), 1.0F, sy);
+        try {
+            g.drawGlassCard(x, y, w, 16, 6, 0xD8090B12, accent);
+            g.text(msg, x + 10, y + 4, accent, true);
+        } finally {
+            g.popTransform();
+        }
     }
 
     private static void renderLowDurabilityBanner(UiBridge.UiDraw g, int sw) {
@@ -309,6 +380,11 @@ public final class SharedHudRenderer {
         int rad = gRad >= 0 ? (int) Math.round(gRad) : Math.max(0, Math.min(30, m.borderRadius));
         int px = Math.max(1, Math.min(24, m.paddingX)), py = Math.max(1, Math.min(24, m.paddingY));
 
+        if (!editorPreview && ClientConfig.get().cachedHudAnims && "togglesprint".equals(m.id) && hudFlip.isFlipping("togglesprint")) {
+            float ft = hudFlip.progress("togglesprint");
+            textCol = hudFlip.flippedGlowColor(ft);
+        }
+
         g.pushTransform(bounds[0], bounds[1], scale);
         try {
             if ("chat_box".equals(m.id)) { if (editorPreview) { g.drawGlassCard(0, 0, boxW, boxH, 5, 2, "solid", 0xB809090B, ClientState.getAccentColor(), ClientState.getAccentColor()); g.text("CHAT BOX (MOVABLE)", 8, 8, 0xFFF4F4F5, true); g.text("[Player]: Hello world!", 8, 28, ClientState.UI_TEXT_MUTED, false); g.text("[Tip]: Drag or scroll to scale", 8, 42, ClientState.UI_TEXT_DIM, false); } return; }
@@ -347,7 +423,8 @@ public final class SharedHudRenderer {
                 g.drawProgressBar(px, boxH - py - 4, boxW - px * 2, 4, 2, getBarPercent(d, m.id), 0x33FFFFFF, "saturation".equals(m.id) ? 0xFFFFD166 : textCol);
             } else {
                 String[] lines = getFormattedLines(d, m);
-                for (int i = 0; i < lines.length; i++) drawTextSpaced(g, lines[i], (boxW - textWidthSpaced(g, lines[i], m.letterSpacing)) / 2, py + i * 10, textCol, shadow, m.letterSpacing);
+                float reelY = (!editorPreview && "combo".equals(m.id)) ? hudReel.textReelOffsetY("combo", 10) : 0.0F;
+                for (int i = 0; i < lines.length; i++) drawTextSpaced(g, lines[i], (boxW - textWidthSpaced(g, lines[i], m.letterSpacing)) / 2, py + i * 10 + Math.round(reelY), textCol, shadow, m.letterSpacing);
             }
         } finally { g.popTransform(); }
         if ("paperdoll".equals(m.id)) g.drawPaperdoll(bounds[0] + 2, bounds[1] + 2, bounds[0] + bounds[2] - 2, bounds[1] + bounds[3] - 2, Math.max(18, (int) Math.round(Math.min(bounds[2], bounds[3]) * 0.44)), 0.0F, 0.0F);
@@ -376,7 +453,7 @@ public final class SharedHudRenderer {
         drawTextSpaced(g, getFormattedLines(d, m)[0], px + 10, py, textCol, shadow, m.letterSpacing);
     }
 
-        private static String[] resolveArmorAndHeldReadouts(UiBridge.HudData d, boolean includeHeld) {
+    private static String[] resolveArmorAndHeldReadouts(UiBridge.HudData d, boolean includeHeld) {
         String[] base = d.armorSlotReadouts();
         if (!includeHeld) return base;
         String[] out = new String[6];
@@ -486,7 +563,7 @@ public final class SharedHudRenderer {
         return Math.max(0.0F, Math.min(1.0F, d.attackCooldownPct()));
     }
 
-        private static void renderPotionHud(UiBridge.UiDraw g, UiBridge.HudData d, int px, int py, int boxW, int textCol, boolean shadow) {
+    private static void renderPotionHud(UiBridge.UiDraw g, UiBridge.HudData d, int px, int py, int boxW, int textCol, boolean shadow) {
         String[] pots = d.activePotions();
         boolean empty = (pots == null || pots.length == 0 || "No Potions".equals(pots[0]));
         ClientConfig cfg = ClientConfig.get();
@@ -500,14 +577,12 @@ public final class SharedHudRenderer {
                 String pot = pots[i];
                 int tx = px + i * 25;
                 boolean flash = blink && (pot.contains(" 0:0") || pot.contains(" 0:00")) && ((System.currentTimeMillis() / 250) % 2 == 0);
-                // Authentic 24x24 vanilla effect box
                 g.drawGlassCard(tx, py, 24, 24, 3, 0xCC1E1E24, flash ? 0xFFEF4444 : 0xFF52525B);
                 if (g.supportsPotionIcons() && !empty) {
                     g.drawPotionIcon(i, tx + 3, py + 3, 18);
                 } else {
                     g.drawRoundedRect(tx + 4, py + 4, 16, 16, 3, flash ? 0xFFEF4444 : 0xFF38BDF8);
                 }
-                // Small timer tucked cleanly in the bottom-right corner
                 if (cfg.getBool("potions_timers", true)) {
                     int sp = pot.lastIndexOf(' ');
                     String timer = (sp >= 0 && sp + 1 < pot.length()) ? pot.substring(sp + 1) : pot;
@@ -552,7 +627,7 @@ public final class SharedHudRenderer {
     }
 
     private static void drawKeyBox(UiBridge.UiDraw g, int x, int y, int w, int h, int rad, String label, boolean pressed, int textCol, boolean shadow) {
-        String k = label;
+        String k = label.startsWith("L:") ? "LMB" : (label.startsWith("R:") ? "RMB" : label);
         Float prev = KEY_FADE.get(k);
         float cur = prev != null ? prev.floatValue() : (pressed ? 1.0F : 0.0F);
         cur += ((pressed ? 1.0F : 0.0F) - cur) * 0.35F;
@@ -560,8 +635,15 @@ public final class SharedHudRenderer {
         int bg = ClientState.lerpColor(0x44000000, ClientState.withAlpha(textCol, 200), cur);
         int brd = ClientState.lerpColor(0x33FFFFFF, textCol, cur);
         int fg = cur > 0.55F ? 0xFF09090B : textCol;
-        g.drawGlassCard(x, y, w, h, rad, bg, brd);
-        g.text(label, x + (w - g.textWidth(label)) / 2, y + (h - 7) / 2, fg, shadow && cur <= 0.55F);
+        if (ClientConfig.get().cachedHudAnims && cur > 0.08F && cur < 0.92F) {
+            float sx = 1.0F - (float) Math.sin(cur * Math.PI) * 0.08F;
+            g.pushTransformMatrix(x + w * 0.5F, y + h * 0.5F, 0.0F, sx, 1.0F);
+            try { g.drawGlassCard(x, y, w, h, rad, bg, brd); g.text(label, x + (w - g.textWidth(label)) / 2, y + (h - 7) / 2, fg, shadow && cur <= 0.55F); }
+            finally { g.popTransform(); }
+        } else {
+            g.drawGlassCard(x, y, w, h, rad, bg, brd);
+            g.text(label, x + (w - g.textWidth(label)) / 2, y + (h - 7) / 2, fg, shadow && cur <= 0.55F);
+        }
     }
 
     private static void renderMouseVisualizer(UiBridge.UiDraw g, int w, int h, int textCol) {

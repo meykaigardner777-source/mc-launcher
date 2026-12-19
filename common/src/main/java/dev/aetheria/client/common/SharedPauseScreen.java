@@ -43,8 +43,39 @@ public class SharedPauseScreen {
     private float frameDt = 0.016F;
     private final Map<String, Float> hoverAnim = new HashMap<String, Float>();
 
+    private final SharedAnimationEngine.PushbackState catalogPushback = new SharedAnimationEngine.PushbackState();
+    private final SharedAnimationEngine.SeesawTiltState toolbarSeesaw = new SharedAnimationEngine.SeesawTiltState();
+    private final SharedAnimationEngine.SeesawTiltState quickStripSeesaw = new SharedAnimationEngine.SeesawTiltState();
+    private final SharedAnimationEngine.Flip3DState chipFlip = new SharedAnimationEngine.Flip3DState();
+    private final SharedAnimationEngine.SlotReelState profReel = new SharedAnimationEngine.SlotReelState();
+    private final SharedAnimationEngine.KebabPopoverState headerKebab = new SharedAnimationEngine.KebabPopoverState();
+    private final SharedCommandPalette cmdPalette = new SharedCommandPalette();
+
     public SharedPauseScreen() { this(false); }
-    public SharedPauseScreen(boolean editorMode) { this.editorMode = editorMode; }
+    public SharedPauseScreen(boolean editorMode) {
+        this.editorMode = editorMode;
+        headerKebab.setItems(Arrays.asList(
+            new SharedAnimationEngine.KebabItem("pk_menu", "Aetheria Menu", "fov_indicator", 0xFF22D3EE),
+            new SharedAnimationEngine.KebabItem("pk_hud", "Edit HUD", "hotbar", 0xFF10B981),
+            new SharedAnimationEngine.KebabItem("pk_map", "Worldmap", "minimap", 0xFFA855F7),
+            new SharedAnimationEngine.KebabItem("pk_wp", "Waypoints", "waypoints", 0xFFF59E0B),
+            new SharedAnimationEngine.KebabItem("pk_cmd", "Cmd Palette (Ctrl+K)", "crosshair", 0xFFFFFFFF)
+        ));
+    }
+
+    public boolean isCapturingInput() { return cmdPalette.isOpen(); }
+
+    private SharedCommandPalette.Host cmdHost(HostActions actions) {
+        return new SharedCommandPalette.Host() {
+            @Override public void openModConfig(String modId) { if (actions != null) actions.openModMenu(); }
+            @Override public void openMenuTab(String tab, String subTab) { if ("waypoints".equals(tab) && actions != null) actions.openWaypoints(); else if (actions != null) actions.openModMenu(); }
+            @Override public void openHudEditor() { if (actions != null) actions.openHudEditor(); }
+            @Override public void openWorldMap() { if (actions != null) actions.openWorldMap(); }
+            @Override public void openTitleEditor() { if (actions != null) actions.openModMenu(); }
+            @Override public void openPauseEditor() { if (actions != null) actions.openModMenu(); }
+            @Override public void closeAll() { if (actions != null) actions.resumeGame(); }
+        };
+    }
 
     private void refreshClock() {
         long now = System.currentTimeMillis();
@@ -61,6 +92,14 @@ public class SharedPauseScreen {
         long now = System.nanoTime();
         frameDt = Math.min(0.05F, Math.max(0.001F, (now - lastFrameNs) / 1_000_000_000.0F));
         lastFrameNs = now;
+
+        catalogPushback.setOpen(catalogOpen);
+        catalogPushback.step(frameDt);
+        toolbarSeesaw.step(frameDt);
+        quickStripSeesaw.step(frameDt);
+        chipFlip.step(frameDt);
+        profReel.step(frameDt);
+        headerKebab.step(frameDt);
 
         ClientConfig cfg = ClientConfig.get();
         if (cfg.pauseWidgets.isEmpty()) cfg.resetPauseLayout();
@@ -83,6 +122,7 @@ public class SharedPauseScreen {
         } else {
             renderStage(g, d, sw, sh, umx, umy);
         }
+        cmdPalette.render(g, sw, sh, mx, my, cmdHost(null));
     }
 
     private void renderStage(UiBridge.UiDraw g, UiBridge.HudData d, int sw, int sh, int mx, int my) {
@@ -97,6 +137,7 @@ public class SharedPauseScreen {
             g.fill(0, sh / 2, sw, sh / 2 + 1, 0x26FFFFFF);
         }
 
+        catalogPushback.pushBackground(g, 0, 0, sw, sh);
         for (ClientConfig.TitleWidget pw : cfg.pauseWidgets.values()) {
             if (!pw.enabled) continue;
             renderWidget(g, d, pw, sw, sh, mx, my, accent, accentFg);
@@ -114,6 +155,16 @@ public class SharedPauseScreen {
                 }
             }
         }
+        catalogPushback.popBackground(g);
+        if (catalogPushback.isActive()) g.fill(0, 0, sw, sh, (catalogPushback.backdropDimAlpha() << 24) | 0x05060B);
+
+        if (!editorMode) {
+            ClientConfig.TitleWidget hdr = cfg.pauseWidgets.get("header_card");
+            if (hdr != null && hdr.enabled) {
+                int[] hb = getWidgetBounds(hdr, sw, sh);
+                headerKebab.renderOrClick(g, hb[0] + hb[2] - 24, hb[1] + 9, 16, 18, 138, true, mx, my, false, accent, hdr.borderRadius);
+            }
+        }
 
         if (editorMode) {
             if (catalogOpen) renderCatalogPopup(g, sw, sh, mx, my, false, accent, accentFg);
@@ -122,12 +173,29 @@ public class SharedPauseScreen {
     }
 
     public boolean mouseClicked(UiBridge.UiDraw g, UiBridge.HudData d, int sw, int sh, double mx, double my, HostActions actions) {
+        if (cmdPalette.isOpen()) return cmdPalette.mouseClicked(g, sw, sh, mx, my, cmdHost(actions));
         this.lastSw = Math.max(1, sw); this.lastSh = Math.max(1, sh);
         ClientConfig cfg = ClientConfig.get();
         int accent = ClientState.getAccentColor(), accentFg = ClientState.getAccentFg();
         double ps = editorMode ? 1.0 : Math.max(0.65, Math.min(1.45, cfg.getDouble("ui_pause_scale", 1.0)));
         int umx = (int) Math.round((mx - sw / 2.0) / ps + sw / 2.0);
         int umy = (int) Math.round((my - sh / 2.0) / ps + sh / 2.0);
+
+        if (!editorMode) {
+            ClientConfig.TitleWidget hdr = cfg.pauseWidgets.get("header_card");
+            if (hdr != null && hdr.enabled) {
+                int[] hb = getWidgetBounds(hdr, sw, sh);
+                String kPick = headerKebab.renderOrClick(g, hb[0] + hb[2] - 24, hb[1] + 9, 16, 18, 138, true, umx, umy, true, accent, hdr.borderRadius);
+                if (kPick != null) {
+                    if ("pk_menu".equals(kPick) && actions != null) actions.openModMenu();
+                    else if ("pk_hud".equals(kPick) && actions != null) actions.openHudEditor();
+                    else if ("pk_map".equals(kPick) && actions != null) actions.openWorldMap();
+                    else if ("pk_wp".equals(kPick) && actions != null) actions.openWaypoints();
+                    else if ("pk_cmd".equals(kPick)) cmdPalette.toggle();
+                    return true;
+                }
+            }
+        }
 
         if (editorMode) {
             if (drawEditorToolbar(g, sw, umx, umy, true, actions, accent, accentFg)) return true;
@@ -174,11 +242,12 @@ public class SharedPauseScreen {
             double localX = (mx - bounds[0]) / Math.max(0.4, pw.scale);
             int qw = (280 - 12) / 4;
             int idx = (int) (localX / (qw + 4));
+            quickStripSeesaw.tap(mx, bounds[0] + bounds[2] * 0.5F, bounds[2] * 0.5F);
             g.playClickSound();
-            if (idx == 0) cfg.setOption("util_fullbright", Boolean.valueOf(!cfg.getBool("util_fullbright", false)));
-            else if (idx == 1) cfg.setOption("pvp_togglesprint", Boolean.valueOf(!cfg.getBool("pvp_togglesprint", true)));
-            else if (idx == 2) { ClientConfig.HudModule mm = cfg.hudModules.get("minimap"); if (mm != null) cfg.toggleModule(mm); }
-            else cfg.cycleProfilePreset();
+            if (idx == 0) { cfg.setOption("util_fullbright", Boolean.valueOf(!cfg.getBool("util_fullbright", false))); chipFlip.trigger("qc_0"); }
+            else if (idx == 1) { cfg.setOption("pvp_togglesprint", Boolean.valueOf(!cfg.getBool("pvp_togglesprint", true))); chipFlip.trigger("qc_1"); }
+            else if (idx == 2) { ClientConfig.HudModule mm = cfg.hudModules.get("minimap"); if (mm != null) cfg.toggleModule(mm); chipFlip.trigger("qc_2"); }
+            else { cfg.cycleProfilePreset(); profReel.spin("qc_3"); chipFlip.trigger("qc_3"); }
             return true;
         }
         g.playClickSound();
@@ -227,8 +296,19 @@ public class SharedPauseScreen {
         return false;
     }
 
-    public boolean keyPressedCode(int keyCode, HostActions actions) {
-        if (!editorMode) return false;
+    public boolean mouseScrolled(double sy) {
+        return cmdPalette.isOpen() && cmdPalette.mouseScrolled(sy);
+    }
+
+    public boolean keyPressedCode(int keyCode, HostActions actions) { return keyPressedCode(keyCode, false, null, actions); }
+    public boolean keyPressedCode(int keyCode, boolean ctrlDown, UiBridge.UiDraw g, HostActions actions) {
+        if (!editorMode && ((ctrlDown && keyCode == 75) || cmdPalette.isOpen())) {
+            return cmdPalette.keyPressed(keyCode, ctrlDown, g, cmdHost(actions));
+        }
+        if (!editorMode) {
+            if (keyCode == 256 && headerKebab.isOpen()) { headerKebab.close(); return true; }
+            return false;
+        }
         if (keyCode == 256) {
             if (catalogOpen) { catalogOpen = false; return true; }
             ClientConfig.get().save();
@@ -246,6 +326,10 @@ public class SharedPauseScreen {
             ClientConfig.get().save(); return true;
         }
         return false;
+    }
+
+    public boolean charTyped(char ch) {
+        return cmdPalette.isOpen() && cmdPalette.charTyped(ch);
     }
 
     private float animHover(String key, boolean hov) {
@@ -276,6 +360,7 @@ public class SharedPauseScreen {
         ClientConfig cfg = ClientConfig.get();
 
         g.pushTransform(x, y, (float) pw.scale);
+        boolean stripTilt = "quick_toggles".equals(pw.id) && quickStripSeesaw.push(g, bw * 0.5F, bh * 0.5F);
         try {
             int rawBg = ClientState.parseHexColor(pw.bgColor, 0xFF151927);
             if (!nonBtn) rawBg = ClientState.lerpColor(rawBg, ClientState.brightenArgb(rawBg, 18), animHover("pw_" + pw.id, hov));
@@ -294,21 +379,21 @@ public class SharedPauseScreen {
                 g.text("AETHERIA PAUSE", 12, 8, txt, pw.shadow);
                 String loc = d.hasWorld() ? (d.isSingleplayer() ? "Singleplayer" : d.serverIp()) : "Paused";
                 String stats = d.fps() + " FPS  \u2022  " + (d.isSingleplayer() ? "Local" : (d.pingMs() + "ms"));
-                g.text(trimText(g, loc + "  \u2022  " + stats, bw - 82), 12, 22, ClientState.scaleAlpha(ClientState.UI_TEXT_MUTED, pw.textOpacity), false);
-                g.drawRoundedRect(bw - 64, 10, 54, 18, 4, ClientState.withAlpha(accent, 40));
+                g.text(trimText(g, loc + "  \u2022  " + stats, bw - 102), 12, 22, ClientState.scaleAlpha(ClientState.UI_TEXT_MUTED, pw.textOpacity), false);
+                g.drawRoundedRect(bw - 82, 10, 52, 18, 4, ClientState.withAlpha(accent, 40));
                 String prf = cfg.activeProfile.toUpperCase();
-                g.text(prf, bw - 64 + (54 - g.textWidth(prf)) / 2, 15, accent, false);
+                g.text(prf, bw - 82 + (52 - g.textWidth(prf)) / 2, 15, accent, false);
             } else if ("quick_toggles".equals(pw.id)) {
                 g.drawGlassCard(0, 0, bw, bh, pw.borderRadius, bwThick, "solid", ClientState.scaleAlpha(rawBg, pw.opacity * 0.65), brdBase, brdBase);
                 int qGap = 4, qw = (bw - 8 - qGap * 3) / 4;
                 boolean fb = cfg.getBool("util_fullbright", false);
-                drawToggleChip(g, 4, 3, qw, bh - 6, "Bright", fb, accent);
+                drawToggleChip(g, "qc_0", 4, 3, qw, bh - 6, "Bright", fb, accent);
                 boolean ts = cfg.getBool("pvp_togglesprint", true);
-                drawToggleChip(g, 4 + (qw + qGap), 3, qw, bh - 6, "Sprint", ts, accent);
+                drawToggleChip(g, "qc_1", 4 + (qw + qGap), 3, qw, bh - 6, "Sprint", ts, accent);
                 ClientConfig.HudModule mm = cfg.hudModules.get("minimap");
                 boolean mmOn = mm != null && mm.enabled;
-                drawToggleChip(g, 4 + (qw + qGap) * 2, 3, qw, bh - 6, "Map", mmOn, accent);
-                drawToggleChip(g, 4 + (qw + qGap) * 3, 3, bw - 8 - (qw + qGap) * 3, bh - 6, "Prof >", false, accent);
+                drawToggleChip(g, "qc_2", 4 + (qw + qGap) * 2, 3, qw, bh - 6, "Map", mmOn, accent);
+                drawToggleChip(g, "qc_3", 4 + (qw + qGap) * 3, 3, bw - 8 - (qw + qGap) * 3, bh - 6, "Prof >", false, accent);
             } else if ("pause_clock".equals(pw.id)) {
                 g.text(cachedTime, 10, 6, txt, pw.shadow);
                 g.text(cachedDate, 10, 16, ClientState.scaleAlpha(ClientState.UI_TEXT_DIM, pw.textOpacity), false);
@@ -330,12 +415,26 @@ public class SharedPauseScreen {
                 int finalTxt = ("open_lan".equals(pw.id) && !d.isSingleplayer() && !editorMode) ? ClientState.UI_TEXT_DIM : txt;
                 g.text(lbl, (bw - g.textWidth(lbl)) / 2, (bh - 8) / 2, finalTxt, pw.shadow);
             }
-        } finally { g.popTransform(); }
+        } finally {
+            quickStripSeesaw.pop(g, stripTilt);
+            g.popTransform();
+        }
     }
 
-    private void drawToggleChip(UiBridge.UiDraw g, int x, int y, int w, int h, String txt, boolean on, int accent) {
-        g.drawGlassCard(x, y, w, h, 4, on ? ClientState.withAlpha(accent, 48) : 0xFF141620, on ? accent : ClientState.getThemeBorder());
-        g.text(txt, x + (w - g.textWidth(txt)) / 2, y + (h - 7) / 2, on ? accent : ClientState.UI_TEXT_MUTED, false);
+    private void drawToggleChip(UiBridge.UiDraw g, String key, int x, int y, int w, int h, String txt, boolean on, int accent) {
+        boolean flip = chipFlip.isFlipping(key);
+        float ft = chipFlip.progress(key);
+        int col = flip && ft >= 0.45F ? chipFlip.flippedGlowColor(ft) : (on ? accent : ClientState.UI_TEXT_MUTED);
+        float sx = flip ? Math.max(0.10F, Math.abs((float) Math.cos(ft * Math.PI))) : 1.0F;
+        float rOff = "qc_3".equals(key) ? profReel.textReelOffsetY("qc_3", 12) : 0.0F;
+        if (flip) g.pushTransformMatrix(x + w * 0.5F, y + h * 0.5F, 0.0F, sx, 1.0F);
+        try {
+            if (flip && ft >= 0.45F) g.drawGlowOrb(x + w * 0.5F, y + h * 0.5F, 11.0F, col, 0.65F);
+            g.drawGlassCard(x, y, w, h, 4, on ? ClientState.withAlpha(col, 48) : 0xFF141620, on || flip ? col : ClientState.getThemeBorder());
+            g.text(txt, x + (w - g.textWidth(txt)) / 2, y + (h - 7) / 2 + Math.round(rOff), col, false);
+        } finally {
+            if (flip) g.popTransform();
+        }
     }
 
     private String getButtonLabel(ClientConfig.TitleWidget pw, UiBridge.HudData d) {
@@ -387,14 +486,19 @@ public class SharedPauseScreen {
     private boolean drawEditorToolbar(UiBridge.UiDraw g, int sw, int mx, int my, boolean click, HostActions actions, int accent, int accentFg) {
         int barW = 326, bx = sw / 2 - barW / 2, by = 6, bh = 20;
         if (click && (mx < bx || mx > bx + barW || my < by || my > by + bh)) return false;
-        if (!click) g.drawRoundedRect(bx, by, barW, bh, 5, 0xDC09090B);
-        int active = 0; for (ClientConfig.TitleWidget pw : ClientConfig.get().pauseWidgets.values()) if (pw.enabled) active++;
-        if (miniBtn(g, bx + 4, by + 2, 92, 16, "Widgets (" + active + "/" + ClientConfig.get().pauseWidgets.size() + ")", 0xFF181822, ClientState.UI_TEXT, mx, my, click)) { catalogOpen = !catalogOpen; return true; }
-        if (miniBtn(g, bx + 100, by + 2, 36, 16, "Undo", 0xFF181822, undoStack.isEmpty() ? ClientState.UI_TEXT_DIM : ClientState.UI_TEXT, mx, my, click)) { undo(); return true; }
-        if (miniBtn(g, bx + 139, by + 2, 36, 16, "Redo", 0xFF181822, redoStack.isEmpty() ? ClientState.UI_TEXT_DIM : ClientState.UI_TEXT, mx, my, click)) { redo(); return true; }
-        if (miniBtn(g, bx + 178, by + 2, 54, 16, "Reset", 0xFF28181B, ClientState.UI_TEXT_MUTED, mx, my, click)) { pushUndo(); ClientConfig.get().resetPauseLayout(); ClientConfig.get().save(); return true; }
-        if (miniBtn(g, bx + 236, by + 2, 86, 16, "Done Editing", accent, accentFg, mx, my, click)) { ClientConfig.get().save(); catalogOpen = false; if (actions != null) actions.exitEditor(); return true; }
-        return false;
+        boolean tilt = !click && toolbarSeesaw.push(g, bx + barW * 0.5F, by + bh * 0.5F);
+        try {
+            if (!click) g.drawRoundedRect(bx, by, barW, bh, 5, 0xDC09090B);
+            int active = 0; for (ClientConfig.TitleWidget pw : ClientConfig.get().pauseWidgets.values()) if (pw.enabled) active++;
+            if (miniBtn(g, bx + 4, by + 2, 92, 16, "Widgets (" + active + "/" + ClientConfig.get().pauseWidgets.size() + ")", 0xFF181822, ClientState.UI_TEXT, mx, my, click)) { toolbarSeesaw.tap(mx, bx + barW * 0.5F, barW * 0.5F); catalogOpen = !catalogOpen; return true; }
+            if (miniBtn(g, bx + 100, by + 2, 36, 16, "Undo", 0xFF181822, undoStack.isEmpty() ? ClientState.UI_TEXT_DIM : ClientState.UI_TEXT, mx, my, click)) { toolbarSeesaw.tap(mx, bx + barW * 0.5F, barW * 0.5F); undo(); return true; }
+            if (miniBtn(g, bx + 139, by + 2, 36, 16, "Redo", 0xFF181822, redoStack.isEmpty() ? ClientState.UI_TEXT_DIM : ClientState.UI_TEXT, mx, my, click)) { toolbarSeesaw.tap(mx, bx + barW * 0.5F, barW * 0.5F); redo(); return true; }
+            if (miniBtn(g, bx + 178, by + 2, 54, 16, "Reset", 0xFF28181B, ClientState.UI_TEXT_MUTED, mx, my, click)) { toolbarSeesaw.tap(mx, bx + barW * 0.5F, barW * 0.5F); pushUndo(); ClientConfig.get().resetPauseLayout(); ClientConfig.get().save(); return true; }
+            if (miniBtn(g, bx + 236, by + 2, 86, 16, "Done Editing", accent, accentFg, mx, my, click)) { toolbarSeesaw.tap(mx, bx + barW * 0.5F, barW * 0.5F); ClientConfig.get().save(); catalogOpen = false; if (actions != null) actions.exitEditor(); return true; }
+            return false;
+        } finally {
+            toolbarSeesaw.pop(g, tilt);
+        }
     }
 
     private boolean renderCatalogPopup(UiBridge.UiDraw g, int sw, int sh, int mx, int my, boolean click, int accent, int accentFg) {

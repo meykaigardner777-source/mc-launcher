@@ -3,6 +3,7 @@ package dev.aetheria.client.gui;
 import com.mojang.blaze3d.platform.InputConstants;
 import dev.aetheria.client.McBridge;
 import dev.aetheria.client.common.ClientState;
+import dev.aetheria.client.common.SharedAnimationEngine;
 import dev.aetheria.client.common.UiBridge;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -17,6 +18,9 @@ import net.minecraft.world.entity.player.PlayerModelPart;
 public class AetheriaSkinScreen extends Screen {
     public static volatile boolean bypassOnce = false;
     private final Screen parent;
+    private final SharedAnimationEngine.Flip3DState partFlip = new SharedAnimationEngine.Flip3DState();
+    private final SharedAnimationEngine.SeesawTiltState headerSeesaw = new SharedAnimationEngine.SeesawTiltState();
+    private long lastNs = System.nanoTime();
 
     public AetheriaSkinScreen(Screen parent) {
         super(Component.literal("Aetheria Skin Customization"));
@@ -25,6 +29,9 @@ public class AetheriaSkinScreen extends Screen {
     @Override public boolean isPauseScreen() { return true; }
 
     @Override public void extractRenderState(GuiGraphicsExtractor g, int mx, int my, float pt) {
+        long now = System.nanoTime(); float dt = Math.min(0.05F, Math.max(0.001F, (now - lastNs) / 1_000_000_000.0F)); lastNs = now;
+        partFlip.step(dt);
+        headerSeesaw.step(dt);
         Minecraft mc = Minecraft.getInstance();
         AetheriaScreenHelper.drawBackdrop(g, mc, this.width, this.height, mx, my);
         handleFrame(McBridge.draw(g, mc), mc, mx, my, false);
@@ -50,19 +57,26 @@ public class AetheriaSkinScreen extends Screen {
         if (!click) {
             u.drawSoftShadow(px, py, pw, ph, 10);
             u.drawGlassCard(px, py, pw, ph, 10, ClientState.withAlpha(ClientState.getThemePanelRgb(), 232), ClientState.getThemeBorder());
-            u.drawRoundedRect(px + 1, py + 1, pw - 2, 34, 9, ClientState.getThemeHeaderBg());
-            u.text("SKIN CUSTOMIZATION", px + 14, py + 14, ClientState.UI_TEXT, false);
             if (mc.player != null) {
                 u.drawGlassCard(px + 14, py + 46, 130, ph - 60, 8, ClientState.getThemeCardBg(), ClientState.getThemeBorder());
                 u.drawPaperdoll(px + 20, py + 54, px + 138, py + ph - 22, 60, mx, my);
             }
         }
 
-        if (AetheriaScreenHelper.drawBtn(u, px + pw - 62, py + 8, 52, 18, "Done", accent, accentFg, mx, my, click)) {
-            mc.options.save(); mc.gui.setScreen(parent); return true;
-        }
-        if (AetheriaScreenHelper.drawBtn(u, px + pw - 126, py + 8, 58, 18, "Vanilla", 0xFF1A1D2B, ClientState.UI_TEXT_MUTED, mx, my, click)) {
-            bypassOnce = true; mc.gui.setScreen(new SkinCustomizationScreen(parent, mc.options)); return true;
+        boolean tilt = !click && headerSeesaw.push(u, px + pw * 0.5F, py + 17.0F);
+        try {
+            if (!click) {
+                u.drawRoundedRect(px + 1, py + 1, pw - 2, 34, 9, ClientState.getThemeHeaderBg());
+                u.text("SKIN CUSTOMIZATION", px + 14, py + 14, ClientState.UI_TEXT, false);
+            }
+            if (AetheriaScreenHelper.drawBtn(u, px + pw - 62, py + 8, 52, 18, "Done", accent, accentFg, mx, my, click)) {
+                headerSeesaw.tap(mx, px + pw * 0.5F, pw * 0.5F); mc.options.save(); mc.gui.setScreen(parent); return true;
+            }
+            if (AetheriaScreenHelper.drawBtn(u, px + pw - 126, py + 8, 58, 18, "Vanilla", 0xFF1A1D2B, ClientState.UI_TEXT_MUTED, mx, my, click)) {
+                headerSeesaw.tap(mx, px + pw * 0.5F, pw * 0.5F); bypassOnce = true; mc.gui.setScreen(new SkinCustomizationScreen(parent, mc.options)); return true;
+            }
+        } finally {
+            headerSeesaw.pop(u, tilt);
         }
 
         PlayerModelPart[] parts = PlayerModelPart.values();
@@ -73,10 +87,17 @@ public class AetheriaSkinScreen extends Screen {
             PlayerModelPart p = parts[i];
             int bx = gx + (i % 2) * (colW + 8), by = py + 46 + (i / 2) * (bh + gap);
             boolean on = mc.options.isModelPartEnabled(p);
+            String k = "sk_" + p.getId();
+            boolean flip = !click && partFlip.isFlipping(k);
+            float ft = partFlip.progress(k);
+            int fg = flip && ft >= 0.45F ? partFlip.flippedGlowColor(ft) : (on ? accent : ClientState.UI_TEXT_MUTED);
             String label = p.getName().getString() + ": " + (on ? "ON" : "OFF");
-            if (AetheriaScreenHelper.drawBtn(u, bx, by, colW, bh, label, on ? ClientState.withAlpha(accent, 42) : ClientState.getThemeCardBg(), on ? accent : ClientState.UI_TEXT_MUTED, mx, my, click)) {
-                mc.options.setModelPart(p, !on); mc.options.save(); return true;
-            }
+            if (flip) u.pushTransformMatrix(bx + colW * 0.5F, by + bh * 0.5F, 0.0F, Math.max(0.12F, Math.abs((float) Math.cos(ft * Math.PI))), 1.0F);
+            try {
+                if (AetheriaScreenHelper.drawBtn(u, bx, by, colW, bh, label, on ? ClientState.withAlpha(fg, 42) : ClientState.getThemeCardBg(), fg, mx, my, click)) {
+                    partFlip.trigger(k); mc.options.setModelPart(p, !on); mc.options.save(); return true;
+                }
+            } finally { if (flip) u.popTransform(); }
         }
 
         int armY = py + 46 + ((parts.length + 1) / 2) * (bh + gap);

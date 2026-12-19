@@ -59,8 +59,9 @@ public class WorldMapScreen extends Screen {
 
     @Override public boolean keyPressed(KeyEvent event) {
         Minecraft mc = Minecraft.getInstance();
+        boolean ctrl = InputConstants.isKeyDown(mc.getWindow(), InputConstants.KEY_LCONTROL) || InputConstants.isKeyDown(mc.getWindow(), InputConstants.KEY_RCONTROL);
+        if (map.keyPressedCode(event.key(), ctrl, McBridge.draw(null, mc), actions(mc))) return true;
         if (map.keyPressed(event.key() == InputConstants.KEY_BACKSPACE, event.key() == InputConstants.KEY_ESCAPE, event.key() == 257 || event.key() == 335, McBridge.data(mc), McBridge.draw(null, mc))) return true;
-        if (map.keyPressedCode(event.key())) return true;
         int mapKey = ClientState.nameToGlfwKey(ClientConfig.get().getString("ctl_worldmap_key", "M"), InputConstants.KEY_M);
         if (event.key() == InputConstants.KEY_ESCAPE || event.key() == mapKey) {
             mc.gui.setScreen(null);

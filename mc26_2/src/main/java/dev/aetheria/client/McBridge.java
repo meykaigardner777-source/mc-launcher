@@ -427,6 +427,16 @@ public final class McBridge {
             }
             @Override public void pushTransform(float tx, float ty, float scale) { if (curDrawG != null) { curDrawG.pose().pushMatrix(); curDrawG.pose().translate(tx, ty); curDrawG.pose().scale(scale, scale); } }
             @Override public void pushTransform(float tx, float ty, float sx, float sy) { if (curDrawG != null) { curDrawG.pose().pushMatrix(); curDrawG.pose().translate(tx, ty); curDrawG.pose().scale(sx, sy); } }
+            @Override public void pushTransformMatrix(float pivotX, float pivotY, float rotRad, float sx, float sy) {
+                if (curDrawG != null) {
+                    curDrawG.pose().pushMatrix();
+                    curDrawG.pose().translate(pivotX, pivotY);
+                    if (Math.abs(rotRad) > 0.0001F) curDrawG.pose().rotate(rotRad);
+                    curDrawG.pose().scale(sx, sy);
+                    curDrawG.pose().translate(-pivotX, -pivotY);
+                }
+            }
+            @Override public void spawnPreviewMeteor() { SkyboxEngine.spawnManualMeteor(); }
             @Override public void popTransform() { if (curDrawG != null) curDrawG.pose().popMatrix(); }
             @Override public boolean drawFirstPersonPreview(String kind, int x, int y, int w, int h) {
                 if (curDrawG == null || mc == null) return false;
@@ -810,6 +820,11 @@ public final class McBridge {
             @Override public boolean isSingleplayer() { return mc.getSingleplayerServer() != null; }
             @Override public String worldKey() { return cWorldKey; }
             @Override public boolean showSurvivalBars() { return mc.player != null && !mc.player.getAbilities().instabuild && !mc.player.isSpectator(); }
+            @Override public int selectedHotbarSlot() {
+                if (mc.player == null) return 0;
+                try { return mc.player.getInventory().getSelectedSlot(); } catch (Throwable ignored) {}
+                return 0;
+            }
             @Override public int fps() { return mc.getFps(); }
             @Override public int x() { return mc.player.blockPosition().getX(); }
             @Override public int y() { return mc.player.blockPosition().getY(); }

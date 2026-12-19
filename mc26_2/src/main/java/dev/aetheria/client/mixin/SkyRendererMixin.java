@@ -26,6 +26,16 @@ public class SkyRendererMixin {
         return ClientConfig.get().getBool("sky_enabled", false) ? SkyboxEngine.currentZenithColor() : skyColor;
     }
 
+    @Inject(method = "renderSkyDisc", at = @At("RETURN"), require = 0)
+    private void aetheria$horizonLayersOverworld(int skyColor, CallbackInfo ci) {
+        SkyboxEngine.renderHorizonLayers(false);
+    }
+
+    @Inject(method = "renderEndSky", at = @At("RETURN"), require = 0)
+    private void aetheria$horizonAndStarsEnd(CallbackInfo ci) {
+        SkyboxEngine.renderHorizonLayers(true);
+    }
+
     @Inject(method = "renderSunriseAndSunset", at = @At("HEAD"), cancellable = true, require = 0)
     private void aetheria$customSunset(PoseStack poseStack, float sunAngle, int color, CallbackInfo ci) {
         ClientConfig cfg = ClientConfig.get();
@@ -45,6 +55,7 @@ public class SkyRendererMixin {
         }
         float sc = (float) Math.max(0.25, Math.min(4.0, cfg.getDouble("sky_sun_scale", 1.15)));
         if (Math.abs(sc - 1.0F) > 0.02F) poseStack.scale(sc, 1.0F, sc);
+        SkyboxEngine.renderCelestialOverlay(poseStack, true, rainBrightness);
     }
 
     @Inject(method = "renderMoon", at = @At("HEAD"), cancellable = true, require = 0)
@@ -57,6 +68,7 @@ public class SkyRendererMixin {
         }
         float sc = (float) Math.max(0.25, Math.min(4.0, cfg.getDouble("sky_moon_scale", 1.20)));
         if (Math.abs(sc - 1.0F) > 0.02F) poseStack.scale(sc, 1.0F, sc);
+        SkyboxEngine.renderCelestialOverlay(poseStack, false, rainBrightness);
     }
 
     @Inject(method = "renderStars", at = @At("HEAD"), cancellable = true, require = 0)

@@ -2,10 +2,7 @@ package dev.aetheria.client.gui;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import dev.aetheria.client.McBridge;
-import dev.aetheria.client.common.ClientConfig;
-import dev.aetheria.client.common.ClientState;
-import dev.aetheria.client.common.SharedScrollPhysics;
-import dev.aetheria.client.common.UiBridge;
+import dev.aetheria.client.common.*;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -22,6 +19,8 @@ public class AetheriaControlsScreen extends Screen {
     public static volatile boolean bypassOnce = false;
     private final Screen parent;
     private final SharedScrollPhysics scrollPhys = new SharedScrollPhysics();
+    private final SharedAnimationEngine.FoldDownController foldDown = new SharedAnimationEngine.FoldDownController();
+    private final SharedAnimationEngine.SeesawTiltState headerSeesaw = new SharedAnimationEngine.SeesawTiltState();
     private long lastFrameNs = System.nanoTime();
     private String search = "";
     private boolean searchFocused = false, draggingSens = false;
@@ -30,6 +29,7 @@ public class AetheriaControlsScreen extends Screen {
     public AetheriaControlsScreen(Screen parent) {
         super(Component.literal("Aetheria Controls"));
         this.parent = parent;
+        foldDown.trigger();
     }
     @Override public boolean isPauseScreen() { return true; }
 
@@ -37,6 +37,7 @@ public class AetheriaControlsScreen extends Screen {
         Minecraft mc = Minecraft.getInstance();
         long now = System.nanoTime(); float dt = Math.min(0.05F, Math.max(0.001F, (now - lastFrameNs) / 1_000_000_000.0F)); lastFrameNs = now;
         scrollPhys.step(dt, ClientConfig.get().cachedScrollPhysics && ClientConfig.get().cachedUiAnims);
+        headerSeesaw.step(dt);
         AetheriaScreenHelper.drawBackdrop(g, mc, this.width, this.height, mx, my);
         handleFrame(McBridge.draw(g, mc), mc, mx, my, false);
     }
@@ -92,7 +93,7 @@ public class AetheriaControlsScreen extends Screen {
         }
         if (searchFocused) {
             if (event.key() == InputConstants.KEY_ESCAPE) { searchFocused = false; search = ""; scrollPhys.reset(); return true; }
-            if (event.key() == InputConstants.KEY_BACKSPACE && search.length() > 0) { search = search.substring(0, search.length() - 1); scrollPhys.reset(); return true; }
+            if (event.key() == InputConstants.KEY_BACKSPACE && search.length() > 0) { search = search.substring(0, search.length() - 1); scrollPhys.reset(); foldDown.trigger(); return true; }
         }
         if (event.key() == InputConstants.KEY_ESCAPE) { mc.options.save(); mc.gui.setScreen(parent); return true; }
         return super.keyPressed(event);
@@ -102,7 +103,7 @@ public class AetheriaControlsScreen extends Screen {
         if (searchFocused) {
             String s = event.codepointAsString();
             if (s != null && s.length() == 1 && s.charAt(0) >= 32 && search.length() < 28) {
-                search += s.charAt(0); scrollPhys.reset(); return true;
+                search += s.charAt(0); scrollPhys.reset(); foldDown.trigger(); return true;
             }
         }
         return super.charTyped(event);
@@ -116,26 +117,31 @@ public class AetheriaControlsScreen extends Screen {
         if (!click) {
             u.drawSoftShadow(px, py, pw, ph, 10);
             u.drawGlassCard(px, py, pw, ph, 10, ClientState.withAlpha(ClientState.getThemePanelRgb(), 232), ClientState.getThemeBorder());
-            u.drawRoundedRect(px + 1, py + 1, pw - 2, 34, 9, ClientState.getThemeHeaderBg());
-            u.text("CONTROLS & KEYBINDS", px + 14, py + 14, ClientState.UI_TEXT, false);
         }
 
-        if (AetheriaScreenHelper.drawBtn(u, px + pw - 62, py + 8, 52, 18, "Done", accent, accentFg, mx, my, click)) {
-            mc.options.save(); mc.gui.setScreen(parent); return true;
-        }
-        if (AetheriaScreenHelper.drawBtn(u, px + pw - 126, py + 8, 58, 18, "Vanilla", 0xFF1A1D2B, ClientState.UI_TEXT_MUTED, mx, my, click)) {
-            bypassOnce = true; mc.gui.setScreen(new ControlsScreen(parent, mc.options)); return true;
+        boolean tilt = !click && headerSeesaw.push(u, px + pw * 0.5F, py + 17.0F);
+        try {
+            if (!click) {
+                u.drawRoundedRect(px + 1, py + 1, pw - 2, 34, 9, ClientState.getThemeHeaderBg());
+                u.text("CONTROLS & KEYBINDS", px + 14, py + 14, ClientState.UI_TEXT, false);
+            }
+            if (AetheriaScreenHelper.drawBtn(u, px + pw - 62, py + 8, 52, 18, "Done", accent, accentFg, mx, my, click)) {
+                headerSeesaw.tap(mx, px + pw * 0.5F, pw * 0.5F); mc.options.save(); mc.gui.setScreen(parent); return true;
+            }
+            if (AetheriaScreenHelper.drawBtn(u, px + pw - 126, py + 8, 58, 18, "Vanilla", 0xFF1A1D2B, ClientState.UI_TEXT_MUTED, mx, my, click)) {
+                headerSeesaw.tap(mx, px + pw * 0.5F, pw * 0.5F); bypassOnce = true; mc.gui.setScreen(new ControlsScreen(parent, mc.options)); return true;
+            }
+            int sbX = px + 150, sbW = pw - 284;
+            boolean sHov = mx >= sbX && mx <= sbX + sbW && my >= py + 8 && my <= py + 26;
+            if (!click) {
+                u.drawGlassCard(sbX, py + 8, sbW, 18, 5, ClientState.UI_INPUT, searchFocused ? accent : (sHov ? ClientState.UI_BORDER_HOV : ClientState.UI_BORDER));
+                u.text(search.isEmpty() ? (searchFocused ? "_" : "Search keybinds...") : (search + (searchFocused ? "_" : "")), sbX + 6, py + 13, search.isEmpty() ? ClientState.UI_TEXT_DIM : ClientState.UI_TEXT, false);
+            } else if (sHov) { u.playClickSound(); searchFocused = true; return true; }
+            else searchFocused = false;
+        } finally {
+            headerSeesaw.pop(u, tilt);
         }
 
-        int sbX = px + 150, sbW = pw - 284;
-        boolean sHov = mx >= sbX && mx <= sbX + sbW && my >= py + 8 && my <= py + 26;
-        if (!click) {
-            u.drawGlassCard(sbX, py + 8, sbW, 18, 5, ClientState.UI_INPUT, searchFocused ? accent : (sHov ? ClientState.UI_BORDER_HOV : ClientState.UI_BORDER));
-            u.text(search.isEmpty() ? (searchFocused ? "_" : "Search keybinds...") : (search + (searchFocused ? "_" : "")), sbX + 6, py + 13, search.isEmpty() ? ClientState.UI_TEXT_DIM : ClientState.UI_TEXT, false);
-        } else if (sHov) { u.playClickSound(); searchFocused = true; return true; }
-        else searchFocused = false;
-
-        // Sensitivity slider
         int fy = py + 42, tx = px + 24, tw = pw - 52, ty = fy + 25;
         double sens = mc.options.sensitivity().get().doubleValue();
         if (!click) {
@@ -165,28 +171,36 @@ public class AetheriaControlsScreen extends Screen {
         }
 
         int listY = py + 84, listH = ph - 92, rowH = 28, gap = 4, rw = pw - 28;
-        int totalH = shown.size() * (rowH + gap);
+        int totalH = 0;
+        for (int i = 0; i < shown.size(); i++) totalH += foldDown.pushedHeight(i, rowH) + gap;
         scrollPhys.setMaxScroll(Math.max(0, totalH - listH));
         int curS = scrollPhys.posInt();
         if (!click) u.enableScissor(px + 10, listY, px + pw - 10, listY + listH);
 
+        int ry = listY - curS;
         for (int i = 0; i < shown.size(); i++) {
             KeyMapping km = shown.get(i);
-            int ry = listY + i * (rowH + gap) - curS;
-            if (ry + rowH < listY || ry > listY + listH) continue; if (click && (my < listY || my > listY + listH)) continue;
-            boolean listen = (km == listeningKey);
-            boolean conflict = !km.isUnbound() && keyCounts.getOrDefault(km.saveString(), Integer.valueOf(0)).intValue() > 1;
-            String kLabel = listen ? "> PRESS KEY <" : km.getTranslatedKeyMessage().getString();
-            if (!click) {
-                u.drawGlassCard(px + 12, ry, rw, rowH, 5, ClientState.getThemeCardBg(), listen ? accent : ClientState.getThemeBorder());
-                u.text(Component.translatable(km.getName()).getString(), px + 22, ry + 10, ClientState.UI_TEXT, false);
+            int ph0 = foldDown.pushedHeight(i, rowH);
+            if (ry + ph0 >= listY && ry <= listY + listH && (!click || (my >= listY && my <= listY + listH))) {
+                boolean fPushed = !click && foldDown.pushFold(u, px + 12, ry, rowH, i);
+                try {
+                    boolean listen = (km == listeningKey);
+                    boolean conflict = !km.isUnbound() && keyCounts.getOrDefault(km.saveString(), Integer.valueOf(0)).intValue() > 1;
+                    String kLabel = listen ? "> PRESS KEY <" : km.getTranslatedKeyMessage().getString();
+                    if (!click) {
+                        u.drawGlassCard(px + 12, ry, rw, rowH, 5, ClientState.getThemeCardBg(), listen ? accent : ClientState.getThemeBorder());
+                        u.text(Component.translatable(km.getName()).getString(), px + 22, ry + 10, ClientState.UI_TEXT, false);
+                    }
+                    if (AetheriaScreenHelper.drawBtn(u, px + 12 + rw - 144, ry + 4, 88, 20, kLabel, listen ? accent : (conflict ? 0xFF3B1A1E : 0xFF1A1D2B), listen ? accentFg : (conflict ? 0xFFFCA5A5 : ClientState.UI_TEXT), mx, my, click)) {
+                        listeningKey = km; return true;
+                    }
+                    if (AetheriaScreenHelper.drawBtn(u, px + 12 + rw - 52, ry + 4, 44, 20, "Reset", 0xFF1A1A24, ClientState.UI_TEXT_MUTED, mx, my, click)) {
+                        km.setKey(km.getDefaultKey()); KeyMapping.resetMapping(); mc.options.save(); return true;
+                    }
+                    if (!click) foldDown.drawFoldCrease(u, px + 12, ry, rw, rowH, i);
+                } finally { if (fPushed) u.popTransform(); }
             }
-            if (AetheriaScreenHelper.drawBtn(u, px + 12 + rw - 144, ry + 4, 88, 20, kLabel, listen ? accent : (conflict ? 0xFF3B1A1E : 0xFF1A1D2B), listen ? accentFg : (conflict ? 0xFFFCA5A5 : ClientState.UI_TEXT), mx, my, click)) {
-                listeningKey = km; return true;
-            }
-            if (AetheriaScreenHelper.drawBtn(u, px + 12 + rw - 52, ry + 4, 44, 20, "Reset", 0xFF1A1A24, ClientState.UI_TEXT_MUTED, mx, my, click)) {
-                km.setKey(km.getDefaultKey()); KeyMapping.resetMapping(); mc.options.save(); return true;
-            }
+            ry += ph0 + gap;
         }
         if (!click) { u.disableScissor(); scrollPhys.drawThumb(u, px + pw - 10, listY, 4, listH, totalH, ClientState.UI_BORDER, accent); }
         return false;

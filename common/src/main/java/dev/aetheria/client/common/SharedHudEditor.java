@@ -19,13 +19,22 @@ public class SharedHudEditor {
     private double resizeStartX = 0, resizeStartY = 0, resizeStartScale = 1.0, resizeOrigW = 60.0, resizeOrigH = 20.0;
     private Integer guideX = null, guideY = null;
     private final long openedNs = System.nanoTime();
+    private long lastFrameNs = System.nanoTime();
+    private final SharedAnimationEngine.SeesawTiltState topBarSeesaw = new SharedAnimationEngine.SeesawTiltState();
+    private final SharedAnimationEngine.GlowTrailState selectTrail = new SharedAnimationEngine.GlowTrailState();
 
     public void setShiftHeld(boolean down) { this.shiftHeld = down; }
 
     public void render(UiBridge.UiDraw g, UiBridge.HudData d, int sw, int sh, int mx, int my) {
+        long now = System.nanoTime();
+        float dt = Math.min(0.05F, Math.max(0.001F, (now - lastFrameNs) / 1_000_000_000.0F));
+        lastFrameNs = now;
+        topBarSeesaw.step(dt);
+        selectTrail.step(dt);
+
         int accent = ClientState.getAccentColor();
         ClientConfig cfg0 = ClientConfig.get();
-        float openT = cfg0.getBool("ui_animations", true) ? Math.min(1.0F, (System.nanoTime() - openedNs) / 160_000_000.0F) : 1.0F;
+        float openT = cfg0.getBool("ui_animations", true) ? Math.min(1.0F, (now - openedNs) / 160_000_000.0F) : 1.0F;
         float openEase = 1.0F - (float) Math.pow(1.0F - openT, 3);
         g.fill(0, 0, sw, sh, ClientState.scaleAlpha(0x38000000, openEase));
 
@@ -68,7 +77,7 @@ public class SharedHudEditor {
                 g.drawRoundedOutline(bx - 1, by - 1, bw + 2, bh + 2, rad + 1, 1, "solid", ClientState.UI_BORDER_HOV, ClientState.UI_BORDER_HOV);
             }
         }
-
+        selectTrail.render(g);
         drawOrHandleTopPill(g, sw, mx, my, false, null, accent);
     }
 
@@ -120,6 +129,7 @@ public class SharedHudEditor {
             int[] b = SharedHudRenderer.getModulePixelBounds(g, d, m, sw, sh, true);
             if (b[2] <= 0 || b[3] <= 0) continue;
             if (mx >= b[0] - 2 && mx <= b[0] + b[2] + 4 && my >= b[1] - 2 && my <= b[1] + b[3] + 4) {
+                selectTrail.moveTo(b[0] + b[2] * 0.5F, b[1] + b[3] * 0.5F, ClientState.getAccentColor());
                 if (button == 1 && actions != null) { g.playClickSound(); primaryId = m.id; actions.openModSettings(m.id); return true; }
                 if (button == 0) {
                     if (shiftHeld) {
@@ -171,7 +181,6 @@ public class SharedHudEditor {
                     if (Math.abs(cx - sw / 2) <= snapDistX) { snapDistX = Math.abs(cx - sw / 2); guideX = Integer.valueOf(sw / 2); bestXDelta = sw / 2 - cx; }
                     if (Math.abs(cy - sh / 2) <= snapDistY) { snapDistY = Math.abs(cy - sh / 2); guideY = Integer.valueOf(sh / 2); bestYDelta = sh / 2 - cy; }
 
-                    // Snap edges & centers to other enabled HUD modules
                     for (ClientConfig.HudModule om : cfg.hudModules.values()) {
                         if (!om.enabled || om.id.equals(dm.id) || selectedIds.contains(om.id)) continue;
                         int[] ob = SharedHudRenderer.getModulePixelBounds(g, d, om, sw, sh, true);
@@ -261,24 +270,37 @@ public class SharedHudEditor {
         int pillW = Math.min(340, sw - 20), pillX = (sw - pillW) / 2, pillY = 6, pillH = 22;
         if (click && (mx < pillX || mx > pillX + pillW || my < pillY || my > pillY + pillH)) return false;
 
-        ClientConfig cfg = ClientConfig.get();
-        ClientConfig.HudModule sel = primaryId == null ? null : cfg.hudModules.get(primaryId);
-        if (!click) {
-            g.drawRoundedRect(pillX, pillY, pillW, pillH, 3, 0xD809090B);
-            String hint = selectedIds.size() > 1 ? (selectedIds.size() + " sel") : (sel != null && sel.enabled ? (sel.label + " " + String.format("%.2fx", Double.valueOf(sel.scale))) : "Drag | Scroll=Size | RClick=Cfg");
-            g.text(hint, pillX + 9, pillY + 7, ClientState.UI_TEXT_MUTED, false);
+        boolean tilt = !click && topBarSeesaw.push(g, pillX + pillW * 0.5F, pillY + pillH * 0.5F);
+        try {
+            ClientConfig cfg = ClientConfig.get();
+            ClientConfig.HudModule sel = primaryId == null ? null : cfg.hudModules.get(primaryId);
+            if (!click) {
+                g.drawRoundedRect(pillX, pillY, pillW, pillH, 3, 0xD809090B);
+                String hint = selectedIds.size() > 1 ? (selectedIds.size() + " sel") : (sel != null && sel.enabled ? (sel.label + " " + String.format("%.2fx", Double.valueOf(sel.scale))) : "Drag | Scroll=Size | RClick=Cfg");
+                g.text(hint, pillX + 9, pillY + 7, ClientState.UI_TEXT_MUTED, false);
+            }
+            int by = pillY + 3, rx = pillX + pillW - 4;
+            if (btn(g, rx - 40, by, 40, 16, "Done", accent, ClientState.getAccentFg(), mx, my, click)) {
+                topBarSeesaw.tap(mx, pillX + pillW * 0.5F, pillW * 0.5F); cfg.save(); if (actions != null) actions.backToMenu(); return true;
+            }
+            rx -= 43;
+            if (sel != null && sel.enabled) {
+                if (btn(g, rx - 38, by, 38, 16, "Rst", 0xFF191924, ClientState.UI_TEXT_MUTED, mx, my, click)) {
+                    topBarSeesaw.tap(mx, pillX + pillW * 0.5F, pillW * 0.5F); pushUndo(); cfg.resetModule(sel.id); return true;
+                }
+                rx -= 41;
+            }
+            if (btn(g, rx - 34, by, 34, 16, "Redo", 0xFF191924, redoStack.isEmpty() ? ClientState.UI_TEXT_DIM : ClientState.UI_TEXT, mx, my, click)) {
+                topBarSeesaw.tap(mx, pillX + pillW * 0.5F, pillW * 0.5F); redo(); return true;
+            }
+            rx -= 37;
+            if (btn(g, rx - 34, by, 34, 16, "Undo", 0xFF191924, undoStack.isEmpty() ? ClientState.UI_TEXT_DIM : ClientState.UI_TEXT, mx, my, click)) {
+                topBarSeesaw.tap(mx, pillX + pillW * 0.5F, pillW * 0.5F); undo(); return true;
+            }
+            return false;
+        } finally {
+            topBarSeesaw.pop(g, tilt);
         }
-        int by = pillY + 3, rx = pillX + pillW - 4;
-        if (btn(g, rx - 40, by, 40, 16, "Done", accent, ClientState.getAccentFg(), mx, my, click)) { cfg.save(); if (actions != null) actions.backToMenu(); return true; }
-        rx -= 43;
-        if (sel != null && sel.enabled) {
-            if (btn(g, rx - 38, by, 38, 16, "Rst", 0xFF191924, ClientState.UI_TEXT_MUTED, mx, my, click)) { pushUndo(); cfg.resetModule(sel.id); return true; }
-            rx -= 41;
-        }
-        if (btn(g, rx - 34, by, 34, 16, "Redo", 0xFF191924, redoStack.isEmpty() ? ClientState.UI_TEXT_DIM : ClientState.UI_TEXT, mx, my, click)) { redo(); return true; }
-        rx -= 37;
-        if (btn(g, rx - 34, by, 34, 16, "Undo", 0xFF191924, undoStack.isEmpty() ? ClientState.UI_TEXT_DIM : ClientState.UI_TEXT, mx, my, click)) { undo(); return true; }
-        return false;
     }
 
     private boolean btn(UiBridge.UiDraw g, int x, int y, int w, int h, String txt, int bg, int fg, int mx, int my, boolean click) {

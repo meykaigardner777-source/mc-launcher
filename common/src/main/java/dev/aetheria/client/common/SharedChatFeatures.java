@@ -21,7 +21,11 @@ public final class SharedChatFeatures {
     private static int emojiCatIdx = 0;
     private static double dragStartMx = 0, dragStartMy = 0, dragOrigX = 0.008, dragOrigY = 0.915;
 
-    // Waypoint /msg Share Modal State (Player Head List)
+    private static final SharedAnimationEngine.ButtonPanelMorph emojiMorph = new SharedAnimationEngine.ButtonPanelMorph();
+    private static final SharedAnimationEngine.SeesawTiltState barSeesaw = new SharedAnimationEngine.SeesawTiltState();
+    private static final SharedAnimationEngine.ElasticStringState emojiElastic = new SharedAnimationEngine.ElasticStringState();
+    private static long lastChatAnimNs = System.nanoTime();
+
     private static ClientConfig.Waypoint shareTargetWp = null;
     private static String shareRecipient = "", shareSearch = "", shareStatusMsg = "";
     private static boolean shareSearchFocused = false, shareIncludeName = true, shareIncludeDim = true, sharePublicMode = false;
@@ -31,7 +35,7 @@ public final class SharedChatFeatures {
     private SharedChatFeatures() {}
 
     public static boolean isEmojiPickerOpen() { return emojiPickerOpen; }
-    public static void closeEmojiPicker() { emojiPickerOpen = false; }
+    public static void closeEmojiPicker() { emojiPickerOpen = false; emojiMorph.close(); }
     public static boolean isShareModalOpen() { return shareTargetWp != null; }
     public static boolean isShareInputFocused() { return shareTargetWp != null && shareSearchFocused; }
 
@@ -150,7 +154,6 @@ public final class SharedChatFeatures {
             closeShareModal(); return true;
         }
 
-        // Filter / Search players bar
         int sy = py + 34, inW = pw - 144;
         boolean sHov = mx >= px + 12 && mx <= px + 12 + inW && my >= sy && my <= sy + 20;
         if (!click) {
@@ -167,7 +170,6 @@ public final class SharedChatFeatures {
             sharePublicMode = true; dispatchShare(g, "__PUBLIC__"); return true;
         }
 
-        // Scrollable Player List with Real Player Heads!
         List<String> players = new ArrayList<String>();
         String self = g.currentUsername();
         String q = shareSearch.trim().toLowerCase();
@@ -180,7 +182,6 @@ public final class SharedChatFeatures {
                 players.add(pn);
             }
         }
-        // If user typed a specific username not in tablist, offer a manual /msg entry at top
         boolean showManual = !q.isEmpty() && !players.contains(shareSearch.trim());
 
         int listY = py + 60, listH = ph - 146, rowH = 28, gap = 4, rw = pw - 32;
@@ -234,7 +235,6 @@ public final class SharedChatFeatures {
             sharePlayerScroll.drawThumb(g, px + pw - 12, listY, 4, listH, totalH, ClientState.UI_BORDER, accent);
         }
 
-        // Format options + Preview + Copy/Send
         int oy = py + ph - 80;
         if (miniBtn(g, px + 12, oy, 118, 18, "Name: " + (shareIncludeName ? "ON" : "OFF"), shareIncludeName ? ClientState.withAlpha(accent, 42) : 0xFF181A24, ClientState.UI_TEXT, mx, my, click)) {
             shareIncludeName = !shareIncludeName; return true;
@@ -265,7 +265,6 @@ public final class SharedChatFeatures {
         return true;
     }
 
-    // ==================== CHATBOX TOP BAR (3 KEYBIND BUTTONS + EMOJI PICKER + MOVE CHAT) ====================
     private static int getBarX(int sw) {
         ClientConfig.HudModule cb = ClientConfig.get().hudModules.get("chat_box");
         int x = cb != null ? (int) Math.round(cb.x * sw) : 4;
@@ -273,6 +272,12 @@ public final class SharedChatFeatures {
     }
 
     public static void renderChatScreenOverlay(UiBridge.UiDraw g, int sw, int sh, int mx, int my) {
+        long now = System.nanoTime();
+        float dt = Math.min(0.05F, Math.max(0.001F, (now - lastChatAnimNs) / 1_000_000_000.0F));
+        lastChatAnimNs = now;
+        emojiMorph.step(dt);
+        barSeesaw.step(dt);
+        emojiElastic.step(dt);
         handleChatScreenOverlay(g, sw, sh, mx, my, false, null);
     }
 
@@ -306,83 +311,104 @@ public final class SharedChatFeatures {
         int accent = ClientState.getAccentColor(), accentFg = ClientState.getAccentFg();
         int bx = getBarX(sw), by = sh - 34;
 
-        if (emojiPickerOpen) {
+        if (emojiPickerOpen || emojiMorph.isVisible()) {
             int epW = 244, epH = 92, epX = Math.max(4, Math.min(sw - epW - 4, bx)), epY = by - epH - 4;
+            int[] mr = emojiMorph.interpolateRect(epX, epY, epW, epH, 6);
             if (!click) {
-                g.drawSoftShadow(epX, epY, epW, epH, 6);
-                g.drawGlassCard(epX, epY, epW, epH, 6, 0xEE0D0F18, accent);
+                g.drawSoftShadow(mr[0], mr[1], mr[2], mr[3], mr[4]);
+                g.drawGlassCard(mr[0], mr[1], mr[2], mr[3], mr[4], 0xEE0D0F18, accent);
+                if (emojiMorph.contentAlpha() > 0.2F) g.enableScissor(mr[0], mr[1], mr[0] + mr[2], mr[1] + mr[3]);
             }
-            int tx = epX + 6;
-            for (int c = 0; c < EMOJI_CATS.length; c++) {
-                int tw = g.textWidth(EMOJI_CATS[c]) + 10;
-                boolean sel = (c == emojiCatIdx);
-                if (miniBtn(g, tx, epY + 5, tw, 15, EMOJI_CATS[c], sel ? ClientState.withAlpha(accent, 48) : 0xFF181A24, sel ? accent : ClientState.UI_TEXT_MUTED, mx, my, click)) {
-                    emojiCatIdx = c; return true;
-                }
-                tx += tw + 3;
-            }
-            String[] list = EMOJIS[emojiCatIdx];
-            for (int i = 0; i < list.length; i++) {
-                int col = i % 5, row = i / 5;
-                int ex = epX + 8 + col * 46, ey = epY + 25 + row * 30;
-                if (miniBtn(g, ex, ey, 42, 26, list[i], 0xFF161822, ClientState.UI_TEXT, mx, my, click)) {
-                    if (host != null) host.insertIntoChatInput(list[i]);
-                    return true;
-                }
-            }
-            if (click && mx >= epX && mx <= epX + epW && my >= epY && my <= epY + epH) return true;
-            if (click && (mx < bx || mx > sw - 10 || my < by || my > by + 17)) emojiPickerOpen = false;
-        }
-
-        int cx = bx;
-        if (cfg.getBool("chat_buttons_enabled", true)) {
-            for (int i = 1; i <= 3; i++) {
-                if (!cfg.getBool("chat_btn" + i + "_en", true)) continue;
-                String lbl = cfg.getString("chat_btn" + i + "_label", "Btn" + i);
-                String cmd = cfg.getString("chat_btn" + i + "_cmd", "");
-                String key = cfg.getString("chat_btn" + i + "_key", "NONE");
-                String full = ("NONE".equalsIgnoreCase(key) || key.isEmpty()) ? lbl : (lbl + " [" + key + "]");
-                int bw = Math.max(36, Math.min(115, g.textWidth(full) + 12));
-                if (cx + bw > sw - 120) break;
-                if (miniBtn(g, cx, by, bw, 17, trim(g, full, bw - 6), 0xDC141622, ClientState.UI_TEXT, mx, my, click)) {
-                    if (host != null && !cmd.isEmpty()) {
-                        if (cmd.endsWith(" ")) host.insertIntoChatInput(cmd);
-                        else host.sendOrRun(cmd);
+            if (click || emojiMorph.contentAlpha() > 0.2F) {
+                int tx = epX + 6;
+                float activeTabCx = epX + 20;
+                for (int c = 0; c < EMOJI_CATS.length; c++) {
+                    int tw = g.textWidth(EMOJI_CATS[c]) + 10;
+                    boolean sel = (c == emojiCatIdx);
+                    if (sel) activeTabCx = tx + tw * 0.5F;
+                    if (miniBtn(g, tx, epY + 5, tw, 15, EMOJI_CATS[c], sel ? ClientState.withAlpha(accent, 48) : 0xFF181A24, sel ? accent : ClientState.UI_TEXT_MUTED, mx, my, click)) {
+                        emojiCatIdx = c; emojiElastic.pluck(tx + tw * 0.5F, tx + tw * 0.5F); if (!click) g.disableScissor(); return true;
                     }
+                    tx += tw + 3;
+                }
+                if (!click) {
+                    emojiElastic.updateBounds(epX + 6, tx - 3, epY + 21, activeTabCx, accent);
+                    emojiElastic.render(g);
+                }
+                String[] list = EMOJIS[emojiCatIdx];
+                for (int i = 0; i < list.length; i++) {
+                    int col = i % 5, row = i / 5;
+                    int ex = epX + 8 + col * 46, ey = epY + 25 + row * 30;
+                    if (miniBtn(g, ex, ey, 42, 26, list[i], 0xFF161822, ClientState.UI_TEXT, mx, my, click)) {
+                        if (host != null) host.insertIntoChatInput(list[i]);
+                        if (!click) g.disableScissor();
+                        return true;
+                    }
+                }
+            }
+            if (!click && emojiMorph.contentAlpha() > 0.2F) g.disableScissor();
+            if (click && mx >= epX && mx <= epX + epW && my >= epY && my <= epY + epH) return true;
+            if (click && (mx < bx || mx > sw - 10 || my < by || my > by + 17)) { emojiPickerOpen = false; emojiMorph.close(); }
+        }
+
+        boolean tilt = !click && barSeesaw.push(g, bx + 130.0F, by + 8.5F);
+        try {
+            int cx = bx;
+            if (cfg.getBool("chat_buttons_enabled", true)) {
+                for (int i = 1; i <= 3; i++) {
+                    if (!cfg.getBool("chat_btn" + i + "_en", true)) continue;
+                    String lbl = cfg.getString("chat_btn" + i + "_label", "Btn" + i);
+                    String cmd = cfg.getString("chat_btn" + i + "_cmd", "");
+                    String key = cfg.getString("chat_btn" + i + "_key", "NONE");
+                    String full = ("NONE".equalsIgnoreCase(key) || key.isEmpty()) ? lbl : (lbl + " [" + key + "]");
+                    int bw = Math.max(36, Math.min(115, g.textWidth(full) + 12));
+                    if (cx + bw > sw - 120) break;
+                    if (miniBtn(g, cx, by, bw, 17, trim(g, full, bw - 6), 0xDC141622, ClientState.UI_TEXT, mx, my, click)) {
+                        barSeesaw.tap(mx, bx + 130.0F, 130.0F);
+                        if (host != null && !cmd.isEmpty()) {
+                            if (cmd.endsWith(" ")) host.insertIntoChatInput(cmd);
+                            else host.sendOrRun(cmd);
+                        }
+                        return true;
+                    }
+                    cx += bw + 4;
+                }
+            }
+
+            if (cfg.getBool("chat_emojis", true)) {
+                int ew = 52;
+                if (miniBtn(g, cx, by, ew, 17, "\u263A Emoji", emojiPickerOpen ? accent : 0xDC141622, emojiPickerOpen ? accentFg : ClientState.UI_TEXT, mx, my, click)) {
+                    barSeesaw.tap(mx, bx + 130.0F, 130.0F);
+                    emojiPickerOpen = !emojiPickerOpen;
+                    if (emojiPickerOpen) emojiMorph.openFrom(cx, by, ew, 17, 4); else emojiMorph.close();
                     return true;
                 }
-                cx += bw + 4;
+                cx += ew + 4;
             }
-        }
 
-        if (cfg.getBool("chat_emojis", true)) {
-            int ew = 52;
-            if (miniBtn(g, cx, by, ew, 17, "\u263A Emoji", emojiPickerOpen ? accent : 0xDC141622, emojiPickerOpen ? accentFg : ClientState.UI_TEXT, mx, my, click)) {
-                emojiPickerOpen = !emojiPickerOpen; return true;
+            int mw = 46;
+            boolean mHov = mx >= cx && mx <= cx + mw && my >= by && my <= by + 17;
+            if (!click) {
+                g.drawGlassCard(cx, by, mw, 17, 4, movingChat ? accent : (mHov ? 0xE81E2230 : 0xDC141622), movingChat ? accent : ClientState.UI_BORDER);
+                g.text("Move", cx + (mw - g.textWidth("Move")) / 2, by + 5, movingChat ? accentFg : ClientState.UI_TEXT_MUTED, false);
+            } else if (mHov) {
+                g.playClickSound();
+                ClientConfig.HudModule cb = cfg.hudModules.get("chat_box");
+                if (cb != null) {
+                    movingChat = true; dragStartMx = mx; dragStartMy = my; dragOrigX = cb.x; dragOrigY = cb.y;
+                }
+                return true;
             }
-            cx += ew + 4;
-        }
+            cx += mw + 4;
 
-        int mw = 46;
-        boolean mHov = mx >= cx && mx <= cx + mw && my >= by && my <= by + 17;
-        if (!click) {
-            g.drawGlassCard(cx, by, mw, 17, 4, movingChat ? accent : (mHov ? 0xE81E2230 : 0xDC141622), movingChat ? accent : ClientState.UI_BORDER);
-            g.text("Move", cx + (mw - g.textWidth("Move")) / 2, by + 5, movingChat ? accentFg : ClientState.UI_TEXT_MUTED, false);
-        } else if (mHov) {
-            g.playClickSound();
-            ClientConfig.HudModule cb = cfg.hudModules.get("chat_box");
-            if (cb != null) {
-                movingChat = true; dragStartMx = mx; dragStartMy = my; dragOrigX = cb.x; dragOrigY = cb.y;
+            if (miniBtn(g, cx, by, 28, 17, "Cfg", 0xDC141622, ClientState.UI_TEXT_MUTED, mx, my, click)) {
+                if (host != null) host.openChatModSettings();
+                return true;
             }
-            return true;
+            return false;
+        } finally {
+            barSeesaw.pop(g, tilt);
         }
-        cx += mw + 4;
-
-        if (miniBtn(g, cx, by, 28, 17, "Cfg", 0xDC141622, ClientState.UI_TEXT_MUTED, mx, my, click)) {
-            if (host != null) host.openChatModSettings();
-            return true;
-        }
-        return false;
     }
 
     private static boolean miniBtn(UiBridge.UiDraw g, int x, int y, int w, int h, String txt, int bg, int fg, int mx, int my, boolean click) {

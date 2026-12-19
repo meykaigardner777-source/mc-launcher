@@ -176,6 +176,11 @@ public class AetheriaPauseScreen extends Screen {
                         }
                     }
                     for (Method m : mc.getClass().getMethods()) {
+                        if ("disconnect".equals(m.getName()) && m.getParameterCount() == 3 && m.getParameterTypes()[0] == Screen.class) {
+                            m.invoke(mc, target, Boolean.FALSE, Boolean.FALSE); return;
+                        }
+                    }
+                    for (Method m : mc.getClass().getMethods()) {
                         if ("disconnect".equals(m.getName()) && m.getParameterCount() == 2 && m.getParameterTypes()[0] == Screen.class) {
                             m.invoke(mc, target, Boolean.FALSE); return;
                         }
@@ -215,13 +220,23 @@ public class AetheriaPauseScreen extends Screen {
         return (event.button() == InputConstants.MOUSE_BUTTON_LEFT && pauseUi.mouseReleased()) || super.mouseReleased(event);
     }
 
+    @Override public boolean mouseScrolled(double mx, double my, double sx, double sy) {
+        return pauseUi.mouseScrolled(sy) || super.mouseScrolled(mx, my, sx, sy);
+    }
+
     @Override public boolean keyPressed(KeyEvent event) {
         Minecraft mc = Minecraft.getInstance();
-        if (editorMode && pauseUi.keyPressedCode(event.key(), actions(mc))) return true;
+        boolean ctrl = InputConstants.isKeyDown(mc.getWindow(), InputConstants.KEY_LCONTROL) || InputConstants.isKeyDown(mc.getWindow(), InputConstants.KEY_RCONTROL);
+        if (pauseUi.keyPressedCode(event.key(), ctrl, McBridge.draw(null, mc), actions(mc))) return true;
         if (event.key() == InputConstants.KEY_ESCAPE) {
             mc.gui.setScreen(editorMode ? (mc.level != null ? new AetheriaPauseScreen(false) : new ModMenuScreen(null, "pause_screen")) : null);
             return true;
         }
         return super.keyPressed(event);
+    }
+
+    @Override public boolean charTyped(CharacterEvent event) {
+        String s = event.codepointAsString();
+        return (s != null && s.length() == 1 && pauseUi.charTyped(s.charAt(0))) || super.charTyped(event);
     }
 }

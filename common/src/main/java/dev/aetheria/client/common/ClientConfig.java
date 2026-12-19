@@ -38,6 +38,8 @@ public class ClientConfig {
     public int cachedGlobalRound = -1;
     public double cachedGlobalOpacity = -1.0, cachedWpScale = 1.0;
     public String cachedWpStyle = "lunar", cachedXhairStyle = "classic";
+    public String cachedMenuAnimMode = "smart_mix", cachedBarAnimMode = "smart_mix";
+    public boolean cachedHudAnims = true;
 
     public void refreshHotCache() {
         cachedHudShadow = getBool("hud_shadow", true);
@@ -58,6 +60,9 @@ public class ClientConfig {
         cachedWpScale = getDouble("wp_scale", 1.0);
         cachedWpStyle = getString("wp_style", "lunar");
         cachedXhairStyle = getString("pvp_xhair_style", "classic");
+        cachedMenuAnimMode = getString("ui_menu_anim_mode", "smart_mix");
+        cachedBarAnimMode = getString("ui_bar_anim_mode", "smart_mix");
+        cachedHudAnims = getBool("ui_hud_anims", true);
     }
 
     public static class ServerEntry {
@@ -488,6 +493,74 @@ public class ClientConfig {
         setDefaultOpt("clock_24h", Boolean.FALSE); setDefaultOpt("clock_seconds", Boolean.FALSE); setDefaultOpt("compass_degrees", Boolean.TRUE);
         setDefaultOpt("armor_percent", Boolean.TRUE); setDefaultOpt("keystrokes_cps", Boolean.TRUE); setDefaultOpt("keystrokes_space", Boolean.TRUE);
         setDefaultOpt("keystrokes_mods", Boolean.FALSE); setDefaultOpt("togglesprint_hide_hud", Boolean.FALSE); setDefaultOpt("speed_unit", "bps");
+        setDefaultOpt("ui_menu_anim_mode", "smart_mix");
+        setDefaultOpt("ui_bar_anim_mode", "smart_mix");
+        setDefaultOpt("ui_hud_anims", Boolean.TRUE);
+        setDefaultOpt("sky_enabled", Boolean.FALSE);
+        setDefaultOpt("sky_preset", "midnight_nebula");
+        setDefaultOpt("sky_day_zenith", "#2563eb");
+        setDefaultOpt("sky_day_horizon", "#93c5fd");
+        setDefaultOpt("sky_day_brightness", Double.valueOf(1.0));
+        setDefaultOpt("sky_sunset_show", Boolean.TRUE);
+        setDefaultOpt("sky_sunset_color", "#fb923c");
+        setDefaultOpt("sky_sunset_intensity", Double.valueOf(1.15));
+        setDefaultOpt("sky_sunset_spread", Double.valueOf(1.10));
+        setDefaultOpt("sky_fade_curve", Double.valueOf(1.0));
+        setDefaultOpt("sky_night_zenith", "#050816");
+        setDefaultOpt("sky_night_horizon", "#172554");
+        setDefaultOpt("sky_night_brightness", Double.valueOf(1.0));
+        setDefaultOpt("sky_dome_grad", Double.valueOf(0.75));
+        setDefaultOpt("sky_horizon_blend", Double.valueOf(0.85));
+        setDefaultOpt("sky_rain_dim_override", Double.valueOf(0.50));
+        setDefaultOpt("sky_chroma", Boolean.FALSE);
+        setDefaultOpt("sky_chroma_speed", Double.valueOf(0.80));
+        setDefaultOpt("sky_end_custom", Boolean.FALSE);
+        setDefaultOpt("sky_end_tint", "#3b0764");
+        setDefaultOpt("sky_stars_show", Boolean.TRUE);
+        setDefaultOpt("sky_star_shape", "diamond");
+        setDefaultOpt("sky_star_density", Double.valueOf(1.60));
+        setDefaultOpt("sky_star_size", Double.valueOf(1.15));
+        setDefaultOpt("sky_star_brightness", Double.valueOf(1.35));
+        setDefaultOpt("sky_day_stars", Boolean.FALSE);
+        setDefaultOpt("sky_day_star_alpha", Double.valueOf(0.35));
+        setDefaultOpt("sky_star_twinkle_speed", Double.valueOf(1.20));
+        setDefaultOpt("sky_star_twinkle_depth", Double.valueOf(0.55));
+        setDefaultOpt("sky_star_color_mode", "realistic");
+        setDefaultOpt("sky_star_color", "#e0f2fe");
+        setDefaultOpt("sky_star_spin_speed", Double.valueOf(1.0));
+        setDefaultOpt("sky_galaxy_enabled", Boolean.TRUE);
+        setDefaultOpt("sky_galaxy_col1", "#7c3aed");
+        setDefaultOpt("sky_galaxy_col2", "#22d3ee");
+        setDefaultOpt("sky_galaxy_alpha", Double.valueOf(0.42));
+        setDefaultOpt("sky_galaxy_tilt", Double.valueOf(38.0));
+        setDefaultOpt("sky_shooting_stars", Boolean.TRUE);
+        setDefaultOpt("sky_shooting_freq", Double.valueOf(1.0));
+        setDefaultOpt("sky_shooting_len", Double.valueOf(1.20));
+        setDefaultOpt("sky_shooting_color", "#fef08a");
+        setDefaultOpt("sky_sun_show", Boolean.TRUE);
+        setDefaultOpt("sky_sun_scale", Double.valueOf(1.15));
+        setDefaultOpt("sky_sun_halo", Double.valueOf(0.55));
+        setDefaultOpt("sky_sun_color", "#fffbeb");
+        setDefaultOpt("sky_moon_show", Boolean.TRUE);
+        setDefaultOpt("sky_moon_scale", Double.valueOf(1.20));
+        setDefaultOpt("sky_moon_halo", Double.valueOf(0.45));
+        setDefaultOpt("sky_moon_color", "#e2e8f0");
+        setDefaultOpt("sky_moon_phase", "vanilla");
+        setDefaultOpt("sky_celestial_speed", Double.valueOf(1.0));
+        setDefaultOpt("sky_aurora_enabled", Boolean.FALSE);
+        setDefaultOpt("sky_aurora_always", Boolean.FALSE);
+        setDefaultOpt("sky_aurora_col1", "#10b981");
+        setDefaultOpt("sky_aurora_col2", "#a855f7");
+        setDefaultOpt("sky_aurora_alpha", Double.valueOf(0.55));
+        setDefaultOpt("sky_aurora_speed", Double.valueOf(1.0));
+        setDefaultOpt("sky_aurora_height", Double.valueOf(0.45));
+        setDefaultOpt("sky_img_enabled", Boolean.FALSE);
+        setDefaultOpt("sky_img_file", "");
+        setDefaultOpt("sky_img_alpha", Double.valueOf(0.85));
+        setDefaultOpt("sky_img_speed", Double.valueOf(0.25));
+        setDefaultOpt("sky_img_tilt", Double.valueOf(0.0));
+        setDefaultOpt("sky_img_tint", "#ffffff");
+        setDefaultOpt("sky_img_hide_celestials", Boolean.FALSE);
     }
 
     private void add(String id, String label, String cat, String optId, boolean en, double x, double y, String anc, String desc) {
