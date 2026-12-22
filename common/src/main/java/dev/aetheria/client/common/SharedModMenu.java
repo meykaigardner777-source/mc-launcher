@@ -292,6 +292,7 @@ public class SharedModMenu {
         return false;
     }
     public boolean mouseScrolled(double scrollY) {
+        if (ddOpenKey != null) { ddOpenKey = null; ddOptions = null; return true; }
         if (cmdPalette.isOpen()) return cmdPalette.mouseScrolled(scrollY);
         if (SharedChatFeatures.isShareModalOpen()) return SharedChatFeatures.mouseScrolledShareModal(scrollY);
         if (scrollY == 0) return false;
@@ -605,12 +606,19 @@ public class SharedModMenu {
         if (!click) g.drawSoftShadow(px, py, panelW, panelH, menuRad);
         g.drawGlassCard(px, py, panelW, panelH, menuRad, panelBg, ClientState.getThemeBorder());
 
+        // Handle open dropdown clicks FIRST before any underlying rows/switches/sliders can steal them!
+        if (click && ddOpenKey != null) {
+            if (renderDropdownOverlay(g, px, py, panelW, panelH, mx, my, true, accent, accentFg, menuRad)) return true;
+        }
+
         boolean handled;
         if (isOneClient) handled = renderOneClientFrame(g, px, py, panelW, panelH, mx, my, click, actions, accent, accentFg, menuRad);
         else handled = renderClassicFrame(g, px, py, panelW, panelH, mx, my, click, actions, accent, accentFg, menuRad, layout);
 
-        // Dropdown overlay rendered on top of everything (unclipped)
-        if (renderDropdownOverlay(g, px, py, panelW, panelH, mx, my, click, accent, accentFg, menuRad)) return true;
+        // Render open dropdown on top of everything when drawing
+        if (!click && ddOpenKey != null) {
+            renderDropdownOverlay(g, px, py, panelW, panelH, mx, my, false, accent, accentFg, menuRad);
+        }
 
         // Gooey Menu Floating Quick-Action FAB ONLY when Gooey Menu animation is active
         if (SharedAnimationEngine.isMenuMode("gooey")) {
@@ -637,9 +645,9 @@ public class SharedModMenu {
             if (!click) {
                 g.drawRoundedRect(px + 1, py + 1, panelW - 2, topH - 1, Math.max(0, menuRad - 1), ClientState.getThemeHeaderBg());
                 g.fill(px + 1, py + topH, px + panelW - 1, py + topH + 1, ClientState.UI_BORDER);
-                g.text("AETHERIA", px + 12, py + 15, ClientState.UI_TEXT, false);
-                g.drawRoundedRect(px + 64, py + 11, 46, 16, Math.max(2, menuRad / 2), ClientState.withAlpha(accent, 45));
-                g.text(cfg.activeProfile.toUpperCase(), px + 69, py + 15, accent, false);
+                SharedAnimationEngine.drawBrandLogo(g, px + 9, py + 13, true, accent, ClientState.UI_TEXT);
+                g.drawRoundedRect(px + 78, py + 11, 42, 16, Math.max(2, menuRad / 2), ClientState.withAlpha(accent, 45));
+                g.text(cfg.activeProfile.toUpperCase(), px + 83, py + 15, accent, false);
             }
             int closeX = px + panelW - 26, closeY = py + 10;
             boolean closeHov = mx >= closeX && mx <= closeX + 18 && my >= closeY && my <= closeY + 18;
@@ -708,12 +716,12 @@ public class SharedModMenu {
             g.drawRoundedRect(px + 1, py + 1, sideW, panelH - 2, Math.max(0, menuRad - 1), ClientState.getThemeSidebarBg());
             g.fill(px + sideW + 1, py + 1, px + sideW + 2, py + panelH - 1, ClientState.UI_BORDER);
             g.fill(px + sideW + 2, py + topH, px + panelW - 1, py + topH + 1, ClientState.UI_BORDER);
-            g.text("AETHERIA", px + 14, py + 13, ClientState.UI_TEXT, false);
-            g.drawRoundedRect(px + 74, py + 10, 38, 13, 4, ClientState.withAlpha(accent, 38));
-            g.text(ClientConfig.get().activeProfile.toUpperCase(), px + 78, py + 13, accent, false);
+            SharedAnimationEngine.drawBrandLogo(g, px + 10, py + 11, true, accent, ClientState.UI_TEXT);
+            g.drawRoundedRect(px + 82, py + 10, 38, 13, 4, ClientState.withAlpha(accent, 38));
+            g.text(ClientConfig.get().activeProfile.toUpperCase(), px + 86, py + 13, accent, false);
         }
         int sy = py + 32, sbW = sideW - 14, accCardH = 36, sideMaxY = py + panelH - accCardH - 8;
-        if (drawBtn(g, "1c_h_mods", sx, sy, sbW, 14, 4, (foldMods ? "> " : "v ") + "MODS", 0x00000000, ClientState.UI_TEXT_DIM, false, mx, my, click)) { foldMods = !foldMods; return true; }
+        if (drawSectionHeaderBtn(g, "1c_h_mods", sx, sy, sbW, 14, "MODS", !foldMods, mx, my, click)) { foldMods = !foldMods; return true; }
         sy += 15;
         String[][] modCats = {{"all","All Mods"},{"favorites","Favorites"},{"pvp","PvP & Combat"},{"visuals","Visuals & HUD"},{"world","World & Map"},{"system","System & Perf"},{"server","Server"},{"utility","Utilities"}};
         if (!foldMods) {
@@ -727,7 +735,7 @@ public class SharedModMenu {
             }
             sy += 4;
         }
-        if (sy + 15 <= sideMaxY) { if (drawBtn(g, "1c_h_scr", sx, sy, sbW, 14, 4, (foldScreens ? "> " : "v ") + "SCREENS & HUD", 0x00000000, ClientState.UI_TEXT_DIM, false, mx, my, click)) { foldScreens = !foldScreens; return true; } sy += 15; }
+        if (sy + 15 <= sideMaxY) { if (drawSectionHeaderBtn(g, "1c_h_scr", sx, sy, sbW, 14, "SCREENS & HUD", !foldScreens, mx, my, click)) { foldScreens = !foldScreens; return true; } sy += 15; }
         if (!foldScreens) {
             if (sy + 16 <= sideMaxY && drawSideItem(g, "1cp_hud", sx, sy, sbW, 16, Math.max(3, menuRad / 2), "Edit HUD Layout", false, accent, mx, my, click)) { listeningKeyOptId = null; if (actions != null) actions.openHudEditor(); return true; }
             sy += 17;
@@ -742,7 +750,7 @@ public class SharedModMenu {
             }
             sy += 4;
         }
-        if (sy + 15 <= sideMaxY) { if (drawBtn(g, "1c_h_set", sx, sy, sbW, 14, 4, (foldSettings ? "> " : "v ") + "SETTINGS", 0x00000000, ClientState.UI_TEXT_DIM, false, mx, my, click)) { foldSettings = !foldSettings; return true; } sy += 15; }
+        if (sy + 15 <= sideMaxY) { if (drawSectionHeaderBtn(g, "1c_h_set", sx, sy, sbW, 14, "SETTINGS", !foldSettings, mx, my, click)) { foldSettings = !foldSettings; return true; } sy += 15; }
         if (!foldSettings) {
             String[][] sets = {{"themes","Themes & UI"},{"general","General & Perf"},{"controls","Keybinds"}};
             for (int i = 0; i < sets.length; i++) {
@@ -1740,8 +1748,8 @@ public class SharedModMenu {
         }
 
         int barY = cy + 39;
-        if (drawBtn(g, "hs_bg_panel_tog", cx, barY, 176, 20, 4, hsBgPanelOpen ? "v Hide Background Settings" : "> Background & Camera Settings", hsBgPanelOpen ? ClientState.withAlpha(accent, 42) : 0xFF181822, hsBgPanelOpen ? accent : ClientState.UI_TEXT, false, mx, my, click)) {
-            hsBgPanelOpen = !hsBgPanelOpen; bgDropdownOpen = false; foldDown.trigger(); return true;
+        if (drawDropdownBtn(g, "hs_bg_panel_tog", cx, barY, 176, 20, 4, hsBgPanelOpen ? "Hide Background Settings" : "Background & Camera", hsBgPanelOpen, accent, mx, my, click)) {
+            hsBgPanelOpen = !hsBgPanelOpen; bgDropdownOpen = false; if (SharedAnimationEngine.isMenuMode("fold_down")) foldDown.trigger(); return true;
         }
         if (drawBtn(g, "hs_rst_all_top", cx + cw - 68, barY, 68, 20, 4, "Reset 20", 0xFF2B181E, ClientState.UI_TEXT, false, mx, my, click)) {
             cfg.resetTitleLayout(); cfg.save(); return true;
@@ -1774,8 +1782,8 @@ public class SharedModMenu {
                 return true;
             }
 
-            if (drawBtn(g, "hs_bg_dd", cx, ddY, ddW, 20, 4, "BG: " + trimToWidth(g, curBgLabel, ddW - 28) + (bgDropdownOpen ? " ^" : " v"), 0xFF161620, ClientState.UI_TEXT, false, mx, my, click)) {
-                bgDropdownOpen = !bgDropdownOpen; if (bgDropdownOpen) foldDown.trigger(); return true;
+            if (drawDropdownBtn(g, "hs_bg_dd", cx, ddY, ddW, 20, 4, "BG: " + trimToWidth(g, curBgLabel, ddW - 26), bgDropdownOpen, accent, mx, my, click)) {
+                bgDropdownOpen = !bgDropdownOpen; if (bgDropdownOpen && SharedAnimationEngine.isMenuMode("fold_down")) foldDown.trigger(); return true;
             }
 
             int ctxX = cx + ddW + 6, ctxW = Math.max(96, cw - ddW - 76);
@@ -1896,7 +1904,7 @@ public class SharedModMenu {
         }
 
         int psBarY = cy + 39;
-        if (drawBtn(g, "ps_cfg_tog", cx, psBarY, 148, 20, 4, psCfgPanelOpen ? "v Hide Scale & Dim" : "> Pause Scale & Dim", psCfgPanelOpen ? ClientState.withAlpha(accent, 42) : 0xFF181822, psCfgPanelOpen ? accent : ClientState.UI_TEXT, false, mx, my, click)) {
+        if (drawDropdownBtn(g, "ps_cfg_tog", cx, psBarY, 148, 20, 4, psCfgPanelOpen ? "Hide Scale & Dim" : "Pause Scale & Dim", psCfgPanelOpen, accent, mx, my, click)) {
             psCfgPanelOpen = !psCfgPanelOpen; return true;
         }
         if (drawBtn(g, "ps_rst_all", cx + cw - 68, psBarY, 68, 20, 4, "Reset All", 0xFF2B181E, ClientState.UI_TEXT, false, mx, my, click)) {
@@ -2788,13 +2796,28 @@ public class SharedModMenu {
     private void buildBlockBreakRows(List<SettingRow> rows) { rows.add(blockBreakPreviewRow()); rows.add(boolRow("Enable Block Break FX", "Render custom 3D animation while mining", "bb_enabled", false)); rows.add(cycleRow("Animation Style (5x)", "Shrink, Expand, Rise, Slide Down, or Pulse", "bb_style", BB_STYLES)); rows.add(boolRow("Progress Color Gradient", "Shift Green -> Yellow -> Red as block breaks", "bb_progress_color", true)); rows.add(colorRow("Static Accent Color", "opt:bb_color")); rows.add(sliderRow("Fill Opacity", "Inner block highlight alpha (0% - 60%)", "bb_fill_alpha", 0.0, 0.60, 0.05, false)); rows.add(sliderRow("Outline Width", "Wireframe thickness (1.0 - 4.0)", "bb_line_width", 1.0, 4.0, 0.5, false)); rows.add(boolRow("Hide Vanilla Cracks", "Disable default crack texture when enabled", "bb_hide_vanilla", false)); }
 
     private interface SettingRow { int height(); boolean renderOrHandle(UiBridge.UiDraw g, int x, int y, int w, int mx, int my, boolean click, int accent, int accentFg, int menuRad); }
+    private boolean drawSectionHeaderBtn(UiBridge.UiDraw g, String id, int x, int y, int w, int h, String label, boolean expanded, int mx, int my, boolean click) {
+        boolean hov = mx >= x && mx <= x + w && my >= y && my <= y + h;
+        if (!click) {
+            if (hov) g.drawRoundedRect(x, y, w, h, 4, 0x16FFFFFF);
+            SharedAnimationEngine.drawChevron(g, x + 6, y + h * 0.5F, 2.5F, expanded ? 0 : 1, hov ? ClientState.UI_TEXT : ClientState.UI_TEXT_DIM);
+            g.text(label, x + 13, y + (h - 7) / 2, hov ? ClientState.UI_TEXT : ClientState.UI_TEXT_DIM, false);
+        }
+        if (hov && click) { modTextInputFocused = false; g.playClickSound(); return true; }
+        return false;
+    }
+
     private SettingRow accordionRow(final String key, final String title) {
         return new SettingRow() {
             @Override public int height() { return 22; }
             @Override public boolean renderOrHandle(UiBridge.UiDraw g, int x, int y, int w, int mx, int my, boolean click, int accent, int accentFg, int menuRad) {
                 boolean folded = foldedAccordions.contains(key), hov = mx >= x && mx <= x + w && my >= y && my <= y + 22;
-                if (!click) { g.drawRoundedRect(x, y, w, 22, 4, hov ? 0xFF1A1B24 : 0xFF121218); g.text((folded ? "> " : "v ") + title, x + 10, y + 7, accent, false); }
-                else if (hov) { g.playClickSound(); if (folded) { foldedAccordions.remove(key); foldDown.trigger(); } else foldedAccordions.add(key); return true; }
+                if (!click) {
+                    g.drawRoundedRect(x, y, w, 22, 4, hov ? 0xFF1A1B24 : 0xFF121218);
+                    SharedAnimationEngine.drawChevron(g, x + 12, y + 11.0F, 3.0F, folded ? 1 : 0, accent);
+                    g.text(title, x + 21, y + 7, accent, false);
+                }
+                else if (hov) { g.playClickSound(); if (folded) { foldedAccordions.remove(key); if (SharedAnimationEngine.isMenuMode("fold_down")) foldDown.trigger(); } else foldedAccordions.add(key); return true; }
                 return false;
             }
         };
@@ -3005,7 +3028,7 @@ public class SharedModMenu {
 
         if (click) {
             if (mx >= drawX && mx <= drawX + ddW && my >= drawY && my <= drawY + menuH) {
-                int idx = (my - (drawY + 4)) / itemH;
+                int idx = Math.max(0, Math.min(ddOptions.length - 1, (my - (drawY + 4)) / itemH));
                 if (idx >= 0 && idx < ddOptions.length) {
                     g.playClickSound();
                     String chosen = ddOptions[idx];
@@ -3052,7 +3075,7 @@ public class SharedModMenu {
                 boolean isOpen = dKey.equals(ddOpenKey);
                 if (!click) { g.drawGlassCard(x, y, w, 36, menuRad, ClientState.getThemeCardBg(), isOpen ? accent : ClientState.getThemeBorder()); g.text(label, x + 12, y + 8, ClientState.UI_TEXT, false); g.text(desc, x + 12, y + 20, ClientState.UI_TEXT_DIM, false); }
                 int bx = x + w - 114, bw = 104;
-                if (drawBtn(g, dKey, bx, y + 8, bw, 20, Math.max(2, menuRad / 2), cur.toUpperCase() + (isOpen ? " ^" : " v"), isOpen ? ClientState.withAlpha(accent, 42) : 0xFF1E1E28, isOpen ? accent : ClientState.UI_TEXT, false, mx, my, click)) {
+                if (drawDropdownBtn(g, dKey, bx, y + 8, bw, 20, Math.max(2, menuRad / 2), cur.toUpperCase(), isOpen, accent, mx, my, click)) {
                     if (isOpen) { ddOpenKey = null; ddOptions = null; }
                     else { ddOpenKey = dKey; ddModId = modId; ddModField = field; ddOptions = vals; ddX = bx; ddY = y + 30; ddW = Math.max(bw, 126); }
                     return true;
@@ -3071,7 +3094,7 @@ public class SharedModMenu {
                 boolean isOpen = optId.equals(ddOpenKey);
                 if (!click) { if (mx >= x && mx <= x + w && my >= y && my <= y + 36) hoveredTooltip = desc; g.drawGlassCard(x, y, w, 36, menuRad, ClientState.getThemeCardBg(), isOpen ? accent : ClientState.getThemeBorder()); g.text(label, x + 12, y + 8, ClientState.UI_TEXT, false); g.text(desc, x + 12, y + 20, ClientState.UI_TEXT_DIM, false); }
                 int bx = x + w - 118, bw = 108;
-                if (drawBtn(g, "cyc_" + optId, bx, y + 8, bw, 20, Math.max(2, menuRad / 2), cur.toUpperCase() + (isOpen ? " ^" : " v"), isOpen ? ClientState.withAlpha(accent, 42) : 0xFF1E1E28, isOpen ? accent : ClientState.UI_TEXT, false, mx, my, click)) {
+                if (drawDropdownBtn(g, "cyc_" + optId, bx, y + 8, bw, 20, Math.max(2, menuRad / 2), cur.toUpperCase(), isOpen, accent, mx, my, click)) {
                     if (isOpen) { ddOpenKey = null; ddOptions = null; }
                     else { ddOpenKey = optId; ddModId = null; ddModField = null; ddOptions = values; ddX = bx - 16; ddY = y + 30; ddW = Math.max(bw + 16, 132); }
                     return true;
@@ -3621,6 +3644,19 @@ public class SharedModMenu {
     private void drawScrollbar(UiBridge.UiDraw g, int x, int y, int viewH, int totalH, int curScroll, int accent) {
         scrollPhys.drawThumb(g, x, y, 4, viewH, totalH, ClientState.UI_BORDER, accent);
     }
+    private boolean drawDropdownBtn(UiBridge.UiDraw g, String id, int x, int y, int w, int h, int rad, String txt, boolean isOpen, int accent, int mx, int my, boolean click) {
+        boolean hov = mx >= x && mx <= x + w && my >= y && my <= y + h;
+        if (!click) {
+            int bg = isOpen ? ClientState.withAlpha(accent, 42) : 0xFF1E1E28;
+            int fg = isOpen ? accent : ClientState.UI_TEXT;
+            g.drawGlassCard(x, y, w, h, rad, ClientState.lerpColor(bg, ClientState.brightenArgb(bg, 18), animHover(id, hov)), isOpen || hov ? accent : ClientState.UI_BORDER);
+            g.text(trimToWidth(g, txt, w - 20), x + 7, y + (h - 7) / 2, fg, false);
+            SharedAnimationEngine.drawChevron(g, x + w - 10, y + h * 0.5F, 3.0F, isOpen ? 2 : 0, fg);
+        }
+        if (hov && click) { modTextInputFocused = false; g.playClickSound(); return true; }
+        return false;
+    }
+
     private boolean drawBtn(UiBridge.UiDraw g, String id, int x, int y, int w, int h, int rad, String txt, int bg, int fg, boolean solidAccent, int mx, int my, boolean click) {
         boolean hov = mx >= x && mx <= x + w && my >= y && my <= y + h;
         if (!click) { g.drawRoundedRect(x, y, w, h, rad, ClientState.lerpColor(bg, ClientState.brightenArgb(bg, solidAccent ? -20 : 18), animHover(id, hov))); g.text(txt, x + (w - g.textWidth(txt)) / 2, y + (h - 7) / 2, fg, false); }

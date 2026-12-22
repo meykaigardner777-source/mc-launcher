@@ -46,6 +46,47 @@ public final class SharedAnimationEngine {
         return animsEnabled() && mode.equalsIgnoreCase(menuMode());
     }
 
+    public static void drawChevron(UiBridge.UiDraw g, float cx, float cy, float size, int dir, int col) {
+        // dir: 0 = down, 1 = right, 2 = up
+        int ix = Math.round(cx), iy = Math.round(cy);
+        int s = Math.max(2, Math.round(size));
+        if (dir == 1) {
+            g.drawLine(ix - s / 2, iy - s, ix + s / 2, iy, 1, col);
+            g.drawLine(ix + s / 2, iy, ix - s / 2, iy + s, 1, col);
+        } else if (dir == 2) {
+            g.drawLine(ix - s, iy + s / 2, ix, iy - s / 2, 1, col);
+            g.drawLine(ix, iy - s / 2, ix + s, iy + s / 2, 1, col);
+        } else {
+            g.drawLine(ix - s, iy - s / 2, ix, iy + s / 2, 1, col);
+            g.drawLine(ix, iy + s / 2, ix + s, iy - s / 2, 1, col);
+        }
+    }
+
+    public static void drawBrandLogo(UiBridge.UiDraw g, int x, int y, boolean compact, int accent, int textCol) {
+        if (compact) {
+            int cx = x + 6, cy = y + 6;
+            g.drawLine(cx, y + 1, x + 11, cy, 1, accent);
+            g.drawLine(x + 11, cy, cx, y + 11, 1, accent);
+            g.drawLine(cx, y + 11, x + 1, cy, 1, accent);
+            g.drawLine(x + 1, cy, cx, y + 1, 1, accent);
+            g.drawLine(cx, y + 3, x + 4, y + 9, 1, textCol);
+            g.drawLine(cx, y + 3, x + 8, y + 9, 1, textCol);
+            g.fill(x + 4, y + 7, x + 9, y + 8, accent);
+            g.text("AETHERIA", x + 15, y + 3, textCol, false);
+        } else {
+            int cx = x + 9, cy = y + 9;
+            g.drawGlowOrb(cx, cy, 10.0F, accent, 0.28F);
+            g.drawLine(cx, y + 1, x + 17, cy, 1, accent);
+            g.drawLine(x + 17, cy, cx, y + 17, 1, accent);
+            g.drawLine(cx, y + 17, x + 1, cy, 1, accent);
+            g.drawLine(x + 1, cy, cx, y + 1, 1, accent);
+            g.drawLine(cx, y + 4, x + 5, y + 13, 1, textCol);
+            g.drawLine(cx, y + 4, x + 13, y + 13, 1, textCol);
+            g.fill(x + 6, y + 10, x + 13, y + 11, accent);
+            g.text("A E T H E R I A", x + 23, y + 5, textCol, true);
+        }
+    }
+
     public static boolean isBarMode(String mode) {
         return animsEnabled() && mode.equalsIgnoreCase(barMode());
     }

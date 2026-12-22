@@ -219,7 +219,7 @@ public class SharedServerList {
             if (!click) {
                 g.drawRoundedRect(px + 1, py + 1, pw - 2, 39, Math.max(2, menuRad - 1), ClientState.withAlpha(ClientState.getThemeHeaderBg(), Math.round(228 * openEase)));
                 g.fill(px + 1, py + 40, px + pw - 1, py + 41, ClientState.scaleAlpha(ClientState.getThemeBorder(), openEase));
-                g.text("AETHERIA SERVERS", px + 14, py + 15, ClientState.scaleAlpha(ClientState.UI_TEXT, openEase), false);
+                SharedAnimationEngine.drawBrandLogo(g, px + 10, py + 13, true, accent, ClientState.UI_TEXT); g.text("SERVERS", px + 84, py + 16, ClientState.UI_TEXT_MUTED, false);
             }
 
             int rx = px + pw - 10;

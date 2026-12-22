@@ -376,7 +376,7 @@ public class SharedPauseScreen {
             }
 
             if ("header_card".equals(pw.id)) {
-                g.text("AETHERIA PAUSE", 12, 8, txt, pw.shadow);
+                SharedAnimationEngine.drawBrandLogo(g, 10, 6, true, accent, txt); g.text("PAUSE", 86, 9, ClientState.scaleAlpha(ClientState.UI_TEXT_MUTED, pw.textOpacity), false);
                 String loc = d.hasWorld() ? (d.isSingleplayer() ? "Singleplayer" : d.serverIp()) : "Paused";
                 String stats = d.fps() + " FPS  \u2022  " + (d.isSingleplayer() ? "Local" : (d.pingMs() + "ms"));
                 g.text(trimText(g, loc + "  \u2022  " + stats, bw - 102), 12, 22, ClientState.scaleAlpha(ClientState.UI_TEXT_MUTED, pw.textOpacity), false);

@@ -404,10 +404,14 @@ public class SharedTitleScreen {
             g.drawGlassCard(0, 0, bw, bh, tw.borderRadius, bwThick, "solid", bg, brdBase, brdBase);
 
             if ("logo".equals(tw.id)) {
-                String t = (tw.customText != null && !tw.customText.isEmpty()) ? tw.customText : "AETHERIA CLIENT";
-                g.text(t, (bw - g.textWidth(t)) / 2, 11, txt, tw.shadow);
+                if (tw.customText != null && !tw.customText.isEmpty() && !"Aetheria Client".equalsIgnoreCase(tw.customText)) {
+                    g.text(tw.customText, (bw - g.textWidth(tw.customText)) / 2, 11, txt, tw.shadow);
+                } else {
+                    int logoW = 24 + g.textWidth("A E T H E R I A");
+                    SharedAnimationEngine.drawBrandLogo(g, (bw - logoW) / 2, 6, false, tw.chroma ? txt : accent, txt);
+                }
                 String sub = cfg.activeProfile.toUpperCase() + " \u2022 MC " + g.mcVersion();
-                g.text(sub, (bw - g.textWidth(sub)) / 2, 26, ClientState.scaleAlpha(tw.chroma ? txt : accent, wEase), tw.shadow);
+                g.text(sub, (bw - g.textWidth(sub)) / 2, 28, ClientState.scaleAlpha(tw.chroma ? txt : accent, wEase), tw.shadow);
             } else if ("quick_play".equals(tw.id)) {
                 String lbl = (tw.customText != null && !tw.customText.isEmpty()) ? tw.customText : "PLAY MINECRAFT";
                 g.text(lbl, (bw - g.textWidth(lbl)) / 2, (bh - 8) / 2, txt, tw.shadow);
