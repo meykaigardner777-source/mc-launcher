@@ -19,10 +19,11 @@ public class AetheriaVideoSettingsScreen extends Screen {
     private final Screen parent;
     private final SharedScrollPhysics scrollPhys = new SharedScrollPhysics();
     private final SharedAnimationEngine.FoldDownController foldDown = new SharedAnimationEngine.FoldDownController();
-    private final SharedAnimationEngine.SeesawTiltState headerSeesaw = new SharedAnimationEngine.SeesawTiltState();
-    private final SharedAnimationEngine.Flip3DState toggleFlip = new SharedAnimationEngine.Flip3DState();
-    private final SharedAnimationEngine.SlotReelState cycleReel = new SharedAnimationEngine.SlotReelState();
+    private final SharedAnimationEngine.SmoothSliderController sliderCtrl = new SharedAnimationEngine.SmoothSliderController();
+    private final SharedAnimationEngine.SpringToggleController toggleCtrl = new SharedAnimationEngine.SpringToggleController();
+    private final SharedAnimationEngine.HoverScaleHelper hoverScale = new SharedAnimationEngine.HoverScaleHelper();
     private long lastFrameNs = System.nanoTime();
+    private float frameDt = 0.016F;
     private String draggingKey = null;
     private int dragX = 0, dragW = 100, dragMin = 0, dragMax = 10;
 
@@ -35,11 +36,11 @@ public class AetheriaVideoSettingsScreen extends Screen {
 
     @Override public void extractRenderState(GuiGraphicsExtractor g, int mx, int my, float pt) {
         Minecraft mc = Minecraft.getInstance();
-        long now = System.nanoTime(); float dt = Math.min(0.05F, Math.max(0.001F, (now - lastFrameNs) / 1_000_000_000.0F)); lastFrameNs = now;
-        scrollPhys.step(dt, ClientConfig.get().cachedScrollPhysics && ClientConfig.get().cachedUiAnims);
-        headerSeesaw.step(dt);
-        toggleFlip.step(dt);
-        cycleReel.step(dt);
+        long now = System.nanoTime();
+        frameDt = Math.min(0.05F, Math.max(0.001F, (now - lastFrameNs) / 1_000_000_000.0F));
+        lastFrameNs = now;
+        scrollPhys.step(frameDt, ClientConfig.get().cachedScrollPhysics && ClientConfig.get().cachedUiAnims);
+        toggleCtrl.stepAll(frameDt);
         AetheriaScreenHelper.drawBackdrop(g, mc, this.width, this.height, mx, my);
         handleFrame(McBridge.draw(g, mc), mc, mx, my, false);
     }
@@ -85,6 +86,17 @@ public class AetheriaVideoSettingsScreen extends Screen {
         else if ("biome".equals(key)) o.biomeBlendRadius().set(Integer.valueOf(val));
     }
 
+    private boolean drawScaledBtn(UiBridge.UiDraw u, String key, int x, int y, int w, int h, String txt, int bg, int fg, int mx, int my, boolean click) {
+        boolean hov = mx >= x && mx <= x + w && my >= y && my <= y + h;
+        if (!click) {
+            float sc = hoverScale.scaleFor(key, hov, frameDt, 1.05F);
+            boolean p = SharedAnimationEngine.HoverScaleHelper.push(u, x + w * 0.5F, y + h * 0.5F, sc);
+            try { return AetheriaScreenHelper.drawBtn(u, x, y, w, h, txt, bg, fg, mx, my, false); }
+            finally { SharedAnimationEngine.HoverScaleHelper.pop(u, p); }
+        }
+        return AetheriaScreenHelper.drawBtn(u, x, y, w, h, txt, bg, fg, mx, my, true);
+    }
+
     private boolean handleFrame(UiBridge.UiDraw u, Minecraft mc, int mx, int my, boolean click) {
         int accent = ClientState.getAccentColor(), accentFg = ClientState.getAccentFg();
         int pw = Math.min(600, this.width - 20), ph = Math.min(370, this.height - 20);
@@ -94,45 +106,35 @@ public class AetheriaVideoSettingsScreen extends Screen {
         if (!click) {
             u.drawSoftShadow(px, py, pw, ph, 10);
             u.drawGlassCard(px, py, pw, ph, 10, ClientState.withAlpha(ClientState.getThemePanelRgb(), 232), ClientState.getThemeBorder());
+            u.drawRoundedRect(px + 1, py + 1, pw - 2, 34, 9, ClientState.getThemeHeaderBg());
+            u.text("VIDEO SETTINGS", px + 14, py + 14, ClientState.UI_TEXT, false);
         }
 
-        boolean tilt = !click && headerSeesaw.push(u, px + pw * 0.5F, py + 17.0F);
-        try {
-            if (!click) {
-                u.drawRoundedRect(px + 1, py + 1, pw - 2, 34, 9, ClientState.getThemeHeaderBg());
-                u.text("VIDEO SETTINGS", px + 14, py + 14, ClientState.UI_TEXT, false);
+        int rx = px + pw - 10;
+        if (drawScaledBtn(u, "vid_done", rx - 52, py + 8, 52, 18, "Done", accent, accentFg, mx, my, click)) {
+            o.save(); mc.gui.setScreen(parent); return true;
+        }
+        rx -= 58;
+        if (drawScaledBtn(u, "vid_van", rx - 58, py + 8, 58, 18, "Vanilla", 0xFF1A1D2B, ClientState.UI_TEXT_MUTED, mx, my, click)) {
+            bypassOnce = true;
+            try { mc.gui.setScreen(new net.minecraft.client.gui.screens.options.VideoSettingsScreen(parent, mc, o)); } catch (Throwable t) {
+                Screen s = AetheriaScreenHelper.createSodiumVideoScreen(parent); if (s != null) mc.gui.setScreen(s);
             }
-            int rx = px + pw - 10;
-            if (AetheriaScreenHelper.drawBtn(u, rx - 52, py + 8, 52, 18, "Done", accent, accentFg, mx, my, click)) {
-                headerSeesaw.tap(mx, px + pw * 0.5F, pw * 0.5F); o.save(); mc.gui.setScreen(parent); return true;
-            }
-            rx -= 58;
-            if (AetheriaScreenHelper.drawBtn(u, rx - 58, py + 8, 58, 18, "Vanilla", 0xFF1A1D2B, ClientState.UI_TEXT_MUTED, mx, my, click)) {
-                headerSeesaw.tap(mx, px + pw * 0.5F, pw * 0.5F);
-                bypassOnce = true;
-                try { mc.gui.setScreen(new net.minecraft.client.gui.screens.options.VideoSettingsScreen(parent, mc, o)); } catch (Throwable t) {
-                    Screen s = AetheriaScreenHelper.createSodiumVideoScreen(parent); if (s != null) mc.gui.setScreen(s);
-                }
+            return true;
+        }
+        rx -= 64;
+        if (AetheriaScreenHelper.isIrisLoaded()) {
+            if (drawScaledBtn(u, "vid_iris", rx - 82, py + 8, 82, 18, "Shader Packs", 0xFF1E293B, ClientState.UI_TEXT, mx, my, click)) {
+                Screen s = AetheriaScreenHelper.createIrisShaderScreen(this); if (s != null) mc.gui.setScreen(s);
                 return true;
             }
-            rx -= 64;
-            if (AetheriaScreenHelper.isIrisLoaded()) {
-                if (AetheriaScreenHelper.drawBtn(u, rx - 82, py + 8, 82, 18, "Shader Packs", 0xFF1E293B, ClientState.UI_TEXT, mx, my, click)) {
-                    headerSeesaw.tap(mx, px + pw * 0.5F, pw * 0.5F);
-                    Screen s = AetheriaScreenHelper.createIrisShaderScreen(this); if (s != null) mc.gui.setScreen(s);
-                    return true;
-                }
-                rx -= 88;
+            rx -= 88;
+        }
+        if (AetheriaScreenHelper.isSodiumLoaded()) {
+            if (drawScaledBtn(u, "vid_sod", rx - 94, py + 8, 94, 18, "Sodium Video", 0xFF163B25, 0xFF6EE7B7, mx, my, click)) {
+                Screen s = AetheriaScreenHelper.createSodiumVideoScreen(this); if (s != null) mc.gui.setScreen(s);
+                return true;
             }
-            if (AetheriaScreenHelper.isSodiumLoaded()) {
-                if (AetheriaScreenHelper.drawBtn(u, rx - 94, py + 8, 94, 18, "Sodium Video", 0xFF163B25, 0xFF6EE7B7, mx, my, click)) {
-                    headerSeesaw.tap(mx, px + pw * 0.5F, pw * 0.5F);
-                    Screen s = AetheriaScreenHelper.createSodiumVideoScreen(this); if (s != null) mc.gui.setScreen(s);
-                    return true;
-                }
-            }
-        } finally {
-            headerSeesaw.pop(u, tilt);
         }
 
         List<String[]> rows = new ArrayList<String[]>();
@@ -171,40 +173,54 @@ public class AetheriaVideoSettingsScreen extends Screen {
                         int min = Integer.parseInt(r[4]), max = Integer.parseInt(r[5]), val = Integer.parseInt(r[6]);
                         double pct = Math.max(0.0, Math.min(1.0, (val - min) / (double) Math.max(1, max - min)));
                         int tx = px + 24, tw = rw - 24, ty = ry + 25;
+                        String sKey = "vid_" + r[1];
                         if (!click) {
                             u.drawGlassCard(px + 12, ry, rw, rowH, 6, ClientState.getThemeCardBg(), ClientState.getThemeBorder());
                             u.text(r[2], px + 22, ry + 7, ClientState.UI_TEXT, false);
                             u.text(r[3], px + 12 + rw - u.textWidth(r[3]) - 10, ry + 7, accent, false);
+                            double visPct = sliderCtrl.stepVisualPct(sKey, pct, frameDt);
+                            boolean hov = r[1].equals(draggingKey) || (mx >= tx - 4 && mx <= tx + tw + 4 && my >= ty - 7 && my <= ty + 11);
+                            float bT = sliderCtrl.stepBubble(sKey, hov, frameDt);
                             u.drawRoundedRect(tx, ty, tw, 4, 2, ClientState.UI_BORDER);
-                            int fw = (int) Math.round(tw * pct);
+                            int fw = (int) Math.round(tw * visPct);
                             if (fw > 2) u.drawRoundedRect(tx, ty, fw, 4, 2, accent);
-                            u.drawCircleFilled(tx + fw, ty + 2, 4, 0xFFFFFFFF);
+                            u.drawCircleFilled(tx + fw, ty + 2, hov ? 5 : 4, 0xFFFFFFFF);
+                            sliderCtrl.drawValueBubble(u, tx + fw, ty, r[3], bT, accent, accentFg);
                         } else if (mx >= tx - 4 && mx <= tx + tw + 4 && my >= ty - 7 && my <= ty + 11) {
                             u.playClickSound(); draggingKey = r[1]; dragX = tx; dragW = tw; dragMin = min; dragMax = max;
                             applySlider(mc, r[1], mx); return true;
+                        }
+                    } else if ("bool".equals(r[0])) {
+                        boolean on = "ON".equals(r[3]);
+                        int swX = px + 12 + rw - 52, swY = ry + 9, swW = 40, swH = 18;
+                        boolean hov = mx >= swX && mx <= swX + swW && my >= swY && my <= swY + swH;
+                        if (!click) {
+                            u.drawGlassCard(px + 12, ry, rw, rowH, 6, ClientState.getThemeCardBg(), ClientState.getThemeBorder());
+                            u.text(r[2], px + 22, ry + 14, ClientState.UI_TEXT, false);
+                            float hSc = hoverScale.scaleFor("vid_sw_" + r[1], hov, frameDt, 1.05F);
+                            toggleCtrl.drawToggleSwitch(u, "vid_" + r[1], swX, swY, swW, swH, on, accent, accentFg, hov, hSc, frameDt);
+                        } else if (hov) {
+                            u.playClickSound(); toggleVideoOpt(mc, r[1]); return true;
                         }
                     } else {
                         if (!click) {
                             u.drawGlassCard(px + 12, ry, rw, rowH, 6, ClientState.getThemeCardBg(), ClientState.getThemeBorder());
                             u.text(r[2], px + 22, ry + 14, ClientState.UI_TEXT, false);
                         }
-                        boolean on = "ON".equals(r[3]);
-                        boolean flip = toggleFlip.isFlipping(r[1]);
-                        int fgCol = flip && toggleFlip.progress(r[1]) >= 0.45F ? toggleFlip.flippedGlowColor(toggleFlip.progress(r[1])) : (on ? accent : ClientState.UI_TEXT);
-                        float rOff = "cycle".equals(r[0]) ? cycleReel.textReelOffsetY(r[1], 14) : 0.0F;
-                        if (!click && Math.abs(rOff) > 0.2F) u.pushTransform(0.0F, rOff, 1.0F);
-                        try {
-                            if (AetheriaScreenHelper.drawBtn(u, px + 12 + rw - 88, ry + 8, 78, 20, r[3], on ? ClientState.withAlpha(fgCol, 48) : 0xFF1C1E2B, fgCol, mx, my, click)) {
-                                toggleFlip.trigger(r[1]); cycleReel.spin(r[1]); toggleVideoOpt(mc, r[1]); return true;
-                            }
-                        } finally { if (!click && Math.abs(rOff) > 0.2F) u.popTransform(); }
+                        if (drawScaledBtn(u, "vid_cyc_" + r[1], px + 12 + rw - 88, ry + 8, 78, 20, r[3], 0xFF1C1E2B, ClientState.UI_TEXT, mx, my, click)) {
+                            toggleVideoOpt(mc, r[1]); return true;
+                        }
                     }
                     if (!click) foldDown.drawFoldCrease(u, px + 12, ry, rw, rowH, i);
                 } finally { if (fPushed) u.popTransform(); }
             }
             ry += ph0 + gap;
         }
-        if (!click) { u.disableScissor(); scrollPhys.drawThumb(u, px + pw - 10, listY, 4, listH, totalH, ClientState.UI_BORDER, accent); }
+        if (!click) {
+            SharedAnimationEngine.drawScrollBlurOverlay(u, scrollPhys.velocity(), ClientConfig.get().cachedScrollPhysics, px + 10, listY, pw - 20, listH);
+            u.disableScissor();
+            scrollPhys.drawThumb(u, px + pw - 10, listY, 4, listH, totalH, ClientState.UI_BORDER, accent);
+        }
         return false;
     }
 

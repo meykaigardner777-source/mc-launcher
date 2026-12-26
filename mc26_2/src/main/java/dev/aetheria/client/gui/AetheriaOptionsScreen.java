@@ -19,34 +19,29 @@ public class AetheriaOptionsScreen extends Screen {
     public static volatile boolean bypassOnce = false;
     private final Screen parent;
     private boolean draggingFov = false;
-    private final SharedAnimationEngine.SeesawTiltState headerSeesaw = new SharedAnimationEngine.SeesawTiltState();
     private final SharedAnimationEngine.FoldDownController foldDown = new SharedAnimationEngine.FoldDownController();
-    private final SharedAnimationEngine.PushbackState pushOut = new SharedAnimationEngine.PushbackState();
+    private final SharedAnimationEngine.SmoothSliderController sliderCtrl = new SharedAnimationEngine.SmoothSliderController();
+    private final SharedAnimationEngine.HoverScaleHelper hoverScale = new SharedAnimationEngine.HoverScaleHelper();
+    private final SharedAnimationEngine.CardExpandTransition cardExpand = new SharedAnimationEngine.CardExpandTransition();
     private long lastNs = System.nanoTime();
-    private String pendingSub = null;
+    private float frameDt = 0.016F;
 
     public AetheriaOptionsScreen(Screen parent) {
         super(Component.literal("Aetheria Options"));
         this.parent = parent;
         foldDown.trigger();
+        int[] origin = SharedAnimationEngine.CardExpandTransition.consumePendingOrigin();
+        if (origin != null) cardExpand.openFrom(origin[0], origin[1], origin[2], origin[3], 8);
     }
     @Override public boolean isPauseScreen() { return true; }
 
     @Override public void extractRenderState(GuiGraphicsExtractor g, int mx, int my, float pt) {
         long now = System.nanoTime();
-        float dt = Math.min(0.05F, Math.max(0.001F, (now - lastNs) / 1_000_000_000.0F));
+        frameDt = Math.min(0.05F, Math.max(0.001F, (now - lastNs) / 1_000_000_000.0F));
         lastNs = now;
-        headerSeesaw.step(dt);
-        pushOut.step(dt);
+        cardExpand.step(frameDt);
 
         Minecraft mc = Minecraft.getInstance();
-        if (pendingSub != null && pushOut.progress() >= 0.85F) {
-            String target = pendingSub;
-            pendingSub = null;
-            pushOut.snap(false);
-            openSubImmediate(mc, target);
-            return;
-        }
         AetheriaScreenHelper.drawBackdrop(g, mc, this.width, this.height, mx, my);
         handleFrame(McBridge.draw(g, mc), mc, mx, my, false);
     }
@@ -87,34 +82,39 @@ public class AetheriaOptionsScreen extends Screen {
         mc.options.fov().set(Integer.valueOf(val));
     }
 
+    private boolean drawScaledBtn(UiBridge.UiDraw u, String key, int x, int y, int w, int h, String txt, int bg, int fg, int mx, int my, boolean click) {
+        boolean hov = mx >= x && mx <= x + w && my >= y && my <= y + h;
+        if (!click) {
+            float sc = hoverScale.scaleFor(key, hov, frameDt, 1.05F);
+            boolean p = SharedAnimationEngine.HoverScaleHelper.push(u, x + w * 0.5F, y + h * 0.5F, sc);
+            try { return AetheriaScreenHelper.drawBtn(u, x, y, w, h, txt, bg, fg, mx, my, false); }
+            finally { SharedAnimationEngine.HoverScaleHelper.pop(u, p); }
+        }
+        return AetheriaScreenHelper.drawBtn(u, x, y, w, h, txt, bg, fg, mx, my, true);
+    }
+
     private boolean handleFrame(UiBridge.UiDraw u, Minecraft mc, int mx, int my, boolean click) {
         int accent = ClientState.getAccentColor(), accentFg = ClientState.getAccentFg();
         int pw = Math.min(540, this.width - 24), ph = Math.min(316, this.height - 24);
         int px = (this.width - pw) / 2, py = (this.height - ph) / 2;
 
-        if (!click) pushOut.pushBackground(u, px, py, pw, ph);
+        int[] mr = (!click && cardExpand.isAnimating()) ? cardExpand.interpolateRect(px, py, pw, ph, 10) : new int[]{px, py, pw, ph, 10};
+        if (!click) {
+            u.drawSoftShadow(mr[0], mr[1], mr[2], mr[3], mr[4]);
+            u.drawGlassCard(mr[0], mr[1], mr[2], mr[3], mr[4], ClientState.withAlpha(ClientState.getThemePanelRgb(), 232), ClientState.getThemeBorder());
+            if (cardExpand.isAnimating() && cardExpand.contentAlpha() < 0.20F) return false;
+            u.enableScissor(mr[0], mr[1], mr[0] + mr[2], mr[1] + mr[3]);
+        }
         try {
             if (!click) {
-                u.drawSoftShadow(px, py, pw, ph, 10);
-                u.drawGlassCard(px, py, pw, ph, 10, ClientState.withAlpha(ClientState.getThemePanelRgb(), 232), ClientState.getThemeBorder());
+                u.drawRoundedRect(px + 1, py + 1, pw - 2, 34, 9, ClientState.getThemeHeaderBg());
+                u.text("GAME OPTIONS", px + 14, py + 14, ClientState.UI_TEXT, false);
             }
-
-            boolean tilt = !click && headerSeesaw.push(u, px + pw * 0.5F, py + 17.0F);
-            try {
-                if (!click) {
-                    u.drawRoundedRect(px + 1, py + 1, pw - 2, 34, 9, ClientState.getThemeHeaderBg());
-                    u.text("GAME OPTIONS", px + 14, py + 14, ClientState.UI_TEXT, false);
-                }
-                if (AetheriaScreenHelper.drawBtn(u, px + pw - 62, py + 8, 52, 18, "Done", accent, accentFg, mx, my, click)) {
-                    headerSeesaw.tap(mx, px + pw * 0.5F, pw * 0.5F);
-                    mc.options.save(); mc.gui.setScreen(parent); return true;
-                }
-                if (AetheriaScreenHelper.drawBtn(u, px + pw - 126, py + 8, 58, 18, "Vanilla", 0xFF1A1D2B, ClientState.UI_TEXT_MUTED, mx, my, click)) {
-                    headerSeesaw.tap(mx, px + pw * 0.5F, pw * 0.5F);
-                    bypassOnce = true; mc.gui.setScreen(new OptionsScreen(parent, mc.options, false)); return true;
-                }
-            } finally {
-                headerSeesaw.pop(u, tilt);
+            if (drawScaledBtn(u, "opt_done", px + pw - 62, py + 8, 52, 18, "Done", accent, accentFg, mx, my, click)) {
+                mc.options.save(); mc.gui.setScreen(parent); return true;
+            }
+            if (drawScaledBtn(u, "opt_van", px + pw - 126, py + 8, 58, 18, "Vanilla", 0xFF1A1D2B, ClientState.UI_TEXT_MUTED, mx, my, click)) {
+                bypassOnce = true; mc.gui.setScreen(new OptionsScreen(parent, mc.options, false)); return true;
             }
 
             int fovVal = ((Number) mc.options.fov().get()).intValue();
@@ -122,12 +122,17 @@ public class AetheriaOptionsScreen extends Screen {
             if (!click) {
                 u.drawGlassCard(px + 12, fy, pw - 24, 38, 6, ClientState.getThemeCardBg(), ClientState.getThemeBorder());
                 u.text("Field of View (FOV)", px + 24, fy + 8, ClientState.UI_TEXT, false);
-                u.text(fovVal == 70 ? "Normal (70)" : (fovVal == 110 ? "Quake Pro (110)" : String.valueOf(fovVal)), px + pw - 96, fy + 8, accent, false);
-                u.drawRoundedRect(tx, ty, tw, 4, 2, ClientState.UI_BORDER);
+                String fovStr = fovVal == 70 ? "Normal (70)" : (fovVal == 110 ? "Quake Pro (110)" : String.valueOf(fovVal));
+                u.text(fovStr, px + pw - 96, fy + 8, accent, false);
                 double pct = Math.max(0.0, Math.min(1.0, (fovVal - 30.0) / 80.0));
-                int fw = (int) Math.round(tw * pct);
+                double visPct = sliderCtrl.stepVisualPct("opt_fov", pct, frameDt);
+                boolean hov = draggingFov || (mx >= tx - 4 && mx <= tx + tw + 4 && my >= ty - 7 && my <= ty + 11);
+                float bT = sliderCtrl.stepBubble("opt_fov", hov, frameDt);
+                u.drawRoundedRect(tx, ty, tw, 4, 2, ClientState.UI_BORDER);
+                int fw = (int) Math.round(tw * visPct);
                 if (fw > 2) u.drawRoundedRect(tx, ty, fw, 4, 2, accent);
-                u.drawCircleFilled(tx + fw, ty + 2, 4, 0xFFFFFFFF);
+                u.drawCircleFilled(tx + fw, ty + 2, hov ? 5 : 4, 0xFFFFFFFF);
+                sliderCtrl.drawValueBubble(u, tx + fw, ty, String.valueOf(fovVal), bT, accent, accentFg);
             } else if (mx >= tx - 4 && mx <= tx + tw + 4 && my >= ty - 7 && my <= ty + 11) {
                 u.playClickSound(); draggingFov = true; applyFov(mc, mx); return true;
             }
@@ -145,13 +150,9 @@ public class AetheriaOptionsScreen extends Screen {
                 boolean isAeth = "aetheria".equals(items[i][0]);
                 boolean fPushed = !click && foldDown.pushFold(u, bx, by, bh, row);
                 try {
-                    if (AetheriaScreenHelper.drawBtn(u, bx, by, colW, bh, items[i][1], isAeth ? ClientState.withAlpha(accent, 45) : ClientState.getThemeCardBg(), isAeth ? accent : ClientState.UI_TEXT, mx, my, click)) {
-                        if (SharedAnimationEngine.animsEnabled()) {
-                            pendingSub = items[i][0];
-                            pushOut.setOpen(true);
-                        } else {
-                            openSubImmediate(mc, items[i][0]);
-                        }
+                    if (drawScaledBtn(u, "opt_" + items[i][0], bx, by, colW, bh, items[i][1], isAeth ? ClientState.withAlpha(accent, 45) : ClientState.getThemeCardBg(), isAeth ? accent : ClientState.UI_TEXT, mx, my, click)) {
+                        SharedAnimationEngine.CardExpandTransition.setPendingOrigin(bx, by, colW, bh);
+                        openSubImmediate(mc, items[i][0]);
                         return true;
                     }
                     if (!click) foldDown.drawFoldCrease(u, bx, by, colW, bh, row);
@@ -161,7 +162,7 @@ public class AetheriaOptionsScreen extends Screen {
             }
             return false;
         } finally {
-            if (!click) pushOut.popBackground(u);
+            if (!click) u.disableScissor();
         }
     }
 

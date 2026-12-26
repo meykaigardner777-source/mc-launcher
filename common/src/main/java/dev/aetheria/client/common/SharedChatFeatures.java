@@ -30,7 +30,7 @@ public final class SharedChatFeatures {
     private static ClientConfig.Waypoint shareTargetWp = null;
     private static String shareRecipient = "", shareSearch = "", shareStatusMsg = "";
     private static boolean shareSearchFocused = false, shareIncludeName = true, shareIncludeDim = true, sharePublicMode = false;
-    private static long shareStatusUntilMs = 0L, lastShareAnimNs = System.nanoTime();
+    private static long shareStatusUntilMs = 0L, lastShareAnimNs = System.nanoTime(), lastChatAnimNs = System.nanoTime();
     private static final SharedScrollPhysics sharePlayerScroll = new SharedScrollPhysics();
 
     private SharedChatFeatures() {}
