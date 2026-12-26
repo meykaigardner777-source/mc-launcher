@@ -56,10 +56,10 @@ public class SharedTitleScreen {
     private final Map<String, Float> hoverAnim = new HashMap<String, Float>();
     private String cachedTime = "00:00:00", cachedDate = "", cachedRam = "RAM --";
 
-    private final SharedAnimationEngine.PushbackState modalPushback = new SharedAnimationEngine.PushbackState();
-    private final SharedAnimationEngine.ButtonPanelMorph popupMorph = new SharedAnimationEngine.ButtonPanelMorph();
-    private final SharedAnimationEngine.SeesawTiltState toolbarSeesaw = new SharedAnimationEngine.SeesawTiltState();
-    private final SharedAnimationEngine.SlotReelState serverReel = new SharedAnimationEngine.SlotReelState();
+    private final SharedAnimationEngine.CardExpandTransition popupExpand = new SharedAnimationEngine.CardExpandTransition();
+    private final SharedAnimationEngine.TextFieldGlowController inputGlow = new SharedAnimationEngine.TextFieldGlowController();
+    private final SharedAnimationEngine.HoverScaleHelper hoverScale = new SharedAnimationEngine.HoverScaleHelper();
+    private final SharedAnimationEngine.FoldDownController listFold = new SharedAnimationEngine.FoldDownController();
 
     public SharedTitleScreen() { this(false); }
     public SharedTitleScreen(boolean editorMode) {
@@ -95,11 +95,7 @@ public class SharedTitleScreen {
         frameDt = Math.min(0.05F, Math.max(0.001F, (nowNs - lastFrameNs) / 1_000_000_000.0F));
         lastFrameNs = nowNs;
 
-        modalPushback.setOpen(accountOpen || serverOpen || catalogOpen);
-        modalPushback.step(frameDt);
-        popupMorph.step(frameDt);
-        toolbarSeesaw.step(frameDt);
-        serverReel.step(frameDt);
+        popupExpand.step(frameDt);
 
         ClientConfig cfg = ClientConfig.get();
         if (cfg.getBool("title_bg_parallax", true)) {
@@ -137,13 +133,11 @@ public class SharedTitleScreen {
         if (Math.abs(uiScale - 1.0F) > 0.002F) {
             g.pushTransform((sw / 2.0F) * (1.0F - uiScale), (sh / 2.0F) * (1.0F - uiScale) + (1.0F - openEase) * 8.0F, uiScale);
         }
-        modalPushback.pushBackground(g, 0, 0, sw, sh);
 
         int idx = 0;
         for (ClientConfig.TitleWidget tw : cfg.titleWidgets.values()) {
             if (!tw.enabled) continue;
-            float wEase = anim ? Math.max(0.0F, Math.min(1.0F, ((nowNs - openedNs) / 1_000_000.0F - idx * 14.0F) / 180.0F)) : 1.0F;
-            wEase = 1.0F;
+            float wEase = anim ? SharedAnimationEngine.easeOutCubic(Math.max(0.0F, Math.min(1.0F, ((nowNs - openedNs) / 1_000_000.0F - idx * 12.0F) / 180.0F))) : 1.0F;
             renderWidget(g, tw, sw, sh, mx, my, accent, accentFg, wEase);
             if (editorMode) {
                 int[] b = getWidgetBounds(tw, sw, sh);
@@ -161,9 +155,8 @@ public class SharedTitleScreen {
             idx++;
         }
 
-        modalPushback.popBackground(g);
         if (Math.abs(uiScale - 1.0F) > 0.002F) g.popTransform();
-        if (modalPushback.isActive()) g.fill(0, 0, sw, sh, (modalPushback.backdropDimAlpha() << 24) | 0x05060B);
+        if (accountOpen || serverOpen || catalogOpen) g.fill(0, 0, sw, sh, 0x5505060B);
 
         if (!editorMode && accountOpen) renderAccountPopup(g, sw, sh, mx, my, false, accent, accentFg);
         if (!editorMode && serverOpen) renderServerPopup(g, sw, sh, mx, my, false, accent, accentFg, null);
@@ -183,7 +176,7 @@ public class SharedTitleScreen {
             if (drawEditorToolbar(g, sw, ix, iy, true, actions, accent, accentFg)) return true;
             if (catalogOpen) {
                 if (renderCatalogPopup(g, sw, sh, ix, iy, true, accent, accentFg)) return true;
-                catalogOpen = false; popupMorph.close(); return true;
+                catalogOpen = false; popupExpand.close(); return true;
             }
             ClientConfig.TitleWidget sel = cfg.titleWidgets.get(selectedId);
             if (sel != null && sel.enabled) {
@@ -208,11 +201,11 @@ public class SharedTitleScreen {
 
         if (accountOpen) {
             if (renderAccountPopup(g, sw, sh, ix, iy, true, accent, accentFg)) return true;
-            accountOpen = false; accInputFocused = false; popupMorph.close();
+            accountOpen = false; accInputFocused = false; popupExpand.close();
         }
         if (serverOpen) {
             if (renderServerPopup(g, sw, sh, ix, iy, true, accent, accentFg, actions)) return true;
-            serverOpen = false; srvInputFocus = 0; popupMorph.close();
+            serverOpen = false; srvInputFocus = 0; popupExpand.close();
         }
 
         List<ClientConfig.TitleWidget> list = new ArrayList<ClientConfig.TitleWidget>(cfg.titleWidgets.values());
@@ -241,12 +234,12 @@ public class SharedTitleScreen {
             double localY = (my - bounds[1]) / Math.max(0.4, tw.scale);
             ClientConfig cfg = ClientConfig.get();
             if (localY >= 21.0) {
-                if (localX <= 26.0) { cfg.cycleSelectedServer(-1); serverReel.spin("srv_cyc"); return true; }
-                if (localX <= 50.0) { cfg.cycleSelectedServer(1); serverReel.spin("srv_cyc"); return true; }
+                if (localX <= 26.0) { cfg.cycleSelectedServer(-1);  return true; }
+                if (localX <= 50.0) { cfg.cycleSelectedServer(1);  return true; }
                 if (localX <= 92.0) {
                     serverOpen = !serverOpen; accountOpen = false; srvInputFocus = 0;
-                    if (serverOpen) popupMorph.openFrom(bounds[0], bounds[1], bounds[2], bounds[3], tw.borderRadius);
-                    else popupMorph.close();
+                    if (serverOpen) popupExpand.openFrom(bounds[0], bounds[1], bounds[2], bounds[3], tw.borderRadius);
+                    else popupExpand.close();
                     return true;
                 }
                 ClientConfig.ServerEntry sel = cfg.getSelectedServer();
@@ -267,8 +260,8 @@ public class SharedTitleScreen {
         if ("quit".equals(tw.id)) { g.playClickSound(); if (actions != null) actions.quitGame(); return true; }
         if ("account".equals(tw.id) || "skin_card".equals(tw.id)) {
             g.playClickSound(); accountOpen = !accountOpen; serverOpen = false; accInputFocused = false;
-            if (accountOpen) popupMorph.openFrom(bounds[0], bounds[1], bounds[2], bounds[3], tw.borderRadius);
-            else popupMorph.close();
+            if (accountOpen) popupExpand.openFrom(bounds[0], bounds[1], bounds[2], bounds[3], tw.borderRadius);
+            else popupExpand.close();
             return true;
         }
         return false;
@@ -338,9 +331,9 @@ public class SharedTitleScreen {
             if (isEscape) { srvInputFocus = 0; return true; }
         }
         if (isEscape) {
-            if (catalogOpen) { catalogOpen = false; popupMorph.close(); return true; }
-            if (accountOpen) { accountOpen = false; popupMorph.close(); return true; }
-            if (serverOpen) { serverOpen = false; popupMorph.close(); return true; }
+            if (catalogOpen) { catalogOpen = false; popupExpand.close(); return true; }
+            if (accountOpen) { accountOpen = false; popupExpand.close(); return true; }
+            if (serverOpen) { serverOpen = false; popupExpand.close(); return true; }
             if (editorMode) { editorMode = false; ClientConfig.get().save(); if (actions != null) actions.exitEditor(); return true; }
         }
         return false;
@@ -381,12 +374,12 @@ public class SharedTitleScreen {
         boolean clickable = !editorMode && isClickable(tw.id);
         boolean hov = clickable && mx >= x && mx <= x + w && my >= y && my <= y + h;
         float ht = clickable ? animHover("tw_" + tw.id, hov) : 0.0F;
-        float hoverScale = (float) tw.scale * (1.0F + ht * 0.025F);
-        float shiftX = (w - bw * hoverScale) * 0.5F;
-        float shiftY = (h - bh * hoverScale) * 0.5F + (1.0F - wEase) * 6.0F;
+        float hScale = (float) tw.scale * (1.0F + ht * 0.055F);
+        float shiftX = (w - bw * hScale) * 0.5F;
+        float shiftY = (h - bh * hScale) * 0.5F + (1.0F - wEase) * 6.0F;
         ClientConfig cfg = ClientConfig.get();
 
-        g.pushTransform(x + shiftX, y + shiftY, hoverScale);
+        g.pushTransform(x + shiftX, y + shiftY, hScale);
         try {
             int rawBg = ClientState.parseHexColor(tw.bgColor, 0xFF121219);
             if (ht > 0.01F) rawBg = ClientState.lerpColor(rawBg, ClientState.brightenArgb(rawBg, "quick_play".equals(tw.id) ? -18 : 20), ht);
@@ -445,7 +438,7 @@ public class SharedTitleScreen {
                 boolean srvUp = spi != null && spi.onlineFlag;
                 int dotCol = srv == null ? 0xFF71717A : (srvUp ? (spi.pingMs < 90 ? 0xFF10B981 : 0xFFFACC15) : (spi != null && spi.pinging ? 0xFFF59E0B : 0xFFEF4444));
                 String pingTag = srvUp ? (" [" + spi.online + " | " + spi.pingMs + "ms]") : "";
-                float reelOff = serverReel.textReelOffsetY("srv_cyc", 12);
+                float reelOff = 0.0F;
                 g.drawCircleFilled(10, 10, 3, ClientState.scaleAlpha(dotCol, wEase));
                 g.text(trimText(g, sName + pingTag, bw - 22), 18, 6 + Math.round(reelOff), txt, tw.shadow);
                 g.drawRoundedRect(6, 21, 18, 12, 3, ClientState.scaleAlpha(0xFF1C1C26, wEase)); g.text("<", 13, 23, ClientState.scaleAlpha(ClientState.UI_TEXT_MUTED, wEase), false);
@@ -514,49 +507,43 @@ public class SharedTitleScreen {
     private boolean drawEditorToolbar(UiBridge.UiDraw g, int sw, int mx, int my, boolean click, HostActions actions, int accent, int accentFg) {
         int barW = 324, bx = sw / 2 - barW / 2, by = 6, bh = 20;
         if (click && (mx < bx || mx > bx + barW || my < by || my > by + bh)) return false;
-        boolean tilt = !click && toolbarSeesaw.push(g, bx + barW * 0.5F, by + bh * 0.5F);
-        try {
-            if (!click) g.drawRoundedRect(bx, by, barW, bh, 5, 0xCC09090B);
-            int active = 0; for (ClientConfig.TitleWidget tw : ClientConfig.get().titleWidgets.values()) if (tw.enabled) active++;
-            if (miniBtn(g, bx + 4, by + 2, 90, 16, "Widgets (" + active + "/20)", 0xFF181822, ClientState.UI_TEXT, mx, my, click)) {
-                toolbarSeesaw.tap(mx, bx + barW * 0.5F, barW * 0.5F);
-                catalogOpen = !catalogOpen;
-                if (catalogOpen) popupMorph.openFrom(bx + 4, by + 2, 90, 16, 4); else popupMorph.close();
-                return true;
-            }
-            if (miniBtn(g, bx + 98, by + 2, 36, 16, "Undo", 0xFF181822, undoStack.isEmpty() ? ClientState.UI_TEXT_DIM : ClientState.UI_TEXT, mx, my, click)) { toolbarSeesaw.tap(mx, bx + barW * 0.5F, barW * 0.5F); undo(); return true; }
-            if (miniBtn(g, bx + 137, by + 2, 36, 16, "Redo", 0xFF181822, redoStack.isEmpty() ? ClientState.UI_TEXT_DIM : ClientState.UI_TEXT, mx, my, click)) { toolbarSeesaw.tap(mx, bx + barW * 0.5F, barW * 0.5F); redo(); return true; }
-            if (miniBtn(g, bx + 176, by + 2, 54, 16, "Reset", 0xFF28181B, ClientState.UI_TEXT_MUTED, mx, my, click)) { toolbarSeesaw.tap(mx, bx + barW * 0.5F, barW * 0.5F); pushUndo(); ClientConfig.get().resetTitleLayout(); ClientConfig.get().save(); return true; }
-            if (miniBtn(g, bx + 234, by + 2, 86, 16, "Done Editing", accent, accentFg, mx, my, click)) { toolbarSeesaw.tap(mx, bx + barW * 0.5F, barW * 0.5F); editorMode = false; catalogOpen = false; ClientConfig.get().save(); if (actions != null) actions.exitEditor(); return true; }
-            return false;
-        } finally {
-            toolbarSeesaw.pop(g, tilt);
+        if (!click) g.drawRoundedRect(bx, by, barW, bh, 5, 0xCC09090B);
+        int active = 0; for (ClientConfig.TitleWidget tw : ClientConfig.get().titleWidgets.values()) if (tw.enabled) active++;
+        if (miniBtn(g, bx + 4, by + 2, 90, 16, "Widgets (" + active + "/20)", 0xFF181822, ClientState.UI_TEXT, mx, my, click)) {
+            catalogOpen = !catalogOpen;
+            if (catalogOpen) { listFold.trigger(10); popupExpand.openFrom(bx + 4, by + 2, 90, 16, 4); } else popupExpand.close();
+            return true;
         }
+        if (miniBtn(g, bx + 98, by + 2, 36, 16, "Undo", 0xFF181822, undoStack.isEmpty() ? ClientState.UI_TEXT_DIM : ClientState.UI_TEXT, mx, my, click)) { undo(); return true; }
+        if (miniBtn(g, bx + 137, by + 2, 36, 16, "Redo", 0xFF181822, redoStack.isEmpty() ? ClientState.UI_TEXT_DIM : ClientState.UI_TEXT, mx, my, click)) { redo(); return true; }
+        if (miniBtn(g, bx + 176, by + 2, 54, 16, "Reset", 0xFF28181B, ClientState.UI_TEXT_MUTED, mx, my, click)) { pushUndo(); ClientConfig.get().resetTitleLayout(); ClientConfig.get().save(); return true; }
+        if (miniBtn(g, bx + 234, by + 2, 86, 16, "Done Editing", accent, accentFg, mx, my, click)) { editorMode = false; catalogOpen = false; ClientConfig.get().save(); if (actions != null) actions.exitEditor(); return true; }
+        return false;
     }
 
     private boolean renderServerPopup(UiBridge.UiDraw g, int sw, int sh, int mx, int my, boolean click, int accent, int accentFg, HostActions actions) {
         int pw = Math.min(340, sw - 20), ph = Math.min(260, sh - 50), px = Math.max(10, (sw - pw) / 2), py = Math.max(28, (sh - ph) / 2);
-        int[] mr = popupMorph.isVisible() ? popupMorph.interpolateRect(px, py, pw, ph, 8) : new int[]{px, py, pw, ph, 8};
+        int[] mr = popupExpand.isActive() ? popupExpand.interpolateRect(px, py, pw, ph, 8) : new int[]{px, py, pw, ph, 8};
         if (click && (mx < px || mx > px + pw || my < py || my > py + ph)) return false;
         ClientConfig cfg = ClientConfig.get();
         if (!click) {
             g.drawGlassCard(mr[0], mr[1], mr[2], mr[3], mr[4], 0xF20D0D14, accent);
-            if (popupMorph.contentAlpha() < 0.25F) return false;
+            if (popupExpand.contentAlpha() < 0.25F) return false;
             g.enableScissor(mr[0], mr[1], mr[0] + mr[2], mr[1] + mr[3]);
             g.text("Saved Servers (" + cfg.savedServers.size() + ")", px + 10, py + 9, ClientState.UI_TEXT, false);
         }
         if (miniBtn(g, px + pw - 96, py + 6, 70, 16, "Browser", 0xFF1C2030, ClientState.UI_TEXT, mx, my, click)) {
             serverOpen = false; g.triggerBgTransition(22.0F, -10.0F); if (actions != null) actions.openMultiplayer(); if (!click) g.disableScissor(); return true;
         }
-        if (miniBtn(g, px + pw - 22, py + 6, 16, 16, "x", 0xFF28181B, 0xFFFFFFFF, mx, my, click)) { serverOpen = false; srvInputFocus = 0; popupMorph.close(); if (!click) g.disableScissor(); return true; }
+        if (miniBtn(g, px + pw - 22, py + 6, 16, 16, "x", 0xFF28181B, 0xFFFFFFFF, mx, my, click)) { serverOpen = false; srvInputFocus = 0; popupExpand.close(); if (!click) g.disableScissor(); return true; }
 
         int iy = py + 28, nW = 100, aW = pw - 178;
         boolean nHov = mx >= px + 10 && mx <= px + 10 + nW && my >= iy && my <= iy + 18;
         boolean aHov = mx >= px + 14 + nW && mx <= px + 14 + nW + aW && my >= iy && my <= iy + 18;
         if (!click) {
-            g.drawGlassCard(px + 10, iy, nW, 18, 4, ClientState.UI_INPUT, srvInputFocus == 1 ? accent : (nHov ? ClientState.UI_BORDER_HOV : ClientState.UI_BORDER));
+            inputGlow.drawInputBox(g, "ts_srv_n", px + 10, iy, nW, 18, 4, srvInputFocus == 1, accent, frameDt);
             g.text(srvNameInput.isEmpty() ? (srvInputFocus == 1 ? "_" : "Name...") : trimText(g, srvNameInput + (srvInputFocus == 1 ? "_" : ""), nW - 10), px + 15, iy + 5, srvNameInput.isEmpty() ? ClientState.UI_TEXT_DIM : ClientState.UI_TEXT, false);
-            g.drawGlassCard(px + 14 + nW, iy, aW, 18, 4, ClientState.UI_INPUT, srvInputFocus == 2 ? accent : (aHov ? ClientState.UI_BORDER_HOV : ClientState.UI_BORDER));
+            inputGlow.drawInputBox(g, "ts_srv_a", px + 14 + nW, iy, aW, 18, 4, srvInputFocus == 2, accent, frameDt);
             g.text(srvAddrInput.isEmpty() ? (srvInputFocus == 2 ? "_" : "Server IP (e.g. play.server.net)...") : trimText(g, srvAddrInput + (srvInputFocus == 2 ? "_" : ""), aW - 10), px + 19 + nW, iy + 5, srvAddrInput.isEmpty() ? ClientState.UI_TEXT_DIM : ClientState.UI_TEXT, false);
         } else if (nHov) { srvInputFocus = 1; return true; }
         else if (aHov) { srvInputFocus = 2; return true; }
@@ -597,23 +584,23 @@ public class SharedTitleScreen {
 
     private boolean renderAccountPopup(UiBridge.UiDraw g, int sw, int sh, int mx, int my, boolean click, int accent, int accentFg) {
         int pw = Math.min(310, sw - 20), ph = Math.min(250, sh - 50), px = Math.max(10, (sw - pw) / 2), py = Math.max(28, (sh - ph) / 2);
-        int[] mr = popupMorph.isVisible() ? popupMorph.interpolateRect(px, py, pw, ph, 6) : new int[]{px, py, pw, ph, 6};
+        int[] mr = popupExpand.isActive() ? popupExpand.interpolateRect(px, py, pw, ph, 6) : new int[]{px, py, pw, ph, 6};
         if (click && (mx < px || mx > px + pw || my < py || my > py + ph)) return false;
         ClientConfig cfg = ClientConfig.get();
         if (!click) {
             g.drawRoundedRect(mr[0], mr[1], mr[2], mr[3], mr[4], 0xEE0D0D14);
-            if (popupMorph.contentAlpha() < 0.25F) return false;
+            if (popupExpand.contentAlpha() < 0.25F) return false;
             g.enableScissor(mr[0], mr[1], mr[0] + mr[2], mr[1] + mr[3]);
             g.text("Account Switcher (" + g.currentUsername() + ")", px + 10, py + 9, ClientState.UI_TEXT, false);
         }
         if (miniBtn(g, px + pw - 96, py + 6, 70, 16, "Sync MSA", 0xFF1A2E28, 0xFF6EE7B7, mx, my, click)) {
             MicrosoftAuth.syncFromLauncherAsync(null); if (!click) g.disableScissor(); return true;
         }
-        if (miniBtn(g, px + pw - 22, py + 6, 16, 16, "x", 0xFF28181B, 0xFFFFFFFF, mx, my, click)) { accountOpen = false; accInputFocused = false; popupMorph.close(); if (!click) g.disableScissor(); return true; }
+        if (miniBtn(g, px + pw - 22, py + 6, 16, 16, "x", 0xFF28181B, 0xFFFFFFFF, mx, my, click)) { accountOpen = false; accInputFocused = false; popupExpand.close(); if (!click) g.disableScissor(); return true; }
         int iy = py + 28, inW = pw - 78;
         boolean inHov = mx >= px + 10 && mx <= px + 10 + inW && my >= iy && my <= iy + 18;
         if (!click) {
-            g.drawGlassCard(px + 10, iy, inW, 18, 5, ClientState.UI_INPUT, accInputFocused ? accent : (inHov ? ClientState.UI_BORDER_HOV : ClientState.UI_BORDER));
+            inputGlow.drawInputBox(g, "ts_acc", px + 10, iy, inW, 18, 5, accInputFocused, accent, frameDt);
             g.text(accInput.isEmpty() ? (accInputFocused ? "_" : "Type offline alt username...") : (accInput + (accInputFocused ? "_" : "")), px + 16, iy + 5, accInput.isEmpty() ? ClientState.UI_TEXT_DIM : ClientState.UI_TEXT, false);
         } else if (inHov) { accInputFocused = true; return true; } else accInputFocused = false;
         if (miniBtn(g, px + pw - 62, iy, 52, 18, "+ Alt", accent, accentFg, mx, my, click)) {
@@ -646,15 +633,15 @@ public class SharedTitleScreen {
 
     private boolean renderCatalogPopup(UiBridge.UiDraw g, int sw, int sh, int mx, int my, boolean click, int accent, int accentFg) {
         int pw = Math.min(410, sw - 20), ph = Math.min(270, sh - 40), px = (sw - pw) / 2, py = Math.max(30, (sh - ph) / 2);
-        int[] mr = popupMorph.isVisible() ? popupMorph.interpolateRect(px, py, pw, ph, 6) : new int[]{px, py, pw, ph, 6};
+        int[] mr = popupExpand.isActive() ? popupExpand.interpolateRect(px, py, pw, ph, 6) : new int[]{px, py, pw, ph, 6};
         if (click && (mx < px || mx > px + pw || my < py || my > py + ph)) return false;
         if (!click) {
             g.drawRoundedRect(mr[0], mr[1], mr[2], mr[3], mr[4], 0xEE0D0D14);
-            if (popupMorph.contentAlpha() < 0.25F) return false;
+            if (popupExpand.contentAlpha() < 0.25F) return false;
             g.enableScissor(mr[0], mr[1], mr[0] + mr[2], mr[1] + mr[3]);
             g.text("Title Widget Catalog (20 Widgets)", px + 12, py + 9, ClientState.UI_TEXT, false);
         }
-        if (miniBtn(g, px + pw - 24, py + 6, 18, 16, "x", 0xFF28181B, 0xFFFFFFFF, mx, my, click)) { catalogOpen = false; popupMorph.close(); if (!click) g.disableScissor(); return true; }
+        if (miniBtn(g, px + pw - 24, py + 6, 18, 16, "x", 0xFF28181B, 0xFFFFFFFF, mx, my, click)) { catalogOpen = false; popupExpand.close(); if (!click) g.disableScissor(); return true; }
         List<ClientConfig.TitleWidget> list = new ArrayList<ClientConfig.TitleWidget>(ClientConfig.get().titleWidgets.values());
         int colW = (pw - 26) / 2;
         for (int i = 0; i < list.size(); i++) {
@@ -676,7 +663,12 @@ public class SharedTitleScreen {
 
     private boolean miniBtn(UiBridge.UiDraw g, int x, int y, int w, int h, String txt, int bg, int fg, int mx, int my, boolean click) {
         boolean hov = mx >= x && mx <= x + w && my >= y && my <= y + h;
-        if (!click) { g.drawRoundedRect(x, y, w, h, 4, hov ? ClientState.brightenArgb(bg, 18) : bg); g.text(txt, x + (w - g.textWidth(txt)) / 2, y + (h - 7) / 2, fg, false); }
+        if (!click) {
+            float sc = hoverScale.scaleFor("tsm_" + txt + "_" + x, hov, frameDt, 1.05F);
+            boolean p = SharedAnimationEngine.HoverScaleHelper.push(g, x + w * 0.5F, y + h * 0.5F, sc);
+            try { g.drawRoundedRect(x, y, w, h, 4, hov ? ClientState.brightenArgb(bg, 18) : bg); g.text(txt, x + (w - g.textWidth(txt)) / 2, y + (h - 7) / 2, fg, false); }
+            finally { SharedAnimationEngine.HoverScaleHelper.pop(g, p); }
+        }
         if (hov && click) { g.playClickSound(); return true; } return false;
     }
 }

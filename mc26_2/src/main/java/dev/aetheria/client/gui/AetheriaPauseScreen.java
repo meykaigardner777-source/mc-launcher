@@ -57,6 +57,7 @@ public class AetheriaPauseScreen extends Screen {
         return new SharedPauseScreen.HostActions() {
             @Override public void resumeGame() { mc.gui.setScreen(null); }
             @Override public void openModMenu() { mc.gui.setScreen(new ModMenuScreen()); }
+            @Override public void openModMenuTab(String tab) { mc.gui.setScreen(new ModMenuScreen(null, tab)); }
             @Override public void openHudEditor() { mc.gui.setScreen(new HudEditorScreen()); }
             @Override public void openWorldMap() { mc.gui.setScreen(new WorldMapScreen()); }
             @Override public void openWaypoints() { mc.gui.setScreen(new ModMenuScreen(null, "waypoints")); }

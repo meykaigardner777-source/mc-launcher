@@ -1,0 +1,940 @@
+package dev.aetheria.client.common;
+
+import java.text.SimpleDateFormat;
+import java.util.*;
+
+public final class SharedHudRenderer {
+    public static final int XHAIR_GRID_SIZE = 15;
+    public static final String DEFAULT_CUSTOM_PIXELS =
+        "000000000000000000000000000000000000000000000" +
+        "000000000000000000000010000000000000010000000" +
+        "000000000000000000011000110000000000000000000" +
+        "000000010000000000000010000000000000000000000" +
+        "000000000000000000000000000000000000000000000";
+    public static final String DEFAULT_TARGET_CUSTOM_PIXELS =
+        "000000000000000000000000000000000000000000000" +
+        "000000000000000000010010010000000001010100000" +
+        "000000000000000000011010110000000000000000000" +
+        "000001010100000000010010010000000000000000000" +
+        "000000000000000000000000000000000000000000000";
+
+    private static final SimpleDateFormat CLOCK_12 = new SimpleDateFormat("hh:mm a"), CLOCK_12S = new SimpleDateFormat("hh:mm:ss a");
+    private static final SimpleDateFormat CLOCK_24 = new SimpleDateFormat("HH:mm"), CLOCK_24S = new SimpleDateFormat("HH:mm:ss");
+    private static long lastClockSec = -1L, lastSysCacheMs = 0L, lastDurSec = -1L, lastHudAnimNs = System.nanoTime();
+    private static boolean lastClock24 = false, lastClockSecFlag = false, prevSprintState = false;
+    private static String cachedClockStr = "", cachedRamStr = "RAM: --", cachedCpuStr = "CPU: --", cachedGcStr = "GC: --", cachedDurStr = "00:00";
+    private static final Map<String, Float> KEY_FADE = new HashMap<String, Float>();
+
+    // HUD Animations across gameplay
+    private static int prevHotbarSlot = -1, prevCombo = 0;
+    private static String prevToast = "";
+    private static float toastFoldT = 0.0F;
+    private static final SharedAnimationEngine.ElasticStringState hotbarElastic = new SharedAnimationEngine.ElasticStringState();
+    private static final SharedAnimationEngine.GlowTrailState hotbarTrail = new SharedAnimationEngine.GlowTrailState();
+    private static final SharedAnimationEngine.ParticleGatherState hotbarGather = new SharedAnimationEngine.ParticleGatherState();
+    private static final SharedAnimationEngine.Flip3DState hudFlip = new SharedAnimationEngine.Flip3DState();
+    private static final SharedAnimationEngine.SlotReelState hudReel = new SharedAnimationEngine.SlotReelState();
+
+    private SharedHudRenderer() {}
+
+    public static void renderInGame(UiBridge.UiDraw g, UiBridge.HudData d, int sw, int sh) {
+        long nowNs = System.nanoTime();
+        float dt = Math.min(0.05F, Math.max(0.001F, (nowNs - lastHudAnimNs) / 1_000_000_000.0F));
+        lastHudAnimNs = nowNs;
+
+        ClientState.recordFrameSample(d.fps());
+        ClientState.tickComboTimeout();
+        if (d.hasWorld()) {
+            ClientState.updatePlayerPos(d.x(), d.y(), d.z(), d.dimensionId(), d.worldKey());
+            ClientState.sampleTelemetry(d.pingMs(), d.worldTime(), d.posX(), d.posY(), d.posZ(), d.yaw(), d.pitch(), d.health());
+        }
+
+        ClientConfig cfg = ClientConfig.get();
+        boolean hudAnims = cfg.cachedHudAnims && cfg.cachedUiAnims;
+        if (hudAnims) {
+            hotbarElastic.step(dt);
+            hotbarTrail.step(dt);
+            hotbarGather.step(dt);
+            hudFlip.step(dt);
+            hudReel.step(dt);
+        }
+
+        renderLowHpVignette(g, d, cfg, sw, sh);
+        if (!d.isF1Hidden()) {
+            renderWaypointsInWorld(g, d, cfg, sw, sh);
+            renderCrosshair(g, d, sw, sh);
+            renderAppleSkinHungerOverlay(g, d, cfg, sw, sh);
+            renderHotbarAnimations(g, d, cfg, sw, sh, hudAnims);
+            renderPingAboveHotbar(g, d, cfg, sw, sh);
+            renderLowDurabilityBanner(g, sw);
+            renderToastBanner(g, sw, dt, hudAnims);
+        }
+
+        if (hudAnims && d.hasWorld()) {
+            boolean spr = d.isSprinting();
+            if (spr != prevSprintState) { prevSprintState = spr; hudFlip.trigger("togglesprint"); }
+            int cmb = ClientState.getComboCount();
+            if (cmb != prevCombo) { prevCombo = cmb; hudReel.spin("combo"); }
+        }
+
+        boolean globalShadow = cfg.cachedHudShadow;
+        for (ClientConfig.HudModule m : cfg.hudModules.values()) {
+            if (!m.enabled || "hotbar".equals(m.id) || "low_hp_vignette".equals(m.id) || "chat_box".equals(m.id)) continue;
+            if (m.hideInF1 && d.isF1Hidden()) continue;
+            if (m.hideInChat && d.isChatOpen()) continue;
+            if (m.hideInInventory && d.isInventoryOpen()) continue;
+            if (m.hideInF3 && d.isF3Open()) continue;
+            if ("togglesprint".equals(m.id) && cfg.getBool("togglesprint_hide_hud", false)) continue;
+            if ("saturation".equals(m.id) && "appleskin".equalsIgnoreCase(cfg.getString("saturation_style", "appleskin"))) continue;
+            if (("minimap".equals(m.id) || "waypoints".equals(m.id)) && ClientState.isServerSafeRestricted()) continue;
+            renderModule(g, d, m, sw, sh, globalShadow && m.shadow, false);
+        }
+    }
+
+    private static void renderHotbarAnimations(UiBridge.UiDraw g, UiBridge.HudData d, ClientConfig cfg, int sw, int sh, boolean hudAnims) {
+        if (!d.hasWorld() || !hudAnims) return;
+        int slot = Math.max(0, Math.min(8, d.selectedHotbarSlot()));
+        ClientConfig.HudModule hb = cfg.hudModules.get("hotbar");
+        boolean customHb = hb != null && hb.enabled && (Math.abs(hb.x - 0.5) > 0.002 || Math.abs(hb.y - 1.0) > 0.002 || Math.abs(hb.scale - 1.0) > 0.01);
+        int hbX = sw / 2 - 91, hbY = sh - 22;
+        float sc = 1.0F;
+        if (customHb) {
+            int[] b = getModulePixelBounds(g, d, hb, sw, sh);
+            hbX = b[0]; hbY = b[1]; sc = (float) Math.max(0.25, Math.min(4.0, hb.scale));
+        }
+        int accent = ClientState.getAccentColor();
+        float slotX = hbX + (1.0F + slot * 20.0F) * sc;
+        float slotW = 20.0F * sc;
+        float slotCenterX = slotX + slotW * 0.5F;
+        float barTopY = hbY - 2.0F;
+        hotbarElastic.updateBounds(hbX + 6.0F * sc, hbX + 176.0F * sc, barTopY, slotCenterX, accent);
+        if (prevHotbarSlot < 0) {
+            hotbarTrail.syncAnchor(slotCenterX, barTopY + 11.0F * sc, accent);
+            hotbarGather.syncAnchor(slotX, hbY, slotW, 20.0F * sc);
+            prevHotbarSlot = slot;
+        } else if (prevHotbarSlot != slot) {
+            hotbarElastic.pluck(slotCenterX, slotCenterX);
+            hotbarTrail.moveTo(slotCenterX, barTopY + 11.0F * sc, accent);
+            hotbarGather.transitionTo(slotX, hbY, slotW, 20.0F * sc, accent);
+            prevHotbarSlot = slot;
+        }
+        if (SharedAnimationEngine.isBarMode("elastic_string")) hotbarElastic.render(g);
+        else if (SharedAnimationEngine.isBarMode("glow_trail")) hotbarTrail.render(g);
+        else if (SharedAnimationEngine.isBarMode("particle_gather")) hotbarGather.render(g);
+    }
+
+    private static void renderWaypointsInWorld(UiBridge.UiDraw g, UiBridge.HudData d, ClientConfig cfg, int sw, int sh) {
+        if (!d.hasWorld() || !cfg.cachedWpMarkers || cfg.waypoints.isEmpty()) return;
+        String globalStyle = cfg.getString("wp_style", "lunar").toLowerCase();
+        boolean netherSync = cfg.getBool("wp_nether_sync", true), showDist = cfg.getBool("wp_show_dist", true);
+        boolean beam = cfg.getBool("wp_beam_beacon", true), offscreen = cfg.getBool("wp_offscreen_arrows", true);
+
+        double camX = d.camX(), camY = d.camY(), camZ = d.camZ();
+        double yawRad = Math.toRadians(d.camYaw()), pitchRad = Math.toRadians(d.camPitch());
+        double cosP = Math.cos(pitchRad), sinP = Math.sin(pitchRad), sinY = Math.sin(yawRad), cosY = Math.cos(yawRad);
+        double fx = -sinY * cosP, fy = -sinP, fz = cosY * cosP, rx = -cosY, rz = -sinY, ux = -sinY * sinP, uy = cosP, uz = cosY * sinP;
+        double effFov = Math.max(10.0, d.fovDegrees() / Math.max(1.0F, ClientState.getSmoothedZoomDivisor()));
+        double tanHalf = Math.tan(Math.toRadians(effFov) * 0.5), halfH = sh * 0.5;
+        boolean anyWp = false;
+        for (int i = 0; i < cfg.waypoints.size(); i++) if (cfg.waypoints.get(i).enabled) { anyWp = true; break; }
+        if (!anyWp) return;
+        String curDim = d.dimensionId();
+        boolean proxFade = cfg.getBool("wp_proximity_fade", true);
+        boolean declutter = cfg.getBool("wp_declutter", true);
+        List<int[]> placedBoxes = declutter ? new ArrayList<int[]>() : null;
+
+        for (int i = 0; i < cfg.waypoints.size(); i++) {
+            ClientConfig.Waypoint wp = cfg.waypoints.get(i);
+            String style = (wp.style != null && !wp.style.isEmpty() && !"global".equalsIgnoreCase(wp.style)) ? wp.style.toLowerCase() : globalStyle;
+            int wpRad = Math.max(0, Math.min(20, wp.borderRadius));
+            double[] pos = ClientState.resolveWaypointCoords(wp, curDim, netherSync);
+            if (pos == null) continue;
+            double dx = (pos[0] + 0.5) - camX, dy = (pos[1] + 1.1) - camY, dz = (pos[2] + 0.5) - camZ;
+            double dist = Math.sqrt(dx * dx + dy * dy + dz * dz), camFwd = dx * fx + dy * fy + dz * fz;
+            double camRight = dx * rx + dz * rz, camUp = dx * ux + dy * uy + dz * uz;
+            int col = ClientState.parseHexColor(wp.color, 0xFF22D3EE);
+            String label = wp.name + (pos[3] == 1.0 ? " (OW)" : (pos[3] == 2.0 ? " (N)" : ""));
+            String distStr = showDist ? (Math.round(dist) + "m") : "";
+
+            if (camFwd > 0.35) {
+                double fadeAlpha = (proxFade && dist < 5.5) ? Math.max(0.22, (dist - 1.2) / 4.3) : 1.0;
+                double sx = (sw * 0.5) + (camRight / (camFwd * tanHalf)) * halfH, sy = (sh * 0.5) - (camUp / (camFwd * tanHalf)) * halfH;
+                if (placedBoxes != null) {
+                    int isx = (int) Math.round(sx), isy = (int) Math.round(sy);
+                    for (int pass = 0; pass < 5; pass++) {
+                        boolean clash = false;
+                        for (int p = 0; p < placedBoxes.size(); p++) {
+                            int[] pb = placedBoxes.get(p);
+                            if (Math.abs(isx - pb[0]) < 86 && Math.abs(isy - pb[1]) < 17) { clash = true; break; }
+                        }
+                        if (!clash) break;
+                        isy -= 18;
+                    }
+                    sy = isy;
+                    placedBoxes.add(new int[]{isx, isy});
+                }
+                col = ClientState.scaleAlpha(col, fadeAlpha);
+                if (sx >= -30 && sx <= sw + 30 && sy >= -30 && sy <= sh + 30) {
+                    float wpScale = (float) Math.max(0.4, Math.min(2.5, wp.scale * cfg.getDouble("wp_scale", 1.0))); g.pushTransform((float) sx, (float) sy, wpScale);
+                    try {
+                        if ("beacon".equals(style) || (beam && "lunar".equals(style))) {
+                            int beamH = "beacon".equals(style) ? 140 : Math.max(22, Math.min(95, (int) Math.round(800.0 / Math.max(8.0, dist))));
+                            g.fill(-1, -beamH, 1, -10, ClientState.withAlpha(col, "beacon".equals(style) ? 150 : 95));
+                            g.fill(-2, -beamH + 8, 2, -10, ClientState.withAlpha(col, 40));
+                        }
+                        if ("dot".equals(style)) {
+                            g.drawCircleFilled(0, 0, 5, ClientState.withAlpha(col, 70)); g.drawCircleFilled(0, 0, 3, col);
+                            String txt = distStr.isEmpty() ? label : (label + " " + distStr); int tw = g.textWidth(txt) + 10;
+                            g.drawGlassCard(-tw / 2, -18, tw, 13, Math.min(wpRad, 6), 0xA809090B, ClientState.withAlpha(col, 160));
+                            g.text(txt, -tw / 2 + 5, -15, 0xFFF4F4F5, true);
+                        } else if ("block".equals(style)) {
+                            String txt = distStr.isEmpty() ? label : (label + " [" + distStr + "]"); int tw = g.textWidth(txt) + 12;
+                            g.drawGlassCard(-tw / 2, -22, tw, 14, wpRad, 0xB809090B, col); g.text(txt, -tw / 2 + 6, -19, 0xFFF4F4F5, true);
+                        } else {
+                            String full = distStr.isEmpty() ? label : (label + "  " + distStr);
+                            int dw = distStr.isEmpty() ? 0 : g.textWidth(distStr), pw = 18 + g.textWidth(full) + 8;
+                            g.drawGlassCard(-pw / 2, -9, pw, 17, wpRad, 2, "solid", 0xD009090B, col, col);
+                            g.drawRoundedRect(-pw / 2 + 3, -6, 11, 11, Math.min(wpRad, 5), col); g.fill(-pw / 2 + 7, -2, -pw / 2 + 10, 1, 0xFF09090B);
+                            g.text(label, -pw / 2 + 18, -4, 0xFFF4F4F5, true);
+                            if (!distStr.isEmpty()) g.text(distStr, pw / 2 - dw - 6, -4, col, false);
+                        }
+                    } finally { g.popTransform(); }
+                    continue;
+                }
+            }
+            if (offscreen) {
+                double ang = Math.atan2(-camUp, camRight), edgeR = Math.min(sw, sh) * 0.43;
+                int px = (int) Math.round(sw * 0.5 + Math.cos(ang) * edgeR), py = (int) Math.round(sh * 0.5 + Math.sin(ang) * edgeR);
+                String arrow = (Math.abs(Math.cos(ang)) > Math.abs(Math.sin(ang))) ? (Math.cos(ang) > 0 ? ">" : "<") : (Math.sin(ang) > 0 ? "v" : "^");
+                String tag = arrow + " " + wp.name + (distStr.isEmpty() ? "" : (" " + distStr)); int pw = g.textWidth(tag) + 14;
+                int bx = Math.max(6, Math.min(sw - pw - 6, px - pw / 2)), by = Math.max(6, Math.min(sh - 18, py - 7));
+                g.drawGlassCard(bx, by, pw, 14, 6, 0x9009090B, ClientState.withAlpha(col, 160));
+                g.drawCircleFilled(bx + 6, by + 7, 2, col); g.text(tag, bx + 11, by + 3, 0xFFD4D4D8, false);
+            }
+        }
+    }
+
+    private static void renderAppleSkinHungerOverlay(UiBridge.UiDraw g, UiBridge.HudData d, ClientConfig cfg, int sw, int sh) {
+        ClientConfig.HudModule m = cfg.hudModules.get("saturation");
+        if (m == null || !m.enabled || !d.hasWorld() || !d.showSurvivalBars()) return;
+        if (!"appleskin".equalsIgnoreCase(cfg.getString("saturation_style", "appleskin"))) return;
+        float sat = d.saturation(); if (sat <= 0.01F) return;
+        int alpha = cfg.getBool("saturation_glint", true) ? (175 + Math.round(65.0F * (0.5F + 0.5F * (float) Math.sin(System.currentTimeMillis() / 220.0)))) : 235;
+        int gold = ClientState.withAlpha(0xFFFFD166, alpha);
+        ClientConfig.HudModule hb = cfg.hudModules.get("hotbar");
+        boolean customHb = hb != null && hb.enabled && (Math.abs(hb.x - 0.5) > 0.002 || Math.abs(hb.y - 1.0) > 0.002 || Math.abs(hb.scale - 1.0) > 0.01);
+        int rightEdge = sw / 2 + 91, y = sh - 39;
+        if (customHb) { int[] b = getModulePixelBounds(g, d, hb, sw, sh); g.pushTransform(b[0], b[1], (float) Math.max(0.25, Math.min(4.0, hb.scale))); rightEdge = 182; y = -17; }
+        try {
+            for (int i = 0; i < 10; i++) {
+                float rem = sat - i * 2.0F; if (rem <= 0.0F) break;
+                int sx = rightEdge - i * 8 - 9;
+                if (rem >= 2.0F) g.drawBorder(sx, y, 9, 9, gold);
+                else { g.fill(sx + 4, y, sx + 9, y + 1, gold); g.fill(sx + 4, y + 8, sx + 9, y + 9, gold); g.fill(sx + 8, y + 1, sx + 9, y + 8, gold); }
+            }
+        } finally { if (customHb) g.popTransform(); }
+    }
+
+    private static void renderToastBanner(UiBridge.UiDraw g, int sw, float dt, boolean hudAnims) {
+        String msg = ClientState.getToastBanner();
+        if (msg == null || msg.isEmpty()) { prevToast = ""; toastFoldT = 0.0F; return; }
+        if (!msg.equals(prevToast)) { prevToast = msg; toastFoldT = hudAnims ? 0.05F : 1.0F; }
+        else if (hudAnims && toastFoldT < 1.0F) toastFoldT = Math.min(1.0F, toastFoldT + dt * 6.5F);
+        int accent = ClientState.getAccentColor();
+        int w = g.textWidth(msg) + 20, x = (sw - w) / 2, y = 6;
+        boolean doFold = hudAnims && SharedAnimationEngine.isMenuMode("fold_down");
+        float sy = doFold ? Math.max(0.15F, (float) Math.sin(toastFoldT * Math.PI * 0.5)) : 1.0F;
+        if (doFold) g.pushTransform(0.0F, y * (1.0F - sy), 1.0F, sy);
+        try {
+            g.drawGlassCard(x, y, w, 16, 6, 0xD8090B12, accent);
+            g.text(msg, x + 10, y + 4, accent, true);
+        } finally {
+            if (doFold) g.popTransform();
+        }
+    }
+
+    private static void renderLowDurabilityBanner(UiBridge.UiDraw g, int sw) {
+        String msg = ClientState.getLowDurabilityBanner();
+        if (msg == null || msg.isEmpty()) return;
+        int w = g.textWidth(msg) + 20, x = (sw - w) / 2, y = 26;
+        boolean pulse = ((System.currentTimeMillis() / 220L) % 2L) == 0L;
+        g.drawGlassCard(x, y, w, 18, 6, 0xD82A0D12, pulse ? 0xFFEF4444 : 0xFFF59E0B);
+        g.text(msg, x + 10, y + 5, 0xFFFCA5A5, true);
+    }
+
+    private static void renderLowHpVignette(UiBridge.UiDraw g, UiBridge.HudData d, ClientConfig cfg, int sw, int sh) {
+        ClientConfig.HudModule m = cfg.hudModules.get("low_hp_vignette");
+        if (m == null || !m.enabled || !d.hasWorld() || d.health() > 7.0F) return;
+        int a = Math.max(10, Math.min(110, Math.round((30 + (0.5F + 0.5F * (float) Math.sin(System.currentTimeMillis() / 180.0)) * 45) * (float) m.opacity)));
+        int col = ClientState.withAlpha(0xFFEF4444, a);
+        g.fill(0, 0, sw, 6, col); g.fill(0, sh - 6, sw, sh, col); g.fill(0, 6, 6, sh - 6, col); g.fill(sw - 6, 6, sw, sh - 6, col);
+    }
+
+    public static int[] getBaseBoxSize(UiBridge.UiDraw g, UiBridge.HudData d, ClientConfig.HudModule m) { return getBaseBoxSize(g, d, m, false); }
+    public static int[] getBaseBoxSize(UiBridge.UiDraw g, UiBridge.HudData d, ClientConfig.HudModule m, boolean editorPreview) {
+        int px = Math.max(1, Math.min(24, m.paddingX)), py = Math.max(1, Math.min(24, m.paddingY)), w, h;
+        if ("hotbar".equals(m.id)) return new int[]{182, 22};
+        if ("chat_box".equals(m.id)) return editorPreview ? new int[]{196, 72} : new int[]{0, 0};
+        if ("scoreboard".equals(m.id)) {
+            String title = d.scoreboardTitle(); String[] lines = d.scoreboardLines();
+            if ((lines == null || lines.length == 0) && !editorPreview) return new int[]{0, 0};
+            if (title == null || title.isEmpty()) title = "Aetheria";
+            if (lines == null || lines.length == 0) lines = new String[]{"Online\t42", "Kills\t12", "Ping\t24ms"};
+            boolean hideNum = ClientConfig.get().getBool("sb_hide_numbers", false);
+            int maxW = g.textWidth(title) + 12;
+            for (int i = 0; i < lines.length; i++) {
+                String r = lines[i] == null ? "" : lines[i]; int tab = r.indexOf('\t');
+                String left = tab >= 0 ? r.substring(0, tab) : r, right = tab >= 0 ? r.substring(tab + 1) : "";
+                int rw = g.textWidth(left) + (!hideNum && !right.isEmpty() ? g.textWidth(right) + 14 : 0);
+                if (rw > maxW) maxW = rw;
+            }
+            w = Math.max(78, maxW + px * 2); h = 14 + lines.length * 10 + py * 2;
+        } else if ("keystrokes".equals(m.id)) {
+            ClientConfig cfg = ClientConfig.get();
+            w = 64 + px * 2; h = 38 + (cfg.getBool("keystrokes_cps", true) ? 16 : 0) + (cfg.getBool("keystrokes_space", true) ? 14 : 0) + (cfg.getBool("keystrokes_mods", false) ? 14 : 0) + py * 2;
+        } else if ("armor".equals(m.id) && g.supportsItemIcons() && !"text".equalsIgnoreCase(ClientConfig.get().getString("armor_style", "hotbar_slots")) && !ClientConfig.get().getBool("armor_text_mode", false)) {
+            ClientConfig cfg = ClientConfig.get();
+            String aStyle = cfg.getString("armor_style", "hotbar_slots");
+            boolean hotbarSlots = "hotbar_slots".equalsIgnoreCase(aStyle);
+            boolean horiz = hotbarSlots || "durability_bar".equalsIgnoreCase(aStyle) || "horizontal".equalsIgnoreCase(aStyle) || cfg.getBool("armor_horizontal", false);
+            boolean showTxt = cfg.getBool("armor_show_text", true);
+            boolean hideFull = cfg.getBool("armor_hide_full", false);
+            String[] slots = resolveArmorAndHeldReadouts(d, cfg.getBool("armor_show_held", false));
+            int count = 0, maxTxtW = 0;
+            for (int i = 0; i < slots.length; i++) {
+                if (slots[i] == null || (hideFull && "100%".equals(slots[i]))) continue;
+                count++;
+                if (showTxt && !slots[i].isEmpty()) maxTxtW = Math.max(maxTxtW, g.textWidth(slots[i]));
+            }
+            if (count == 0) { if (!editorPreview) return new int[]{0, 0}; w = g.textWidth("Armor HUD") + px * 2; h = 10 + py * 2; }
+            else if (hotbarSlots) {
+                int cellW = showTxt && maxTxtW > 0 ? Math.max(20, maxTxtW + 4) : 20;
+                w = count * cellW + 2 + px * 2;
+                h = 20 + (showTxt && maxTxtW > 0 ? 9 : 0) + py * 2;
+            } else if (horiz) {
+                int cellW = showTxt && maxTxtW > 0 ? Math.max(18, maxTxtW + 4) : 18;
+                w = count * cellW - 2 + px * 2;
+                h = (showTxt && maxTxtW > 0 ? 25 : 16) + ("durability_bar".equalsIgnoreCase(aStyle) ? 3 : 0) + py * 2;
+            } else {
+                w = 16 + (showTxt && maxTxtW > 0 ? (4 + maxTxtW) : 0) + px * 2;
+                h = count * 17 - 1 + py * 2;
+            }
+        } else if ("potions".equals(m.id)) {
+            String[] pots = d.activePotions();
+            if (!editorPreview && ClientConfig.get().getBool("potions_auto_hide", true) && (pots == null || pots.length == 0 || "No Potions".equals(pots[0]))) return new int[]{0, 0};
+            if (pots == null || pots.length == 0 || "No Potions".equals(pots[0])) pots = editorPreview ? new String[]{"Speed 1:24", "Strength II 0:45"} : new String[]{"Potions: Empty"};
+            String pStyle = ClientConfig.get().getString("potions_style", "vanilla_timer");
+            if ("vanilla_timer".equalsIgnoreCase(pStyle)) {
+                w = pots.length * 25 - 1 + px * 2;
+                h = 24 + py * 2;
+            } else {
+                boolean showIcon = ClientConfig.get().getBool("potions_show_icon", true);
+                int maxW = 60; for (String p : pots) maxW = Math.max(maxW, textWidthSpaced(g, p, m.letterSpacing) + (showIcon ? 12 : 0));
+                w = maxW + px * 2; h = (pots.length - 1) * 14 + 9 + py * 2;
+            }
+        } else if ("pearl_cd".equals(m.id) && !editorPreview && ClientConfig.get().getBool("pearl_auto_hide", true) && ClientState.getPearlCooldownSec() <= 0.0) {
+            return new int[]{0, 0};
+        } else if ("shield_cd".equals(m.id) && !editorPreview && ClientConfig.get().getBool("shield_auto_hide", true) && ClientState.getShieldCooldownSec() <= 0.0) {
+            return new int[]{0, 0};
+        } else if ("target_hud".equals(m.id)) {
+            if (!editorPreview && (d.targetName() == null || d.targetName().isEmpty() || d.targetHealth() <= 0.0F)) return new int[]{0, 0};
+            w = 132; h = 38;
+        } else if ("ping".equals(m.id)) { w = textWidthSpaced(g, getFormattedLines(d, m)[0], m.letterSpacing) + 10 + px * 2; h = 7 + py * 2; }
+        else if ("frametime_graph".equals(m.id) || "ping_graph".equals(m.id) || "cps_graph".equals(m.id)) { w = 110; h = 42; }
+        else if ("mouse_visualizer".equals(m.id)) { w = 54; h = 54; }
+        else if ("minimap".equals(m.id)) { int msz = Math.max(60, Math.min(180, (int) Math.round(ClientConfig.get().getDouble("minimap_size", 96.0)))); w = msz; h = msz; }
+        else if ("paperdoll".equals(m.id)) { w = 56; h = 76; }
+        else if ("ram_usage".equals(m.id) || "attack_charge".equals(m.id) || ("saturation".equals(m.id) && "bar".equalsIgnoreCase(ClientConfig.get().getString("saturation_style", "appleskin")))) {
+            String[] lines = getFormattedLines(d, m); int maxW = 70; for (String ln : lines) maxW = Math.max(maxW, textWidthSpaced(g, ln, m.letterSpacing));
+            w = maxW + px * 2; h = (lines.length - 1) * 10 + 15 + py * 2;
+        } else {
+            String[] lines = getFormattedLines(d, m); int maxW = 0; for (String ln : lines) maxW = Math.max(maxW, textWidthSpaced(g, ln, m.letterSpacing));
+            w = Math.max(24, maxW + px * 2); h = Math.max(11, (lines.length - 1) * 10 + 7 + py * 2);
+        }
+        if (m.width > 0) w = Math.max(24, m.width);
+        if (m.height > 0) h = Math.max(12, m.height);
+        return new int[]{w, h};
+    }
+
+    public static int[] getModulePixelBounds(UiBridge.UiDraw g, UiBridge.HudData d, ClientConfig.HudModule m, int sw, int sh) { return getModulePixelBounds(g, d, m, sw, sh, false); }
+    public static int[] getModulePixelBounds(UiBridge.UiDraw g, UiBridge.HudData d, ClientConfig.HudModule m, int sw, int sh, boolean editorPreview) {
+        return computeBoundsFromBase(getBaseBoxSize(g, d, m, editorPreview), m, sw, sh);
+    }
+    private static int[] computeBoundsFromBase(int[] base, ClientConfig.HudModule m, int sw, int sh) {
+        if (base[0] <= 0 || base[1] <= 0) return new int[]{0, 0, 0, 0};
+        double sc = Math.max(0.25, Math.min(4.0, m.scale));
+        int scaledW = (int) Math.round(base[0] * sc), scaledH = (int) Math.round(base[1] * sc);
+        int ax = (int) Math.round(m.x * sw), ay = (int) Math.round(m.y * sh);
+        String anc = m.anchor == null ? "top-left" : m.anchor;
+        if (anc.endsWith("-center") || "center".equals(anc)) ax -= scaledW / 2; else if (anc.endsWith("-right")) ax -= scaledW;
+        if (anc.startsWith("mid-") || "center".equals(anc)) ay -= scaledH / 2; else if (anc.startsWith("bottom-")) ay -= scaledH;
+        return new int[]{ax + m.margin, ay + m.margin, scaledW, scaledH};
+    }
+
+    public static void renderModule(UiBridge.UiDraw g, UiBridge.HudData d, ClientConfig.HudModule m, int sw, int sh, boolean shadow, boolean editorPreview) {
+        int[] base = getBaseBoxSize(g, d, m, editorPreview);
+        if (base[0] <= 0 || base[1] <= 0) return;
+        int[] bounds = computeBoundsFromBase(base, m, sw, sh);
+        int boxW = base[0], boxH = base[1]; float scale = (float) Math.max(0.25, Math.min(4.0, m.scale));
+        int baseTextCol = m.chroma ? ClientState.getChromaColor(m.chromaSpeed, m.chromaSat, m.chromaAngle, m.x, m.y) : ClientState.parseHexColor(m.color, 0xFFFFFFFF);
+        int textCol = ClientState.scaleAlpha(baseTextCol, m.textOpacity);
+        double gRad = ClientConfig.get().cachedGlobalRound, gOpac = ClientConfig.get().cachedGlobalOpacity;
+        int rad = gRad >= 0 ? (int) Math.round(gRad) : Math.max(0, Math.min(30, m.borderRadius));
+        int px = Math.max(1, Math.min(24, m.paddingX)), py = Math.max(1, Math.min(24, m.paddingY));
+
+        if (!editorPreview && ClientConfig.get().cachedHudAnims && "togglesprint".equals(m.id) && hudFlip.isFlipping("togglesprint")) {
+            float ft = hudFlip.progress("togglesprint");
+            textCol = hudFlip.flippedGlowColor(ft);
+        }
+
+        g.pushTransform(bounds[0], bounds[1], scale);
+        try {
+            if ("chat_box".equals(m.id)) { if (editorPreview) { g.drawGlassCard(0, 0, boxW, boxH, 5, 2, "solid", 0xB809090B, ClientState.getAccentColor(), ClientState.getAccentColor()); g.text("CHAT BOX (MOVABLE)", 8, 8, 0xFFF4F4F5, true); g.text("[Player]: Hello world!", 8, 28, ClientState.UI_TEXT_MUTED, false); g.text("[Tip]: Drag or scroll to scale", 8, 42, ClientState.UI_TEXT_DIM, false); } return; }
+            if ("hotbar".equals(m.id)) {
+                if (editorPreview) {
+                    g.drawGlassCard(0, 0, boxW, boxH, 5, 2, "solid", 0xB809090B, ClientState.getAccentColor(), ClientState.getAccentColor());
+                    for (int s = 0; s < 9; s++) g.drawBorder(2 + s * 20, 2, 18, 18, s == 0 ? 0xFFFFFFFF : 0x44FFFFFF);
+                    g.text("HOTBAR HUD", 62, 7, 0xFFF4F4F5, true);
+                }
+                return;
+            }
+            boolean skipMinimapBox = "minimap".equals(m.id) && !"square".equalsIgnoreCase(ClientConfig.get().getString("minimap_shape", "circle"));
+            int bgCol = (m.bg && !skipMinimapBox) ? ClientState.scaleAlpha(ClientState.parseHexColor(m.bgColor, 0xFF09090B), gOpac >= 0 ? gOpac : m.opacity) : 0;
+            int brdCol = (m.border && !skipMinimapBox) ? (m.chroma ? baseTextCol : ClientState.parseHexColor(m.borderColor, 0xFF27272A)) : 0;
+            int brdCol2 = (m.border && !skipMinimapBox) ? (m.chroma ? ClientState.getChromaColor(m.chromaSpeed, m.chromaSat, m.chromaAngle, Math.min(1.0, m.x + 0.15), m.y) : ClientState.parseHexColor(m.borderColor2, brdCol)) : 0;
+            if (!skipMinimapBox && (m.bg || m.border)) {
+                if (m.shadow && m.bg) g.drawSoftShadow(0, 0, boxW, boxH, rad, m.dropShadowX, m.dropShadowY, Math.max(4, m.blurRadius / 2), 0x42000000);
+                g.drawGlassCard(0, 0, boxW, boxH, rad, m.border ? Math.max(1, m.borderWidth) : 0, m.borderStyle, bgCol, brdCol, brdCol2);
+            }
+
+            if ("scoreboard".equals(m.id)) renderScoreboard(g, d, px, py, boxW, textCol, shadow);
+            else if ("keystrokes".equals(m.id)) renderKeystrokes(g, d, px, py, boxW, textCol, shadow, rad);
+            else if ("armor".equals(m.id) && g.supportsItemIcons() && !"text".equalsIgnoreCase(ClientConfig.get().getString("armor_style", "hotbar_slots")) && !ClientConfig.get().getBool("armor_text_mode", false)) renderArmorIcons(g, d, px, py, textCol, shadow, editorPreview);
+            else if ("potions".equals(m.id)) renderPotionHud(g, d, px, py, boxW, textCol, shadow);
+            else if ("ping".equals(m.id)) renderPingHud(g, d, m, px, py, textCol, shadow);
+            else if ("saturation".equals(m.id) && editorPreview && "appleskin".equalsIgnoreCase(ClientConfig.get().getString("saturation_style", "appleskin"))) g.text("Hunger Overlay", px, py, 0xFFFFD166, shadow);
+            else if ("paperdoll".equals(m.id)) { /* screen-space 3D model drawn after popTransform */ }
+            else if ("frametime_graph".equals(m.id)) { float[] hist = ClientState.getFrametimeHistory(); drawTextSpaced(g, String.format("FT %.1fms", Float.valueOf(hist.length > 0 ? hist[hist.length - 1] : 0.0F)), px, py, textCol, shadow, m.letterSpacing); g.drawSparkline(px, py + 11, boxW - px * 2, boxH - py * 2 - 11, hist, hist.length, 40.0F, textCol, ClientState.withAlpha(textCol, 40)); }
+            else if ("ping_graph".equals(m.id)) { float[] hist = ClientState.getPingHistory(); drawTextSpaced(g, "Ping " + d.pingMs() + "ms", px, py, textCol, shadow, m.letterSpacing); g.drawSparkline(px, py + 11, boxW - px * 2, boxH - py * 2 - 11, hist, hist.length, 250.0F, textCol, ClientState.withAlpha(textCol, 40)); }
+            else if ("cps_graph".equals(m.id)) { float[] hist = ClientState.getCpsHistory(); drawTextSpaced(g, "CPS " + (ClientState.getLeftCps() + ClientState.getRightCps()), px, py, textCol, shadow, m.letterSpacing); g.drawSparkline(px, py + 11, boxW - px * 2, boxH - py * 2 - 11, hist, hist.length, 20.0F, textCol, ClientState.withAlpha(textCol, 40)); }
+            else if ("mouse_visualizer".equals(m.id)) renderMouseVisualizer(g, boxW, boxH, textCol);
+            else if ("minimap".equals(m.id)) renderMinimap(g, d, boxW, boxH, textCol);
+            else if ("target_hud".equals(m.id)) renderTargetHud(g, d, px, py, boxW, boxH, textCol, shadow, editorPreview);
+            else if ("ram_usage".equals(m.id) || "attack_charge".equals(m.id) || ("saturation".equals(m.id) && "bar".equalsIgnoreCase(ClientConfig.get().getString("saturation_style", "appleskin")))) {
+                String[] lines = getFormattedLines(d, m); for (int i = 0; i < lines.length; i++) drawTextSpaced(g, lines[i], px, py + i * 10, textCol, shadow, m.letterSpacing);
+                g.drawProgressBar(px, boxH - py - 4, boxW - px * 2, 4, 2, getBarPercent(d, m.id), 0x33FFFFFF, "saturation".equals(m.id) ? 0xFFFFD166 : textCol);
+            } else {
+                String[] lines = getFormattedLines(d, m);
+                float reelY = (!editorPreview && "combo".equals(m.id)) ? hudReel.textReelOffsetY("combo", 10) : 0.0F;
+                for (int i = 0; i < lines.length; i++) drawTextSpaced(g, lines[i], (boxW - textWidthSpaced(g, lines[i], m.letterSpacing)) / 2, py + i * 10 + Math.round(reelY), textCol, shadow, m.letterSpacing);
+            }
+        } finally { g.popTransform(); }
+        if ("paperdoll".equals(m.id)) g.drawPaperdoll(bounds[0] + 2, bounds[1] + 2, bounds[0] + bounds[2] - 2, bounds[1] + bounds[3] - 2, Math.max(18, (int) Math.round(Math.min(bounds[2], bounds[3]) * 0.44)), 0.0F, 0.0F);
+    }
+
+    private static void renderScoreboard(UiBridge.UiDraw g, UiBridge.HudData d, int px, int py, int boxW, int textCol, boolean shadow) {
+        String title = d.scoreboardTitle(); String[] lines = d.scoreboardLines();
+        if (title == null || title.isEmpty()) title = "Aetheria";
+        if (lines == null || lines.length == 0) lines = new String[]{"Online\t42", "Kills\t12", "Ping\t24ms"};
+        boolean hideNum = ClientConfig.get().getBool("sb_hide_numbers", false);
+        g.text(title, Math.max(px, (boxW - g.textWidth(title)) / 2), py, textCol, shadow);
+        g.fill(px, py + 10, boxW - px, py + 11, 0x33FFFFFF);
+        int y = py + 14;
+        for (int i = 0; i < lines.length; i++) {
+            String row = lines[i] == null ? "" : lines[i]; int tab = row.indexOf('\t');
+            String left = tab >= 0 ? row.substring(0, tab) : row, right = tab >= 0 ? row.substring(tab + 1) : "";
+            g.text(left, px, y, textCol, shadow);
+            if (!hideNum && !right.isEmpty()) g.text(right, boxW - px - g.textWidth(right), y, 0xFFFF5555, shadow);
+            y += 10;
+        }
+    }
+
+    private static void renderPingHud(UiBridge.UiDraw g, UiBridge.HudData d, ClientConfig.HudModule m, int px, int py, int textCol, boolean shadow) {
+        int ms = d.pingMs(); boolean sp = d.isSingleplayer() && ms == 0;
+        g.drawCircleFilled(px + 3, py + 3, 3, sp ? 0xFF10B981 : (ms < 80 ? 0xFF10B981 : (ms < 160 ? 0xFFF59E0B : 0xFFEF4444)));
+        drawTextSpaced(g, getFormattedLines(d, m)[0], px + 10, py, textCol, shadow, m.letterSpacing);
+    }
+
+    private static String[] resolveArmorAndHeldReadouts(UiBridge.HudData d, boolean includeHeld) {
+        String[] base = d.armorSlotReadouts();
+        if (!includeHeld) return base;
+        String[] out = new String[6];
+        for (int i = 0; i < Math.min(4, base.length); i++) out[i] = base[i];
+        String main = d.heldToolDurability();
+        if (main != null && !main.endsWith("--") && main.contains(": ")) {
+            String v = main.substring(main.lastIndexOf(": ") + 2);
+            out[4] = formatHeldShort(v);
+        }
+        String off = d.offhandDurability();
+        if (off != null && !off.endsWith("--") && off.contains(": ")) {
+            String v = off.substring(off.lastIndexOf(": ") + 2);
+            out[5] = formatHeldShort(v);
+        }
+        return out;
+    }
+
+    private static String formatHeldShort(String raw) {
+        if (!ClientConfig.get().getBool("armor_percent", true)) return raw;
+        float p = parseArmorPct(raw);
+        return p >= 0.0F ? (Math.round(p * 100.0F) + "%") : raw;
+    }
+
+    private static void renderArmorIcons(UiBridge.UiDraw g, UiBridge.HudData d, int px, int py, int textCol, boolean shadow, boolean editorPreview) {
+        ClientConfig cfg = ClientConfig.get();
+        String[] slots = resolveArmorAndHeldReadouts(d, cfg.getBool("armor_show_held", false));
+        String aStyle = cfg.getString("armor_style", "hotbar_slots");
+        boolean hotbarSlots = "hotbar_slots".equalsIgnoreCase(aStyle);
+        boolean durBar = "durability_bar".equalsIgnoreCase(aStyle);
+        boolean horiz = hotbarSlots || durBar || "horizontal".equalsIgnoreCase(aStyle) || cfg.getBool("armor_horizontal", false);
+        boolean showTxt = cfg.getBool("armor_show_text", true);
+        boolean lowAlert = cfg.getBool("armor_low_alert", true);
+        boolean hideFull = cfg.getBool("armor_hide_full", false);
+
+        int maxTxtW = 0, count = 0;
+        for (int i = 0; i < slots.length; i++) {
+            if (slots[i] == null || (hideFull && "100%".equals(slots[i]))) continue;
+            count++;
+            if (showTxt && !slots[i].isEmpty()) maxTxtW = Math.max(maxTxtW, g.textWidth(slots[i]));
+        }
+        if (count == 0) { if (editorPreview) g.text("Armor HUD", px, py, textCol, shadow); return; }
+
+        int idx = 0;
+        if (hotbarSlots) {
+            int cellW = showTxt && maxTxtW > 0 ? Math.max(20, maxTxtW + 4) : 20;
+            g.drawGlassCard(px - 1, py - 1, count * cellW + 4, 22, 3, 0xCC09090D, 0xFF3F3F46);
+            for (int i = 0; i < slots.length; i++) {
+                if (slots[i] == null || (hideFull && "100%".equals(slots[i]))) continue;
+                int slotX = px + 1 + idx * cellW + (cellW - 20) / 2;
+                float pct = parseArmorPct(slots[i]);
+                boolean low = lowAlert && pct >= 0.0F && pct < 0.15F;
+                boolean flash = low && ((System.currentTimeMillis() / 280) % 2 == 0);
+                g.drawGlassCard(slotX, py, 20, 20, 2, 0xB014141C, flash ? 0xFFEF4444 : 0xFF27272A);
+                g.drawArmorSlot(i, slotX + 2, py + 2);
+                if (pct >= 0.0F) {
+                    int barCol = pct > 0.5F ? 0xFF10B981 : (pct > 0.2F ? 0xFFF59E0B : 0xFFEF4444);
+                    g.drawProgressBar(slotX + 2, py + 17, 16, 2, 1, pct, 0x88000000, barCol);
+                }
+                if (showTxt && !slots[i].isEmpty()) {
+                    int col = flash ? 0xFFEF4444 : textCol;
+                    g.text(slots[i], slotX + (20 - g.textWidth(slots[i])) / 2, py + 22, col, shadow);
+                }
+                idx++;
+            }
+        } else if (horiz) {
+            int cellW = showTxt && maxTxtW > 0 ? Math.max(18, maxTxtW + 4) : 18;
+            for (int i = 0; i < slots.length; i++) {
+                if (slots[i] == null || (hideFull && "100%".equals(slots[i]))) continue;
+                int ix = px + idx * cellW + (cellW - 16) / 2;
+                g.drawArmorSlot(i, ix, py);
+                float pct = parseArmorPct(slots[i]);
+                boolean low = lowAlert && pct >= 0.0F && pct < 0.15F;
+                int col = (low && ((System.currentTimeMillis() / 280) % 2 == 0)) ? 0xFFEF4444 : textCol;
+                if (durBar && pct >= 0.0F) {
+                    int barCol = pct > 0.5F ? 0xFF10B981 : (pct > 0.2F ? 0xFFF59E0B : 0xFFEF4444);
+                    g.drawProgressBar(ix, py + 16, 16, 2, 1, pct, 0x55000000, barCol);
+                }
+                if (showTxt && !slots[i].isEmpty()) g.text(slots[i], px + idx * cellW + (cellW - g.textWidth(slots[i])) / 2, py + (durBar ? 20 : 18), col, shadow);
+                idx++;
+            }
+        } else {
+            for (int i = 0; i < slots.length; i++) {
+                if (slots[i] == null || (hideFull && "100%".equals(slots[i]))) continue;
+                int iy = py + idx * 17;
+                g.drawArmorSlot(i, px, iy);
+                float pct = parseArmorPct(slots[i]);
+                boolean low = lowAlert && pct >= 0.0F && pct < 0.15F;
+                int col = (low && ((System.currentTimeMillis() / 280) % 2 == 0)) ? 0xFFEF4444 : textCol;
+                if (showTxt && !slots[i].isEmpty()) g.text(slots[i], px + 20, iy + 5, col, shadow);
+                idx++;
+            }
+        }
+    }
+    private static float parseArmorPct(String s) {
+        if (s == null || s.isEmpty()) return -1.0F;
+        try {
+            if (s.endsWith("%")) return Math.max(0.0F, Math.min(1.0F, Float.parseFloat(s.substring(0, s.length() - 1)) / 100.0F));
+            int sl = s.indexOf('/');
+            if (sl > 0) return Math.max(0.0F, Math.min(1.0F, Float.parseFloat(s.substring(0, sl)) / Math.max(1.0F, Float.parseFloat(s.substring(sl + 1)))));
+        } catch (Exception ignored) {}
+        return -1.0F;
+    }
+
+    private static float getBarPercent(UiBridge.HudData d, String id) {
+        if ("ram_usage".equals(id)) { Runtime rt = Runtime.getRuntime(); return (float) (rt.totalMemory() - rt.freeMemory()) / (float) Math.max(1L, rt.maxMemory()); }
+        if ("saturation".equals(id)) return Math.max(0.0F, Math.min(1.0F, d.saturation() / 20.0F));
+        return Math.max(0.0F, Math.min(1.0F, d.attackCooldownPct()));
+    }
+
+    private static void renderPotionHud(UiBridge.UiDraw g, UiBridge.HudData d, int px, int py, int boxW, int textCol, boolean shadow) {
+        String[] pots = d.activePotions();
+        boolean empty = (pots == null || pots.length == 0 || "No Potions".equals(pots[0]));
+        ClientConfig cfg = ClientConfig.get();
+        String pStyle = cfg.getString("potions_style", "vanilla_timer");
+        boolean blink = cfg.getBool("potions_blink", true), showIcon = cfg.getBool("potions_show_icon", true);
+        boolean vanTimer = "vanilla_timer".equalsIgnoreCase(pStyle);
+
+        if (vanTimer) {
+            if (empty) pots = new String[]{"Speed 1:24", "Strength II 0:45"};
+            for (int i = 0; i < pots.length; i++) {
+                String pot = pots[i];
+                int tx = px + i * 25;
+                boolean flash = blink && (pot.contains(" 0:0") || pot.contains(" 0:00")) && ((System.currentTimeMillis() / 250) % 2 == 0);
+                g.drawGlassCard(tx, py, 24, 24, 3, 0xCC1E1E24, flash ? 0xFFEF4444 : 0xFF52525B);
+                if (g.supportsPotionIcons() && !empty) {
+                    g.drawPotionIcon(i, tx + 3, py + 3, 18);
+                } else {
+                    g.drawRoundedRect(tx + 4, py + 4, 16, 16, 3, flash ? 0xFFEF4444 : 0xFF38BDF8);
+                }
+                if (cfg.getBool("potions_timers", true)) {
+                    int sp = pot.lastIndexOf(' ');
+                    String timer = (sp >= 0 && sp + 1 < pot.length()) ? pot.substring(sp + 1) : pot;
+                    int tw = g.textWidth(timer);
+                    float sc = 0.65F;
+                    float drawX = tx + 23.0F - tw * sc;
+                    float drawY = py + 23.0F - 8.0F * sc;
+                    g.pushTransform(drawX, drawY, sc);
+                    try {
+                        g.text(timer, 0, 0, flash ? 0xFFEF4444 : 0xFFFFFFFF, true);
+                    } finally {
+                        g.popTransform();
+                    }
+                }
+            }
+            return;
+        }
+
+        if (empty) { g.text("Potions: Empty", px, py + 1, ClientState.UI_TEXT_MUTED, shadow); return; }
+        boolean cards = "cards".equalsIgnoreCase(pStyle);
+        for (int i = 0; i < pots.length; i++) {
+            String pot = pots[i]; int lineY = py + i * 14;
+            boolean flash = blink && (pot.contains(" 0:0") || pot.contains(" 0:00")) && ((System.currentTimeMillis() / 250) % 2 == 0);
+            if (cards) g.drawRoundedRect(px - 2, lineY - 1, boxW - px * 2 + 4, 12, 4, 0x28FFFFFF);
+            if (showIcon && !"vanilla".equalsIgnoreCase(pStyle)) {
+                if (g.supportsPotionIcons()) g.drawPotionIcon(i, px, lineY, 10);
+                else g.drawRoundedRect(px, lineY + 1, 8, 8, 2, flash ? 0xFFEF4444 : 0xFFA1A1AA);
+            }
+            g.text(pot, (showIcon && !"vanilla".equalsIgnoreCase(pStyle)) ? px + 13 : px, lineY + 1, flash ? 0xFFEF4444 : textCol, shadow);
+        }
+    }
+
+    private static void renderKeystrokes(UiBridge.UiDraw g, UiBridge.HudData d, int px, int py, int boxW, int textCol, boolean shadow, int parentRad) {
+        ClientConfig cfg = ClientConfig.get(); boolean showCps = cfg.getBool("keystrokes_cps", true), showSpace = cfg.getBool("keystrokes_space", true), showMods = cfg.getBool("keystrokes_mods", false);
+        int keyRad = Math.min(6, parentRad / 2), kw = 20, kh = 18, gap = 2, startX = (boxW - (kw * 3 + gap * 2)) / 2, y = py;
+        drawKeyBox(g, startX + kw + gap, y, kw, kh, keyRad, "W", d.isMoveW(), textCol, shadow); y += kh + gap;
+        drawKeyBox(g, startX, y, kw, kh, keyRad, "A", d.isMoveA(), textCol, shadow); drawKeyBox(g, startX + kw + gap, y, kw, kh, keyRad, "S", d.isMoveS(), textCol, shadow); drawKeyBox(g, startX + (kw + gap) * 2, y, kw, kh, keyRad, "D", d.isMoveD(), textCol, shadow); y += kh + gap;
+        int fullW = kw * 3 + gap * 2;
+        if (showCps) { int mw = (fullW - gap) / 2; drawKeyBox(g, startX, y, mw, 14, keyRad, "L:" + ClientState.getLeftCps(), ClientState.isLeftDown(), textCol, shadow); drawKeyBox(g, startX + mw + gap, y, fullW - mw - gap, 14, keyRad, "R:" + ClientState.getRightCps(), ClientState.isRightDown(), textCol, shadow); y += 16; }
+        if (showSpace) { drawKeyBox(g, startX, y, fullW, 12, keyRad, "---", d.isJumpDown(), textCol, shadow); y += 14; }
+        if (showMods) { int mw = (fullW - gap) / 2; drawKeyBox(g, startX, y, mw, 12, keyRad, "SPR", d.isSprinting(), textCol, shadow); drawKeyBox(g, startX + mw + gap, y, fullW - mw - gap, 12, keyRad, "SNK", d.isSneaking(), textCol, shadow); }
+    }
+
+    private static void drawKeyBox(UiBridge.UiDraw g, int x, int y, int w, int h, int rad, String label, boolean pressed, int textCol, boolean shadow) {
+        String k = label.startsWith("L:") ? "LMB" : (label.startsWith("R:") ? "RMB" : label);
+        Float prev = KEY_FADE.get(k);
+        float cur = prev != null ? prev.floatValue() : (pressed ? 1.0F : 0.0F);
+        cur += ((pressed ? 1.0F : 0.0F) - cur) * 0.35F;
+        KEY_FADE.put(k, Float.valueOf(cur));
+        int bg = ClientState.lerpColor(0x44000000, ClientState.withAlpha(textCol, 200), cur);
+        int brd = ClientState.lerpColor(0x33FFFFFF, textCol, cur);
+        int fg = cur > 0.55F ? 0xFF09090B : textCol;
+        if (ClientConfig.get().cachedHudAnims && cur > 0.08F && cur < 0.92F) {
+            float sx = 1.0F - (float) Math.sin(cur * Math.PI) * 0.08F;
+            g.pushTransformMatrix(x + w * 0.5F, y + h * 0.5F, 0.0F, sx, 1.0F);
+            try { g.drawGlassCard(x, y, w, h, rad, bg, brd); g.text(label, x + (w - g.textWidth(label)) / 2, y + (h - 7) / 2, fg, shadow && cur <= 0.55F); }
+            finally { g.popTransform(); }
+        } else {
+            g.drawGlassCard(x, y, w, h, rad, bg, brd);
+            g.text(label, x + (w - g.textWidth(label)) / 2, y + (h - 7) / 2, fg, shadow && cur <= 0.55F);
+        }
+    }
+
+    private static void renderMouseVisualizer(UiBridge.UiDraw g, int w, int h, int textCol) {
+        int cx = w / 2, cy = h / 2, r = Math.min(w, h) / 2 - 6;
+        g.drawCircle(cx, cy, r, 1, 0x44FFFFFF); g.fill(cx - r, cy, cx + r, cy + 1, 0x22FFFFFF); g.fill(cx, cy - r, cx + 1, cy + r, 0x22FFFFFF);
+        g.drawCircleFilled(cx + Math.round(ClientState.getMouseVelX() * (r - 3)), cy + Math.round(ClientState.getMouseVelY() * (r - 3)), 3, textCol);
+    }
+
+    private static void renderPingAboveHotbar(UiBridge.UiDraw g, UiBridge.HudData d, ClientConfig cfg, int sw, int sh) {
+        if (!d.hasWorld() || !cfg.getBool("ping_above_hotbar", false)) return;
+        int ms = d.pingMs();
+        String txt = ms + "ms";
+        int col = ms <= 0 ? 0xFF10B981 : (ms < 80 ? 0xFF10B981 : (ms < 160 ? 0xFFF59E0B : 0xFFEF4444));
+        int tw = g.textWidth(txt);
+        ClientConfig.HudModule hb = cfg.hudModules.get("hotbar");
+        boolean customHb = hb != null && hb.enabled && (Math.abs(hb.x - 0.5) > 0.002 || Math.abs(hb.y - 1.0) > 0.002 || Math.abs(hb.scale - 1.0) > 0.01);
+        if (customHb) {
+            int[] b = getModulePixelBounds(g, d, hb, sw, sh);
+            g.pushTransform(b[0], b[1], (float) Math.max(0.25, Math.min(4.0, hb.scale)));
+            try { g.text(txt, 91 - tw / 2, d.showSurvivalBars() ? -29 : -11, col, true); }
+            finally { g.popTransform(); }
+        } else {
+            int y = d.showSurvivalBars() ? (sh - 51) : (sh - 33);
+            g.text(txt, (sw - tw) / 2, y, col, true);
+        }
+    }
+
+    public static int structureColor(String type) {
+        if ("village".equals(type)) return 0xFFFACC15;
+        if ("monument".equals(type)) return 0xFF22D3EE;
+        if ("fortress".equals(type)) return 0xFFEF4444;
+        if ("bastion".equals(type)) return 0xFFF97316;
+        if ("stronghold".equals(type)) return 0xFF10B981;
+        if ("mansion".equals(type)) return 0xFFA855F7;
+        if ("ancient_city".equals(type)) return 0xFF06B6D4;
+        if ("trial_chamber".equals(type)) return 0xFFEA580C;
+        if ("end_city".equals(type)) return 0xFFD946EF;
+        return 0xFFF4F4F5;
+    }
+
+    private static void renderMinimap(UiBridge.UiDraw g, UiBridge.HudData d, int w, int h, int textCol) {
+        ClientConfig cfg = ClientConfig.get();
+        int pad = 4, mapSz = Math.max(48, Math.min(w, h) - pad * 2);
+        int mx0 = (w - mapSz) / 2, my0 = (h - mapSz) / 2, cx = w / 2, cy = h / 2, r = mapSz / 2;
+        boolean circle = !"square".equalsIgnoreCase(cfg.getString("minimap_shape", "circle"));
+        double zoom = Math.max(0.5, Math.min(3.0, cfg.getDouble("minimap_zoom", 1.0)));
+
+        g.drawMinimapTerrain(mx0, my0, mapSz, circle, zoom);
+        if (circle) {
+            g.drawCircle(cx, cy, r, 2, 0xCC18181E);
+            g.drawCircle(cx, cy, r - 1, 1, ClientState.withAlpha(textCol, 130));
+        } else {
+            g.drawRoundedOutline(mx0, my0, mapSz, mapSz, 8, 2, "solid", ClientState.withAlpha(textCol, 130), 0xCC18181E);
+        }
+
+        double pxPerBlock = (mapSz / (128.0 / zoom));
+        double yRad = Math.toRadians(d.yaw()), cosY = Math.cos(yRad), sinY = Math.sin(yRad);
+
+        if (cfg.getBool("minimap_structures", true)) {
+            List<ClientState.StructurePin> structs = ClientState.getVisibleStructures(d.dimensionId(), d.worldKey());
+            for (int i = 0; i < structs.size(); i++) {
+                ClientState.StructurePin sp = structs.get(i);
+                double dx = sp.x - d.posX(), dz = sp.z - d.posZ();
+                int rx = (int) Math.round(-(dx * cosY + dz * sinY) * pxPerBlock);
+                int rz = (int) Math.round((dx * sinY - dz * cosY) * pxPerBlock);
+                if (circle) {
+                    double len = Math.hypot(rx, rz);
+                    if (len > r - 6) { rx = (int) Math.round(rx * (r - 6) / len); rz = (int) Math.round(rz * (r - 6) / len); }
+                } else {
+                    rx = Math.max(-r + 6, Math.min(r - 6, rx)); rz = Math.max(-r + 6, Math.min(r - 6, rz));
+                }
+                String sKey = ClientState.structureKey(sp, d.worldKey());
+                boolean looted = cfg.isStructureLooted(sKey);
+                int sc = structureColor(sp.type);
+                if (g.supportsStructureIcons()) {
+                    g.drawCircleFilled(cx + rx, cy + rz, 6, 0xD809090B);
+                    g.drawCircle(cx + rx, cy + rz, 6, 1, looted ? 0x8852525B : ClientState.withAlpha(sc, 160));
+                    g.drawStructureIcon(sp.type, cx + rx - 4, cy + rz - 4, 0.50F, looted);
+                    if (looted) g.drawCircleFilled(cx + rx + 4, cy + rz - 4, 2, 0xFF10B981);
+                } else {
+                    g.drawCircleFilled(cx + rx, cy + rz, 4, 0xD809090B);
+                    g.drawCircleFilled(cx + rx, cy + rz, 3, looted ? 0xFF52525B : sc);
+                }
+            }
+        }
+
+        boolean sync = cfg.getBool("wp_nether_sync", true);
+        for (int i = 0; i < cfg.waypoints.size(); i++) {
+            double[] pos = ClientState.resolveWaypointCoords(cfg.waypoints.get(i), d.dimensionId(), sync);
+            if (pos == null) continue;
+            double dx = pos[0] - d.posX(), dz = pos[2] - d.posZ();
+            int rx = (int) Math.round(-(dx * cosY + dz * sinY) * pxPerBlock);
+            int rz = (int) Math.round((dx * sinY - dz * cosY) * pxPerBlock);
+            if (circle) {
+                double len = Math.hypot(rx, rz);
+                if (len > r - 5) { rx = (int) Math.round(rx * (r - 5) / len); rz = (int) Math.round(rz * (r - 5) / len); }
+            } else {
+                rx = Math.max(-r + 5, Math.min(r - 5, rx)); rz = Math.max(-r + 5, Math.min(r - 5, rz));
+            }
+            int wc = ClientState.parseHexColor(cfg.waypoints.get(i).color, 0xFF22D3EE);
+            g.drawCircleFilled(cx + rx, cy + rz, 4, 0xDD09090B);
+            g.drawCircleFilled(cx + rx, cy + rz, 3, wc);
+        }
+
+        int nx = cx + (int) Math.round(sinY * (r - 2));
+        int ny = cy + (int) Math.round(cosY * (r - 2));
+        g.drawCircleFilled(nx, ny, 5, 0xE609090B);
+        g.drawCircle(nx, ny, 5, 1, 0x88EF4444);
+        g.text("N", nx - 2, ny - 4, 0xFFEF4444, false);
+
+        g.drawLine(cx - 3, cy + 2, cx, cy - 4, 1, 0xFF09090B);
+        g.drawLine(cx + 3, cy + 2, cx, cy - 4, 1, 0xFF09090B);
+        g.drawCircleFilled(cx, cy, 3, 0xEE09090B);
+        g.drawCircleFilled(cx, cy, 2, 0xFFFFFFFF);
+        g.fill(cx, cy - 5, cx + 1, cy - 2, textCol);
+
+        if (cfg.getBool("minimap_coords", true)) {
+            String cTxt = d.x() + " " + d.y() + " " + d.z();
+            int cw = g.textWidth(cTxt) + 8;
+            int cyPill = my0 + mapSz - 11;
+            g.drawRoundedRect(cx - cw / 2, cyPill, cw, 11, 5, 0xCC09090B);
+            g.text(cTxt, cx - cw / 2 + 4, cyPill + 2, 0xFFF4F4F5, false);
+        }
+    }
+    private static void renderTargetHud(UiBridge.UiDraw g, UiBridge.HudData d, int px, int py, int boxW, int boxH, int textCol, boolean shadow, boolean editorPreview) {
+        String name = (d.targetName() != null && !d.targetName().isEmpty()) ? d.targetName() : (editorPreview ? "Player" : "");
+        float hp = (d.targetName() != null && !d.targetName().isEmpty()) ? d.targetHealth() : 16.0F, maxHp = Math.max(1.0F, (d.targetName() != null && !d.targetName().isEmpty()) ? d.targetMaxHealth() : 20.0F);
+        double dist = (d.targetName() != null && !d.targetName().isEmpty()) ? d.targetDistance() : 3.2;
+        int tx = px;
+        if (g.supportsPlayerHead() && !name.isEmpty()) {
+            g.drawPlayerHead(name, "", px, py + 1, 18);
+            tx += 22;
+        }
+        g.text(name, tx, py, textCol, shadow); g.text((ClientState.formatFixed1(hp) + " HP  " + ClientState.formatFixed1(dist) + "m"), tx, py + 10, ClientState.UI_TEXT_MUTED, shadow);
+        float pct = Math.max(0.0F, Math.min(1.0F, hp / maxHp));
+        g.drawProgressBar(px, boxH - py - 5, boxW - px * 2, 5, 2, pct, 0x33FFFFFF, pct > 0.5F ? 0xFF10B981 : (pct > 0.25F ? 0xFFF59E0B : 0xFFEF4444));
+    }
+
+    private static void renderCrosshair(UiBridge.UiDraw g, UiBridge.HudData d, int sw, int sh) {
+        if (d.hasWorld() && !d.isFirstPerson()) return;
+        ClientConfig cfg = ClientConfig.get(); String style = cfg.getString("pvp_xhair_style", "classic"); if ("vanilla".equalsIgnoreCase(style)) return;
+        int size = Math.max(1, (int) Math.round(cfg.getDouble("pvp_xhair_size", 6.0))), gap = Math.max(0, (int) Math.round(cfg.getDouble("pvp_xhair_gap", 2.0))), thick = Math.max(1, Math.min(4, (int) Math.round(cfg.getDouble("pvp_xhair_thick", 1.0))));
+        int col = ClientState.parseHexColor(cfg.getString("pvp_xhair_color", "#ffffff"), 0xFFFFFFFF); boolean useTargetCustom = false;
+        if (cfg.getBool("pvp_xhair_target", true)) {
+            double range = Math.max(1.0, cfg.getDouble("pvp_xhair_target_range", 12.0));
+            if (cfg.getBool("pvp_xhair_target_players_only", true) ? d.targetPlayerInView(range) : d.targetEntityInView(range)) {
+                col = ClientState.parseHexColor(cfg.getString("pvp_xhair_target_color", "#ef4444"), 0xFFEF4444);
+                String tStyle = cfg.getString("pvp_xhair_target_style", "same");
+                if ("custom".equalsIgnoreCase(tStyle)) { style = "custom"; useTargetCustom = true; } else if (!"same".equalsIgnoreCase(tStyle)) style = tStyle;
+            }
+        }
+        int cx = sw / 2, cy = sh / 2;
+        drawCrosshairShape(g, cx, cy, style, size, gap, thick, col, useTargetCustom);
+        String atkMode = cfg.getString("pvp_xhair_atk_ind", "bar");
+        if (!"none".equalsIgnoreCase(atkMode) && d.hasWorld()) {
+            float atkPct = Math.max(0.0F, Math.min(1.0F, d.attackCooldownPct()));
+            if (cfg.getBool("pvp_xhair_atk_always", false) || atkPct < 0.99F) {
+                int atkCol = ClientState.parseHexColor(cfg.getString("pvp_xhair_atk_color", "#ffffff"), 0xFFFFFFFF), ay = cy + gap + size + 5;
+                if ("dot".equalsIgnoreCase(atkMode)) g.drawCircleFilled(cx, ay + 2, Math.max(1, Math.round(atkPct * 3.0F)), atkPct >= 0.99F ? 0xFF10B981 : atkCol);
+                else g.drawProgressBar(cx - 8, ay, 16, 2, 1, atkPct, 0x55000000, atkPct >= 0.99F ? 0xFF10B981 : atkCol);
+            }
+        }
+    }
+
+    public static void drawCrosshairShape(UiBridge.UiDraw g, int cx, int cy, String style, int size, int gap, int thick, int col) { drawCrosshairShape(g, cx, cy, style, size, gap, thick, col, false); }
+    public static void drawCrosshairShape(UiBridge.UiDraw g, int cx, int cy, String style, int size, int gap, int thick, int col, boolean useTargetCustom) {
+        if ("vanilla".equalsIgnoreCase(style)) return;
+        if ("custom".equalsIgnoreCase(style)) {
+            ClientConfig cfg = ClientConfig.get();
+            drawCustomPixelCrosshair(g, cx, cy, cfg.getString(useTargetCustom ? "pvp_xhair_target_custom_pixels" : "pvp_xhair_custom_pixels", useTargetCustom ? DEFAULT_TARGET_CUSTOM_PIXELS : DEFAULT_CUSTOM_PIXELS), Math.max(1, Math.min(3, (int) Math.round(cfg.getDouble("pvp_xhair_pixel_scale", 1.0)))), col);
+            return;
+        }
+        size = Math.max(1, size); gap = Math.max(0, gap); thick = Math.max(1, Math.min(4, thick)); int halfT = thick / 2;
+        if ("dot".equalsIgnoreCase(style)) g.fill(cx - halfT - 1, cy - halfT - 1, cx - halfT + thick + 1, cy - halfT + thick + 1, col);
+        else if ("circle".equalsIgnoreCase(style)) g.drawCircle(cx, cy, Math.max(2, size), thick, col);
+        else if ("t_shape".equalsIgnoreCase(style)) { g.fill(cx - gap - size, cy - halfT, cx - gap, cy - halfT + thick, col); g.fill(cx + gap + thick, cy - halfT, cx + gap + thick + size, cy - halfT + thick, col); g.fill(cx - halfT, cy + gap + thick, cx - halfT + thick, cy + gap + thick + size, col); }
+        else if ("x_cross".equalsIgnoreCase(style)) { g.drawLine(cx - gap - size, cy - gap - size, cx - gap, cy - gap, thick, col); g.drawLine(cx + gap + 1, cy - gap - size, cx + gap + 1 + size, cy - gap, thick, col); g.drawLine(cx - gap - size, cy + gap + 1 + size, cx - gap, cy + gap + 1, thick, col); g.drawLine(cx + gap + 1, cy + gap + 1 + size, cx + gap + 1 + size, cy + gap + 1, thick, col); }
+        else if ("arrows".equalsIgnoreCase(style) || "chevron".equalsIgnoreCase(style)) { int s = Math.max(2, size / 2 + 1); g.drawLine(cx - gap - s, cy - s, cx - gap, cy, thick, col); g.drawLine(cx - gap - s, cy + s, cx - gap, cy, thick, col); g.drawLine(cx + gap + s, cy - s, cx + gap, cy, thick, col); g.drawLine(cx + gap + s, cy + s, cx + gap, cy, thick, col); }
+        else { g.fill(cx - gap - size, cy - halfT, cx - gap, cy - halfT + thick, col); g.fill(cx + gap + thick, cy - halfT, cx + gap + thick + size, cy - halfT + thick, col); g.fill(cx - halfT, cy - gap - size, cx - halfT + thick, cy - gap, col); g.fill(cx - halfT, cy + gap + thick, cx - halfT + thick, cy + gap + thick + size, col); }
+    }
+
+    public static void drawCustomPixelCrosshair(UiBridge.UiDraw g, int cx, int cy, String pixels, int scale, int col) {
+        if (pixels == null || pixels.isEmpty()) return;
+        int n = XHAIR_GRID_SIZE, half = n / 2, sc = Math.max(1, Math.min(3, scale)), off = sc / 2, len = Math.min(pixels.length(), n * n);
+        for (int idx = 0; idx < len; idx++) if (pixels.charAt(idx) == '1') g.fill(cx + ((idx % n) - half) * sc - off, cy + ((idx / n) - half) * sc - off, cx + ((idx % n) - half) * sc - off + sc, cy + ((idx / n) - half) * sc - off + sc, col);
+    }
+
+    private static void refreshSysStringsIfNeeded(boolean throttle) {
+        long now = System.currentTimeMillis();
+        if (throttle && now - lastSysCacheMs < 500L) return;
+        lastSysCacheMs = now;
+        Runtime rt = Runtime.getRuntime();
+        long usedMb = (rt.totalMemory() - rt.freeMemory()) / (1024L * 1024L), maxMb = Math.max(1L, rt.maxMemory() / (1024L * 1024L));
+        cachedRamStr = "RAM: " + usedMb + "/" + maxMb + "MB (" + Math.round((usedMb * 100.0) / maxMb) + "%)";
+        cachedCpuStr = "CPU: " + rt.availableProcessors() + " Cores | " + Thread.activeCount() + " Thr";
+        cachedGcStr = ClientState.getGcSummary();
+    }
+
+    private static String[] getFormattedLines(UiBridge.HudData d, ClientConfig.HudModule m) {
+        ClientConfig cfg = ClientConfig.get(); String id = m.id; String[] raw;
+        boolean throttle = cfg.getBool("perf_hud_throttle", true);
+        if ("fps".equals(id)) { String l1 = (cfg.getBool("fps_show_label", true) ? "FPS: " : "") + d.fps(); raw = cfg.getBool("fps_detailed", false) ? new String[]{l1, "Min " + ClientState.getMinFps() + " | 1% " + ClientState.getOnePercentLowFps()} : new String[]{l1}; }
+        else if ("armor".equals(id)) { String arm = d.armorStatus(); raw = cfg.getBool("armor_text_mode", false) ? new String[]{arm} : ((arm == null || arm.isEmpty()) ? new String[]{"Armor: None"} : arm.split(" \\| ")); }
+        else if ("potions".equals(id)) { String[] pots = d.activePotions(); raw = (pots == null || pots.length == 0) ? new String[]{"No Potions"} : pots; }
+        else if ("ram_usage".equals(id)) { refreshSysStringsIfNeeded(throttle); raw = new String[]{cachedRamStr}; }
+        else if ("cpu_load".equals(id)) { refreshSysStringsIfNeeded(throttle); raw = new String[]{cachedCpuStr}; }
+        else if ("gc_monitor".equals(id)) { refreshSysStringsIfNeeded(throttle); raw = new String[]{cachedGcStr}; }
+        else if ("ping".equals(id)) { int pms = d.pingMs(); raw = new String[]{cfg.getBool("ping_number_only", false) ? (pms + "ms") : ((d.isSingleplayer() && pms == 0) ? "Ping: Local" : ("Ping: " + pms + "ms"))}; }
+        else if ("server_tps".equals(id)) raw = new String[]{("TPS: " + ClientState.formatFixed1(ClientState.getEstimatedTps()) + " (" + Math.round(ClientState.getEstimatedTickMs()) + "ms)")};
+        else if ("packet_counter".equals(id)) raw = new String[]{"Tick: " + (d.worldTime() % 1000L) + " | " + ClientState.formatFixed1(ClientState.getEstimatedTps()) + "/s"};
+        else if ("session".equals(id)) raw = new String[]{"Session: " + formatDuration((System.currentTimeMillis() - ClientState.START_TIME_MS) / 1000L)};
+        else if ("total_playtime".equals(id)) raw = new String[]{"Playtime: " + formatDuration((System.currentTimeMillis() - ClientState.START_TIME_MS) / 1000L)};
+        else if ("clock".equals(id)) raw = new String[]{getClockString(cfg.getBool("clock_24h", false), cfg.getBool("clock_seconds", false))};
+        else if ("stopwatch".equals(id)) raw = new String[]{"SW: " + ClientState.getStopwatchText()};
+        else if ("countdown".equals(id)) raw = new String[]{ClientState.getCountdownText()};
+        else if ("chunk_updates".equals(id)) raw = new String[]{"Chunks: " + (d.x() >> 4) + "," + (d.z() >> 4)};
+        else if ("entity_counter".equals(id)) raw = new String[]{"Entities: " + d.renderedEntities() + "/" + d.totalEntities()};
+        else if ("cps".equals(id)) raw = new String[]{"CPS: " + ClientState.getLeftCps() + " | " + ClientState.getRightCps()};
+        else if ("combo".equals(id)) { int c = ClientState.getComboCount(); raw = new String[]{c > 0 ? (c + " Combo") : "No Combo"}; }
+        else if ("reach".equals(id)) raw = new String[]{("Reach: " + ClientState.formatFixed2(ClientState.getLastReach()) + " blocks")};
+        else if ("hit_accuracy".equals(id)) raw = new String[]{"Accuracy: " + ClientState.getHitAccuracyPct() + "%"};
+        else if ("sprint_reset".equals(id)) raw = new String[]{d.isSprinting() ? "Sprint: Reset Ready" : "Sprint: Idle"};
+        else if ("durability".equals(id)) raw = new String[]{d.heldToolDurability(), d.offhandDurability()};
+        else if ("potion_count".equals(id)) raw = new String[]{"Potions: " + d.countItem("potion")};
+        else if ("heal_count".equals(id)) raw = new String[]{"GApples: " + d.countItem("apple")};
+        else if ("arrow_count".equals(id)) raw = new String[]{"Arrows: " + d.countItem("arrow")};
+        else if ("totem_count".equals(id)) raw = new String[]{"Totems: " + d.countItem("totem")};
+        else if ("kill_counter".equals(id)) raw = new String[]{"K: " + ClientState.getKills() + " | D: " + ClientState.getDeaths()};
+        else if ("pearl_cd".equals(id)) { double sec = ClientState.getPearlCooldownSec(); raw = new String[]{sec > 0.0 ? ("Pearl: " + ClientState.formatFixed1(sec) + "s") : "Pearl: Ready"}; }
+        else if ("shield_cd".equals(id)) { double sec = ClientState.getShieldCooldownSec(); raw = new String[]{sec > 0.0 ? ("Shield: " + ClientState.formatFixed1(sec) + "s") : "Shield: Ready"}; }
+        else if ("attack_charge".equals(id)) raw = new String[]{"Attack: " + Math.round(d.attackCooldownPct() * 100.0F) + "%"};
+        else if ("togglesprint".equals(id)) raw = new String[]{ClientState.isToggleSneaking() ? "[Sneaking (Toggled)]" : (d.isSprinting() ? "[Sprinting]" : (d.isSneaking() ? "[Sneaking]" : "[Walking]"))};
+        else if ("speedometer".equals(id)) { String unit = cfg.getString("speed_unit", "bps"); double bps = ClientState.getSpeedBps(); raw = "kmh".equalsIgnoreCase(unit) ? new String[]{(ClientState.formatFixed1(bps * 3.6) + " km/h")} : ("mph".equalsIgnoreCase(unit) ? new String[]{(ClientState.formatFixed1(bps * 2.23694) + " mph")} : new String[]{(ClientState.formatFixed2(bps) + " b/s")}); }
+        else if ("coords".equals(id)) { boolean compact = cfg.getBool("coords_compact", false), facing = cfg.getBool("coords_facing", true), nether = cfg.getBool("coords_nether", true); String face = facing ? (" [" + d.facing() + "]") : "", main = compact ? (d.x() + " " + d.y() + " " + d.z() + face) : ("XYZ: " + d.x() + ", " + d.y() + ", " + d.z() + face); raw = nether ? new String[]{main, "Nether: " + (d.x() / 8) + ", " + (d.z() / 8)} : new String[]{main}; }
+        else if ("chunk_coords".equals(id)) raw = new String[]{"Chunk: " + (d.x() >> 4) + ", " + (d.y() >> 4) + ", " + (d.z() >> 4)};
+        else if ("compass".equals(id)) { int deg = ((Math.round(d.yaw()) % 360) + 360) % 360; raw = new String[]{cfg.getBool("compass_degrees", true) ? (d.facing() + " (" + deg + "\u00b0)") : d.facing()}; }
+        else if ("biome".equals(id)) raw = new String[]{"Biome: " + d.biome()};
+        else if ("light_level".equals(id)) raw = new String[]{"Light: B" + d.blockLight() + " / S" + d.skyLight()};
+        else if ("slime_chunk".equals(id)) raw = new String[]{isSlimeChunk(d.x() >> 4, d.z() >> 4) ? "Slime Chunk: YES" : "Slime Chunk: No"};
+        else if ("day_count".equals(id)) { long tod = d.worldTime() % 24000L; raw = new String[]{"Day " + d.dayCount() + String.format(" (%02d:%02d)", Integer.valueOf((int) (((tod / 1000L) + 6L) % 24L)), Integer.valueOf((int) ((tod % 1000L) * 60L / 1000L)))}; }
+        else if ("moon_phase".equals(id)) { String[] phases = {"Full", "Waning Gibbous", "Last Qtr", "Waning Cres", "New", "Waxing Cres", "First Qtr", "Waxing Gibbous"}; raw = new String[]{"Moon: " + phases[Math.abs(d.moonPhase()) % phases.length]}; }
+        else if ("weather".equals(id)) raw = new String[]{"Weather: " + d.weather()};
+        else if ("waypoints".equals(id)) raw = new String[]{ClientState.getNearestWaypointText(d.x(), d.y(), d.z(), d.dimensionId())};
+        else if ("spawn_dist".equals(id)) raw = new String[]{ClientState.getSpawnDistance(d.x(), d.z())};
+        else if ("death_loc".equals(id)) raw = new String[]{"Death: " + ClientState.getLastDeathCoords(d.x(), d.z())};
+        else if ("y_alert".equals(id)) { int y = d.y(); raw = new String[]{(y >= -64 && y <= -50) ? "Diamond Zone (Y" + y + ")" : ((y >= 12 && y <= 18) ? "Debris Zone (Y" + y + ")" : "Y-Level: " + y)}; }
+        else if ("saturation".equals(id)) raw = new String[]{("Sat: " + ClientState.formatFixed1(d.saturation()) + " | Food: " + d.foodLevel())};
+        else if ("oxygen".equals(id)) raw = new String[]{"Air: " + Math.max(0, Math.round(d.airSupply() / 20.0F)) + "s"};
+        else if ("elytra_guide".equals(id)) raw = new String[]{("Pitch: " + ClientState.formatFixed1(d.pitch()) + "\u00b0 (Opt \u00b140\u00b0)")};
+        else if ("villager_timer".equals(id)) { long tod = d.worldTime() % 24000L; raw = new String[]{(tod >= 2000L && tod <= 9000L) ? "Restock: Window Open" : "Restock: Closed"}; }
+        else if ("waila_block".equals(id)) raw = new String[]{"Block: " + d.lookingAtBlock()};
+        else if ("waila_entity".equals(id)) raw = new String[]{"Entity: " + d.lookingAtEntity()};
+        else if ("inv_space".equals(id)) raw = new String[]{"Slots: " + d.usedSlots() + " used / " + d.freeSlots() + " free"};
+        else if ("mini_inventory".equals(id)) raw = new String[]{"Bag: " + d.usedSlots() + "/36 | Free " + d.freeSlots()};
+        else if ("server_ip".equals(id)) raw = new String[]{d.serverIp() == null || d.serverIp().isEmpty() ? "Singleplayer" : d.serverIp()};
+        else if ("player_count".equals(id)) raw = new String[]{"Players: " + d.onlinePlayers() + "/" + d.maxPlayers()};
+        else if ("bw_resources".equals(id)) raw = new String[]{"I:" + d.countItem("iron") + " G:" + d.countItem("gold") + " D:" + d.countItem("diamond") + " E:" + d.countItem("emerald")};
+        else if ("uhc_border".equals(id)) raw = new String[]{"Dist 0,0: " + Math.round(Math.hypot(d.x(), d.z())) + "m"};
+        else if ("zoom_indicator".equals(id)) raw = new String[]{ClientState.isZooming() ? ("Zoom: " + ClientState.formatFixed1(ClientState.getSmoothedZoomDivisor()) + "x") : "Zoom: 1.0x"};
+        else if ("gamma_level".equals(id)) raw = new String[]{"Gamma: " + Math.round(d.gammaPercent()) + "%"};
+        else if ("fov_indicator".equals(id)) raw = new String[]{"FOV: " + Math.round(d.fovDegrees())};
+        else if ("speedrun_splits".equals(id)) raw = new String[]{"Split: " + ClientState.getSplitText()};
+        else if ("pickup_feed".equals(id)) raw = ClientState.getRecentPickups();
+        else if ("chat_mentions".equals(id)) raw = ClientState.getChatMentions();
+        else if ("watermark".equals(id)) raw = new String[]{m.customText == null || m.customText.isEmpty() ? "Aetheria Client" : m.customText};
+        else raw = new String[]{m.label != null ? m.label : id};
+        String pre = m.prefix == null ? "" : m.prefix, suf = m.suffix == null ? "" : m.suffix;
+        String[] out = new String[raw.length];
+        for (int i = 0; i < raw.length; i++) out[i] = applyBrackets(pre + (raw[i] == null ? "" : raw[i]) + suf, m.bracketStyle);
+        return out;
+    }
+
+    private static String applyBrackets(String s, String style) {
+        if ("square".equalsIgnoreCase(style)) return "[" + s + "]"; if ("round".equalsIgnoreCase(style)) return "(" + s + ")";
+        if ("angle".equalsIgnoreCase(style)) return "<" + s + ">"; if ("curly".equalsIgnoreCase(style)) return "{" + s + "}"; return s;
+    }
+    private static String getClockString(boolean use24h, boolean showSec) {
+        long sec = System.currentTimeMillis() / 1000L;
+        if (sec != lastClockSec || use24h != lastClock24 || showSec != lastClockSecFlag) {
+            lastClockSec = sec; lastClock24 = use24h; lastClockSecFlag = showSec;
+            cachedClockStr = (use24h ? (showSec ? CLOCK_24S : CLOCK_24) : (showSec ? CLOCK_12S : CLOCK_12)).format(new Date(sec * 1000L));
+        }
+        return cachedClockStr;
+    }
+    private static String formatDuration(long totalSec) { if (totalSec != lastDurSec) { lastDurSec = totalSec; long h = totalSec / 3600L, m = (totalSec % 3600L) / 60L, s = totalSec % 60L; cachedDurStr = h > 0L ? String.format("%d:%02d:%02d", Long.valueOf(h), Long.valueOf(m), Long.valueOf(s)) : String.format("%02d:%02d", Long.valueOf(m), Long.valueOf(s)); } return cachedDurStr; }
+    private static boolean isSlimeChunk(int cx, int cz) { long seed = ClientState.hasActiveSeed() ? ClientState.getActiveSeed() : 0L; return new Random((seed + ((long) cx * cx * 0x4c1906L) + ((long) cx * 0x5ac0dbL) + ((long) cz * cz * 0x4307a7L) + ((long) cz * 0x5f24fL)) ^ 0x3ad8025fL).nextInt(10) == 0; }
+    private static int textWidthSpaced(UiBridge.UiDraw g, String s, int spacing) { return (s == null || s.isEmpty()) ? 0 : (spacing <= 0 ? g.textWidth(s) : (g.textWidth(s) + (s.length() - 1) * spacing)); }
+    private static void drawTextSpaced(UiBridge.UiDraw g, String s, int x, int y, int col, boolean shadow, int spacing) {
+        if (s == null || s.isEmpty()) return; if (spacing <= 0) { g.text(s, x, y, col, shadow); return; }
+        int cx = x; for (int i = 0; i < s.length(); i++) { String ch = s.substring(i, i + 1); g.text(ch, cx, y, col, shadow); cx += g.textWidth(ch) + spacing; }
+    }
+}

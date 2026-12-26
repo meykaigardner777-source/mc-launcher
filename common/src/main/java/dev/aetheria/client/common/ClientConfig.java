@@ -38,7 +38,7 @@ public class ClientConfig {
     public int cachedGlobalRound = -1;
     public double cachedGlobalOpacity = -1.0, cachedWpScale = 1.0;
     public String cachedWpStyle = "lunar", cachedXhairStyle = "classic";
-    public String cachedMenuAnimMode = "pushback", cachedBarAnimMode = "glow_trail";
+    public String cachedAnimPreset = "smooth";
     public boolean cachedHudAnims = true;
 
     public void refreshHotCache() {
@@ -60,10 +60,8 @@ public class ClientConfig {
         cachedWpScale = getDouble("wp_scale", 1.0);
         cachedWpStyle = getString("wp_style", "lunar");
         cachedXhairStyle = getString("pvp_xhair_style", "classic");
-        cachedMenuAnimMode = getString("ui_menu_anim_mode", "pushback");
-        if ("smart_mix".equalsIgnoreCase(cachedMenuAnimMode)) cachedMenuAnimMode = "pushback";
-        cachedBarAnimMode = getString("ui_bar_anim_mode", "glow_trail");
-        if ("smart_mix".equalsIgnoreCase(cachedBarAnimMode)) cachedBarAnimMode = "glow_trail";
+        cachedAnimPreset = getString("ui_anim_preset", "smooth");
+        if (!"minimal".equalsIgnoreCase(cachedAnimPreset)) cachedAnimPreset = "smooth";
         cachedHudAnims = getBool("ui_hud_anims", true);
     }
 
@@ -413,12 +411,12 @@ public class ClientConfig {
         setDefaultOpt("ui_switch_style", "pill"); setDefaultOpt("ui_card_width", Integer.valueOf(138));
         setDefaultOpt("ui_menu_rounding", Integer.valueOf(6)); setDefaultOpt("ui_menu_opacity", Double.valueOf(0.94));
         setDefaultOpt("ui_accent", "cyan"); setDefaultOpt("ui_accent_custom", "#ff3333");
-        setDefaultOpt("ui_scroll_blur", Boolean.TRUE); setDefaultOpt("ui_scroll_blur_strength", Double.valueOf(0.65));
-        setDefaultOpt("ui_sidebar_anim", Boolean.TRUE);         setDefaultOpt("ui_menu_bg_tint", "#101626"); setDefaultOpt("ui_menu_tint_strength", Double.valueOf(0.0));
+        setDefaultOpt("ui_scroll_blur", Boolean.TRUE);
+        setDefaultOpt("ui_menu_bg_tint", "#101626"); setDefaultOpt("ui_menu_tint_strength", Double.valueOf(0.0));
         setDefaultOpt("ui_menu_backdrop_dim", Double.valueOf(0.42));
         setDefaultOpt("potions_style", "vanilla_timer");
         setDefaultOpt("armor_style", "hotbar_slots"); setDefaultOpt("armor_show_held", Boolean.FALSE); setDefaultOpt("armor_hide_full", Boolean.FALSE);
-        setDefaultOpt("ui_animations", Boolean.TRUE); setDefaultOpt("ui_anim_speed", Double.valueOf(1.0)); setDefaultOpt("ui_anim_curve", "smooth");
+        setDefaultOpt("ui_animations", Boolean.TRUE); setDefaultOpt("ui_anim_preset", "smooth"); setDefaultOpt("ui_anim_speed", Double.valueOf(1.0));
         setDefaultOpt("ui_click_sound", Boolean.TRUE); setDefaultOpt("ui_tooltips", Boolean.TRUE);
         setDefaultOpt("perf_unfocused_fps", Boolean.TRUE); setDefaultOpt("perf_mute_unfocused", Boolean.FALSE); setDefaultOpt("perf_hud_throttle", Boolean.TRUE); setDefaultOpt("perf_cull_particles", Boolean.TRUE);
         setDefaultOpt("hud_snap_grid", Boolean.TRUE); setDefaultOpt("hud_align_guides", Boolean.TRUE); setDefaultOpt("hud_shadow", Boolean.TRUE);
@@ -495,8 +493,6 @@ public class ClientConfig {
         setDefaultOpt("clock_24h", Boolean.FALSE); setDefaultOpt("clock_seconds", Boolean.FALSE); setDefaultOpt("compass_degrees", Boolean.TRUE);
         setDefaultOpt("armor_percent", Boolean.TRUE); setDefaultOpt("keystrokes_cps", Boolean.TRUE); setDefaultOpt("keystrokes_space", Boolean.TRUE);
         setDefaultOpt("keystrokes_mods", Boolean.FALSE); setDefaultOpt("togglesprint_hide_hud", Boolean.FALSE); setDefaultOpt("speed_unit", "bps");
-        setDefaultOpt("ui_menu_anim_mode", "pushback");
-        setDefaultOpt("ui_bar_anim_mode", "glow_trail");
         setDefaultOpt("ui_hud_anims", Boolean.TRUE);
         setDefaultOpt("sky_enabled", Boolean.FALSE);
         setDefaultOpt("sky_preset", "midnight_nebula");
@@ -1127,6 +1123,16 @@ public class ClientConfig {
                     hudModules.put(e.getKey(), m);
                 }
             }
+            if (!options.containsKey("ui_anim_preset")) {
+                String oldM = getString("ui_menu_anim_mode", "");
+                String oldB = getString("ui_bar_anim_mode", "");
+                options.put("ui_anim_preset", new JsonPrimitive(("off".equalsIgnoreCase(oldM) && "off".equalsIgnoreCase(oldB)) ? "minimal" : "smooth"));
+            }
+            options.remove("ui_menu_anim_mode");
+            options.remove("ui_bar_anim_mode");
+            options.remove("ui_anim_curve");
+            options.remove("ui_sidebar_anim");
+            options.remove("ui_scroll_blur_strength");
             menuKey = getString("ctl_menu_key", menuKey); refreshHotCache();
         } catch (Exception ignored) {}
     }
@@ -1245,5 +1251,5 @@ public class ClientConfig {
     public void toggleModule(HudModule m) { m.enabled = !m.enabled; if (m.optId != null) options.put(m.optId, new JsonPrimitive(Boolean.valueOf(m.enabled))); save(); }
     public double getZoomFactor() { return Math.max(1.5, getDouble("cam_zoom_fac", 4.0)); }
     public void resetLayout() { Map<String, JsonElement> kept = new LinkedHashMap<String, JsonElement>(options); initDefaults(); options.putAll(kept); snapshotActiveProfile(); save(); }
-    public void resetAll() { options.clear(); waypoints.clear(); savedServers.clear(); savedProfiles.clear(); ensureDefaultServers(); lootedStructures.clear(); visitedStructures.clear(); worldSeeds.clear(); resetTitleLayout(); resetPauseLayout(); initDefaults(); refreshHotCache(); save(); }
+    public void resetAll() { options.clear(); waypoints.clear(); savedServers.clear(); savedProfiles.clear(); ensureDefaultServers(); lootedStructures.clear(); visitedStructures.clear(); worldSeeds.clear(); worldProfiles.clear(); resetTitleLayout(); resetPauseLayout(); initDefaults(); refreshHotCache(); save(); }
 }

@@ -25,15 +25,12 @@ public final class SharedHudRenderer {
     private static String cachedClockStr = "", cachedRamStr = "RAM: --", cachedCpuStr = "CPU: --", cachedGcStr = "GC: --", cachedDurStr = "00:00";
     private static final Map<String, Float> KEY_FADE = new HashMap<String, Float>();
 
-    // HUD Animations across gameplay
+    // HUD Animations across gameplay (Unified Minimal/Smooth)
     private static int prevHotbarSlot = -1, prevCombo = 0;
     private static String prevToast = "";
-    private static float toastFoldT = 0.0F;
-    private static final SharedAnimationEngine.ElasticStringState hotbarElastic = new SharedAnimationEngine.ElasticStringState();
-    private static final SharedAnimationEngine.GlowTrailState hotbarTrail = new SharedAnimationEngine.GlowTrailState();
-    private static final SharedAnimationEngine.ParticleGatherState hotbarGather = new SharedAnimationEngine.ParticleGatherState();
-    private static final SharedAnimationEngine.Flip3DState hudFlip = new SharedAnimationEngine.Flip3DState();
-    private static final SharedAnimationEngine.SlotReelState hudReel = new SharedAnimationEngine.SlotReelState();
+    private static float toastFoldT = 0.0F, comboPopT = 0.0F;
+    private static final SharedAnimationEngine.SlidingTabBar hotbarPill = new SharedAnimationEngine.SlidingTabBar(false);
+    private static final SharedAnimationEngine.SpringToggleController hudToggleMorph = new SharedAnimationEngine.SpringToggleController();
 
     private SharedHudRenderer() {}
 
@@ -52,11 +49,8 @@ public final class SharedHudRenderer {
         ClientConfig cfg = ClientConfig.get();
         boolean hudAnims = cfg.cachedHudAnims && cfg.cachedUiAnims;
         if (hudAnims) {
-            hotbarElastic.step(dt);
-            hotbarTrail.step(dt);
-            hotbarGather.step(dt);
-            hudFlip.step(dt);
-            hudReel.step(dt);
+            hudToggleMorph.stepAll(dt);
+            if (comboPopT > 0.0F) comboPopT = Math.max(0.0F, comboPopT - dt * 4.5F);
         }
 
         renderLowHpVignette(g, d, cfg, sw, sh);
@@ -72,9 +66,9 @@ public final class SharedHudRenderer {
 
         if (hudAnims && d.hasWorld()) {
             boolean spr = d.isSprinting();
-            if (spr != prevSprintState) { prevSprintState = spr; hudFlip.trigger("togglesprint"); }
+            if (spr != prevSprintState) { prevSprintState = spr; hudToggleMorph.triggerIconMorph("togglesprint"); }
             int cmb = ClientState.getComboCount();
-            if (cmb != prevCombo) { prevCombo = cmb; hudReel.spin("combo"); }
+            if (cmb != prevCombo) { prevCombo = cmb; if (cmb > 0) comboPopT = 1.0F; }
         }
 
         boolean globalShadow = cfg.cachedHudShadow;
@@ -107,20 +101,9 @@ public final class SharedHudRenderer {
         float slotW = 20.0F * sc;
         float slotCenterX = slotX + slotW * 0.5F;
         float barTopY = hbY - 2.0F;
-        hotbarElastic.updateBounds(hbX + 6.0F * sc, hbX + 176.0F * sc, barTopY, slotCenterX, accent);
-        if (prevHotbarSlot < 0) {
-            hotbarTrail.syncAnchor(slotCenterX, barTopY + 11.0F * sc, accent);
-            hotbarGather.syncAnchor(slotX, hbY, slotW, 20.0F * sc);
-            prevHotbarSlot = slot;
-        } else if (prevHotbarSlot != slot) {
-            hotbarElastic.pluck(slotCenterX, slotCenterX);
-            hotbarTrail.moveTo(slotCenterX, barTopY + 11.0F * sc, accent);
-            hotbarGather.transitionTo(slotX, hbY, slotW, 20.0F * sc, accent);
-            prevHotbarSlot = slot;
-        }
-        if (SharedAnimationEngine.isBarMode("elastic_string")) hotbarElastic.render(g);
-        else if (SharedAnimationEngine.isBarMode("glow_trail")) hotbarTrail.render(g);
-        else if (SharedAnimationEngine.isBarMode("particle_gather")) hotbarGather.render(g);
+        hotbarPill.updateTarget("slot_" + slot, slotX, hbY, slotW, 20.0F * sc, 0.016F);
+        if (prevHotbarSlot != slot) prevHotbarSlot = slot;
+        hotbarPill.renderPillAndNotch(g, accent, Math.round(4.0F * sc));
     }
 
     private static void renderWaypointsInWorld(UiBridge.UiDraw g, UiBridge.HudData d, ClientConfig cfg, int sw, int sh) {
@@ -242,7 +225,7 @@ public final class SharedHudRenderer {
         else if (hudAnims && toastFoldT < 1.0F) toastFoldT = Math.min(1.0F, toastFoldT + dt * 6.5F);
         int accent = ClientState.getAccentColor();
         int w = g.textWidth(msg) + 20, x = (sw - w) / 2, y = 6;
-        boolean doFold = hudAnims && SharedAnimationEngine.isMenuMode("fold_down");
+        boolean doFold = hudAnims;
         float sy = doFold ? Math.max(0.15F, (float) Math.sin(toastFoldT * Math.PI * 0.5)) : 1.0F;
         if (doFold) g.pushTransform(0.0F, y * (1.0F - sy), 1.0F, sy);
         try {
@@ -382,10 +365,7 @@ public final class SharedHudRenderer {
         int rad = gRad >= 0 ? (int) Math.round(gRad) : Math.max(0, Math.min(30, m.borderRadius));
         int px = Math.max(1, Math.min(24, m.paddingX)), py = Math.max(1, Math.min(24, m.paddingY));
 
-        if (!editorPreview && ClientConfig.get().cachedHudAnims && "togglesprint".equals(m.id) && hudFlip.isFlipping("togglesprint")) {
-            float ft = hudFlip.progress("togglesprint");
-            textCol = hudFlip.flippedGlowColor(ft);
-        }
+
 
         g.pushTransform(bounds[0], bounds[1], scale);
         try {
@@ -425,8 +405,8 @@ public final class SharedHudRenderer {
                 g.drawProgressBar(px, boxH - py - 4, boxW - px * 2, 4, 2, getBarPercent(d, m.id), 0x33FFFFFF, "saturation".equals(m.id) ? 0xFFFFD166 : textCol);
             } else {
                 String[] lines = getFormattedLines(d, m);
-                float reelY = (!editorPreview && "combo".equals(m.id)) ? hudReel.textReelOffsetY("combo", 10) : 0.0F;
-                for (int i = 0; i < lines.length; i++) drawTextSpaced(g, lines[i], (boxW - textWidthSpaced(g, lines[i], m.letterSpacing)) / 2, py + i * 10 + Math.round(reelY), textCol, shadow, m.letterSpacing);
+                float popY = (!editorPreview && "combo".equals(m.id) && comboPopT > 0.01F) ? (-3.0F * (float) Math.sin(comboPopT * Math.PI)) : 0.0F;
+                for (int i = 0; i < lines.length; i++) drawTextSpaced(g, lines[i], (boxW - textWidthSpaced(g, lines[i], m.letterSpacing)) / 2, py + i * 10 + Math.round(popY), textCol, shadow, m.letterSpacing);
             }
         } finally { g.popTransform(); }
         if ("paperdoll".equals(m.id)) g.drawPaperdoll(bounds[0] + 2, bounds[1] + 2, bounds[0] + bounds[2] - 2, bounds[1] + bounds[3] - 2, Math.max(18, (int) Math.round(Math.min(bounds[2], bounds[3]) * 0.44)), 0.0F, 0.0F);
@@ -637,9 +617,9 @@ public final class SharedHudRenderer {
         int bg = ClientState.lerpColor(0x44000000, ClientState.withAlpha(textCol, 200), cur);
         int brd = ClientState.lerpColor(0x33FFFFFF, textCol, cur);
         int fg = cur > 0.55F ? 0xFF09090B : textCol;
-        if (ClientConfig.get().cachedHudAnims && cur > 0.08F && cur < 0.92F) {
-            float sx = 1.0F - (float) Math.sin(cur * Math.PI) * 0.08F;
-            g.pushTransformMatrix(x + w * 0.5F, y + h * 0.5F, 0.0F, sx, 1.0F);
+        if (ClientConfig.get().cachedHudAnims && cur > 0.02F) {
+            float sc = 1.0F - cur * 0.055F;
+            g.pushTransformMatrix(x + w * 0.5F, y + h * 0.5F, 0.0F, sc, sc);
             try { g.drawGlassCard(x, y, w, h, rad, bg, brd); g.text(label, x + (w - g.textWidth(label)) / 2, y + (h - 7) / 2, fg, shadow && cur <= 0.55F); }
             finally { g.popTransform(); }
         } else {

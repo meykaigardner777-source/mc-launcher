@@ -26,15 +26,15 @@ public final class SharedCommandPalette {
     private String query = "";
     private int selectedIdx = 0;
     private long lastNs = System.nanoTime();
-    private final SharedAnimationEngine.FoldDownController fold = new SharedAnimationEngine.FoldDownController(true);
+    private final SharedAnimationEngine.FoldDownController fold = new SharedAnimationEngine.FoldDownController();
+    private final SharedAnimationEngine.HoverScaleHelper hoverScale = new SharedAnimationEngine.HoverScaleHelper();
+    private final SharedAnimationEngine.TextFieldGlowController inputGlow = new SharedAnimationEngine.TextFieldGlowController();
     private final SharedScrollPhysics scroll = new SharedScrollPhysics();
 
     public boolean isOpen() { return open; }
     public void toggle() {
         open = !open;
-        if (open) {
-            query = ""; selectedIdx = 0; fold.trigger(); scroll.reset();
-        }
+        if (open) { query = ""; selectedIdx = 0; fold.trigger(10); scroll.reset(); }
     }
     public void close() { open = false; }
 
@@ -60,7 +60,7 @@ public final class SharedCommandPalette {
         all.add(new CmdItem("tab_pause", "Pause (ESC) Screen Settings", "Page", "Customize ESC screen scale, dim & widgets", "watermark", () -> { if (host != null) host.openMenuTab("pause_screen", ""); }));
         all.add(new CmdItem("tab_acc", "Account Manager (MSA & Alts)", "Page", "Switch Microsoft or offline accounts", "paperdoll", () -> { if (host != null) host.openMenuTab("accounts", ""); }));
         all.add(new CmdItem("tab_prof", "HUD Profiles & Export", "Page", "PvP, Survival, SMP, Minimal, Cinematic", "scoreboard", () -> { if (host != null) host.openMenuTab("profiles", ""); }));
-        all.add(new CmdItem("tab_themes", "Themes, Animations & UI Scale", "Settings", "Themes, 12 menu/bar animations & clickGUI scale", "fov_indicator", () -> { if (host != null) host.openMenuTab("ui_engine", "themes"); }));
+        all.add(new CmdItem("tab_themes", "Themes, Animations & UI Scale", "Settings", "Themes, Minimal/Smooth animations & clickGUI scale", "fov_indicator", () -> { if (host != null) host.openMenuTab("ui_engine", "themes"); }));
         all.add(new CmdItem("tab_keys", "Keybinds & Controls", "Settings", "Configure hotkeys across all client features", "keystrokes", () -> { if (host != null) host.openMenuTab("ui_engine", "controls"); }));
 
         for (ClientConfig.HudModule m : cfg.hudModules.values()) {
@@ -119,7 +119,7 @@ public final class SharedCommandPalette {
             g.drawSoftShadow(px, py, pw, ph, 12);
             g.drawGlassCard(px, py, pw, ph, 10, ClientState.scaleAlpha(0xF50E1018, openT), ClientState.scaleAlpha(accent, openT));
 
-            g.drawGlassCard(px + 10, py + 10, pw - 20, 26, 7, ClientState.UI_INPUT, accent);
+            inputGlow.drawInputBox(g, "cmd_q", px + 10, py + 10, pw - 20, 26, 7, true, accent, dt);
             String disp = query.isEmpty() ? "Type a command, mod, or page... (Up/Down + Enter)" : (query + "_");
             g.text(disp, px + 18, py + 19, query.isEmpty() ? ClientState.UI_TEXT_DIM : ClientState.UI_TEXT, false);
             String badge = "Ctrl+K";
@@ -148,6 +148,8 @@ public final class SharedCommandPalette {
                     boolean sel = (i == selectedIdx);
                     boolean hov = mx >= px + 10 && mx <= px + 10 + rw && my >= Math.max(listY, ry) && my <= Math.min(listY + listH, ry + pushedH);
                     if (hov && open) selectedIdx = i;
+                    float hSc = hoverScale.scaleFor("cmd_" + it.id, hov, dt, 1.025F);
+                    boolean hPushed = SharedAnimationEngine.HoverScaleHelper.push(g, px + 10 + rw * 0.5F, ry + rowH * 0.5F, hSc);
                     boolean fPushed = fold.pushFold(g, px + 10, ry, rowH, i);
                     try {
                         g.drawGlassCard(px + 10, ry, rw, rowH, 6, sel ? 0xFF1B1F2E : (hov ? 0xFF171A26 : 0xFF12141D), sel ? accent : ClientState.UI_BORDER);
@@ -160,10 +162,12 @@ public final class SharedCommandPalette {
                         fold.drawFoldCrease(g, px + 10, ry, rw, rowH, i);
                     } finally {
                         if (fPushed) g.popTransform();
+                        SharedAnimationEngine.HoverScaleHelper.pop(g, hPushed);
                     }
                 }
                 ry += pushedH + gap;
             }
+            SharedAnimationEngine.drawScrollBlurOverlay(g, scroll.velocity(), ClientConfig.get().cachedScrollPhysics, px + 8, listY, pw - 16, listH);
             g.disableScissor();
             scroll.drawThumb(g, px + pw - 9, listY, 3, listH, totalH, ClientState.UI_BORDER, accent);
         } finally {
@@ -205,7 +209,7 @@ public final class SharedCommandPalette {
         if (keyCode == 256) { close(); return true; }
         if (keyCode == 259 && query.length() > 0) {
             query = ctrlDown ? ClientState.deleteLastWord(query) : query.substring(0, query.length() - 1);
-            selectedIdx = 0; fold.trigger(); scroll.reset(); return true;
+            selectedIdx = 0; fold.trigger(10); scroll.reset(); return true;
         }
         List<CmdItem> items = buildFiltered(g, host);
         if (keyCode == 264 && !items.isEmpty()) { selectedIdx = (selectedIdx + 1) % items.size(); return true; }
@@ -223,7 +227,7 @@ public final class SharedCommandPalette {
     public boolean charTyped(char ch) {
         if (!open) return false;
         if (ch >= 32 && ch != 127 && query.length() < 32) {
-            query += ch; selectedIdx = 0; fold.trigger(); scroll.reset();
+            query += ch; selectedIdx = 0; fold.trigger(10); scroll.reset();
         }
         return true;
     }
