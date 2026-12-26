@@ -935,7 +935,7 @@ public final class McBridge {
         refreshTickHudCache(mc);
         if (SINGLETON_DATA != null) return SINGLETON_DATA;
         SINGLETON_DATA = new UiBridge.HudData() {
-            @Override public boolean isFirstPerson() { return mc.options.getCameraType().isFirstPerson(); }
+            @Override public boolean isFirstPerson() { return mc.options == null || mc.options.getCameraType().isFirstPerson(); }
             @Override public boolean hasWorld() { return mc.player != null && mc.level != null; }
             @Override public String dimensionId() { return cDimId; }
             @Override public boolean isSingleplayer() { return mc.getSingleplayerServer() != null; }
@@ -947,53 +947,53 @@ public final class McBridge {
                 return 0;
             }
             @Override public int fps() { return mc.getFps(); }
-            @Override public int x() { return mc.player.blockPosition().getX(); }
-            @Override public int y() { return mc.player.blockPosition().getY(); }
-            @Override public int z() { return mc.player.blockPosition().getZ(); }
-            @Override public String facing() { String n = mc.player.getDirection().getName(); return n.substring(0, 1).toUpperCase() + n.substring(1); }
+            @Override public int x() { return mc.player != null ? mc.player.blockPosition().getX() : 0; }
+            @Override public int y() { return mc.player != null ? mc.player.blockPosition().getY() : 64; }
+            @Override public int z() { return mc.player != null ? mc.player.blockPosition().getZ() : 0; }
+            @Override public String facing() { if (mc.player == null) return "North"; String n = mc.player.getDirection().getName(); return n.substring(0, 1).toUpperCase() + n.substring(1); }
             @Override public String biome() { return cBiome; }
             @Override public int pingMs() { return cPingMs; }
-            @Override public boolean isSprinting() { return mc.player.isSprinting(); }
+            @Override public boolean isSprinting() { return mc.player != null && mc.player.isSprinting(); }
             @Override public String[] activePotions() { return cPotions; }
-            @Override public float yaw() { return mc.player.getYRot(); }
+            @Override public float yaw() { return mc.player != null ? mc.player.getYRot() : 0.0F; }
             @Override public String serverIp() { return cServerIp; }
-            @Override public long dayCount() { return mc.level.getOverworldClockTime() / 24000L; }
-            @Override public long worldTime() { return mc.level.getOverworldClockTime(); }
+            @Override public long dayCount() { return mc.level != null ? mc.level.getOverworldClockTime() / 24000L : 0L; }
+            @Override public long worldTime() { return mc.level != null ? mc.level.getOverworldClockTime() : 6000L; }
             @Override public String heldToolDurability() { return cHeldDur; }
             @Override public String offhandDurability() { return cOffDur; }
             @Override public String[] armorSlotReadouts() { return cArmorSlots; }
             @Override public String armorStatus() { return cArmorStr; }
-            @Override public boolean isMoveW() { return mc.options.keyUp.isDown(); }
-            @Override public boolean isMoveA() { return mc.options.keyLeft.isDown(); }
-            @Override public boolean isMoveS() { return mc.options.keyDown.isDown(); }
-            @Override public boolean isMoveD() { return mc.options.keyRight.isDown(); }
-            @Override public boolean isJumpDown() { return mc.options.keyJump.isDown(); }
+            @Override public boolean isMoveW() { return mc.options != null && mc.options.keyUp.isDown(); }
+            @Override public boolean isMoveA() { return mc.options != null && mc.options.keyLeft.isDown(); }
+            @Override public boolean isMoveS() { return mc.options != null && mc.options.keyDown.isDown(); }
+            @Override public boolean isMoveD() { return mc.options != null && mc.options.keyRight.isDown(); }
+            @Override public boolean isJumpDown() { return mc.options != null && mc.options.keyJump.isDown(); }
             @Override public boolean targetPlayerInView(double range) { return targetInView(mc, range, true); }
             @Override public boolean targetEntityInView(double range) { return targetInView(mc, range, false); }
-            @Override public double posX() { return mc.player.getX(); }
-            @Override public double posY() { return mc.player.getY(); }
-            @Override public double posZ() { return mc.player.getZ(); }
-            @Override public float pitch() { return mc.player.getXRot(); }
-            @Override public boolean isSneaking() { return mc.player.isShiftKeyDown(); }
-            @Override public boolean isMoveCtrl() { return mc.options.keySprint.isDown(); }
-            @Override public double camX() { Camera c = mc.gameRenderer.mainCamera(); return c != null ? c.position().x : posX(); }
-            @Override public double camY() { Camera c = mc.gameRenderer.mainCamera(); return c != null ? c.position().y : posY() + 1.62; }
-            @Override public double camZ() { Camera c = mc.gameRenderer.mainCamera(); return c != null ? c.position().z : posZ(); }
-            @Override public float camYaw() { Camera c = mc.gameRenderer.mainCamera(); return c != null ? c.yRot() : yaw(); }
-            @Override public float camPitch() { Camera c = mc.gameRenderer.mainCamera(); return c != null ? c.xRot() : pitch(); }
+            @Override public double posX() { return mc.player != null ? mc.player.getX() : 0.0; }
+            @Override public double posY() { return mc.player != null ? mc.player.getY() : 64.0; }
+            @Override public double posZ() { return mc.player != null ? mc.player.getZ() : 0.0; }
+            @Override public float pitch() { return mc.player != null ? mc.player.getXRot() : 0.0F; }
+            @Override public boolean isSneaking() { return mc.player != null && mc.player.isShiftKeyDown(); }
+            @Override public boolean isMoveCtrl() { return mc.options != null && mc.options.keySprint.isDown(); }
+            @Override public double camX() { Camera c = mc.gameRenderer != null ? mc.gameRenderer.mainCamera() : null; return c != null ? c.position().x : posX(); }
+            @Override public double camY() { Camera c = mc.gameRenderer != null ? mc.gameRenderer.mainCamera() : null; return c != null ? c.position().y : posY() + 1.62; }
+            @Override public double camZ() { Camera c = mc.gameRenderer != null ? mc.gameRenderer.mainCamera() : null; return c != null ? c.position().z : posZ(); }
+            @Override public float camYaw() { Camera c = mc.gameRenderer != null ? mc.gameRenderer.mainCamera() : null; return c != null ? c.yRot() : yaw(); }
+            @Override public float camPitch() { Camera c = mc.gameRenderer != null ? mc.gameRenderer.mainCamera() : null; return c != null ? c.xRot() : pitch(); }
             @Override public String scoreboardTitle() { return cSbTitle; }
             @Override public String[] scoreboardLines() { return cSbLines; }
             @Override public int moonPhase() { return (int) (((worldTime() / 24000L) % 8L + 8L) % 8L); }
             @Override public String weather() { return cWeather; }
             @Override public int blockLight() { return cBlockLight; }
             @Override public int skyLight() { return cSkyLight; }
-            @Override public float health() { return mc.player.getHealth(); }
-            @Override public float maxHealth() { return mc.player.getMaxHealth(); }
-            @Override public float absorption() { return mc.player.getAbsorptionAmount(); }
-            @Override public int foodLevel() { return mc.player.getFoodData().getFoodLevel(); }
-            @Override public float saturation() { return mc.player.getFoodData().getSaturationLevel(); }
-            @Override public int airSupply() { return mc.player.getAirSupply(); }
-            @Override public int maxAirSupply() { return mc.player.getMaxAirSupply(); }
+            @Override public float health() { return mc.player != null ? mc.player.getHealth() : 20.0F; }
+            @Override public float maxHealth() { return mc.player != null ? mc.player.getMaxHealth() : 20.0F; }
+            @Override public float absorption() { return mc.player != null ? mc.player.getAbsorptionAmount() : 0.0F; }
+            @Override public int foodLevel() { return mc.player != null ? mc.player.getFoodData().getFoodLevel() : 20; }
+            @Override public float saturation() { return mc.player != null ? mc.player.getFoodData().getSaturationLevel() : 5.0F; }
+            @Override public int airSupply() { return mc.player != null ? mc.player.getAirSupply() : 300; }
+            @Override public int maxAirSupply() { return mc.player != null ? mc.player.getMaxAirSupply() : 300; }
             @Override public int onlinePlayers() { return cOnlinePlayers; }
             @Override public String[] onlinePlayerNames() { return getOnlinePlayerNames(mc); }
             @Override public int renderedEntities() { return cRenderedEnts; }
@@ -1001,7 +1001,7 @@ public final class McBridge {
             @Override public String lookingAtBlock() { return cLookBlk; }
             @Override public String lookingAtEntity() { return cLookEnt; }
             @Override public String targetName() {
-                if (mc.hitResult instanceof EntityHitResult ehr && ehr.getEntity() instanceof LivingEntity le) {
+                if (mc.player != null && mc.hitResult instanceof EntityHitResult ehr && ehr.getEntity() instanceof LivingEntity le) {
                     if (ClientConfig.get().getBool("target_sticky", true)) {
                         ClientState.updateStickyTarget(le.getName().getString(), le.getHealth(), le.getMaxHealth(), le.getAbsorptionAmount(), mc.player.distanceTo(le));
                     }
@@ -1010,15 +1010,15 @@ public final class McBridge {
                 return ClientConfig.get().getBool("target_sticky", true) && ClientState.hasStickyTarget() ? ClientState.getStickyTargetName() : "";
             }
             @Override public float targetHealth() {
-                if (mc.hitResult instanceof EntityHitResult ehr && ehr.getEntity() instanceof LivingEntity le) return le.getHealth();
+                if (mc.player != null && mc.hitResult instanceof EntityHitResult ehr && ehr.getEntity() instanceof LivingEntity le) return le.getHealth();
                 return ClientConfig.get().getBool("target_sticky", true) && ClientState.hasStickyTarget() ? ClientState.getStickyTargetHp() : 0.0F;
             }
             @Override public float targetMaxHealth() {
-                if (mc.hitResult instanceof EntityHitResult ehr && ehr.getEntity() instanceof LivingEntity le) return le.getMaxHealth();
+                if (mc.player != null && mc.hitResult instanceof EntityHitResult ehr && ehr.getEntity() instanceof LivingEntity le) return le.getMaxHealth();
                 return ClientConfig.get().getBool("target_sticky", true) && ClientState.hasStickyTarget() ? ClientState.getStickyTargetMaxHp() : 20.0F;
             }
             @Override public double targetDistance() {
-                if (mc.hitResult instanceof EntityHitResult ehr) return mc.player.distanceTo(ehr.getEntity());
+                if (mc.player != null && mc.hitResult instanceof EntityHitResult ehr) return mc.player.distanceTo(ehr.getEntity());
                 return ClientConfig.get().getBool("target_sticky", true) && ClientState.hasStickyTarget() ? ClientState.getStickyTargetDist() : 0.0;
             }
             @Override public int countItem(String kw) {
@@ -1034,10 +1034,10 @@ public final class McBridge {
             }
             @Override public int freeSlots() { return cFreeSlots; }
             @Override public int usedSlots() { return 36 - cFreeSlots; }
-            @Override public float attackCooldownPct() { return mc.player.getAttackStrengthScale(0.0F); }
-            @Override public boolean isBlockingOrCooling() { return mc.player.isBlocking(); }
-            @Override public double fovDegrees() { return ((Number) mc.options.fov().get()).doubleValue(); }
-            @Override public double gammaPercent() { return ((Number) mc.options.gamma().get()).doubleValue() * 100.0; }
+            @Override public float attackCooldownPct() { return mc.player != null ? mc.player.getAttackStrengthScale(0.0F) : 1.0F; }
+            @Override public boolean isBlockingOrCooling() { return mc.player != null && mc.player.isBlocking(); }
+            @Override public double fovDegrees() { return mc.options != null ? ((Number) mc.options.fov().get()).doubleValue() : 70.0; }
+            @Override public double gammaPercent() { return mc.options != null ? ((Number) mc.options.gamma().get()).doubleValue() * 100.0 : 100.0; }
             @Override public boolean isF1Hidden() { return mc.gui.hud.isHidden(); }
             @Override public boolean isChatOpen() { return mc.gui.screen() != null && mc.gui.screen().getClass().getSimpleName().contains("Chat"); }
             @Override public boolean isInventoryOpen() { return mc.gui.screen() != null && !isChatOpen(); }

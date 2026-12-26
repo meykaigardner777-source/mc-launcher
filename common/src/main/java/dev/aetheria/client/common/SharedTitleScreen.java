@@ -10,6 +10,7 @@ public class SharedTitleScreen {
         void openRealms();
         void openOptions();
         void openClientMenu();
+        default void openHudEditor() {}
         void quitGame();
         void exitEditor();
         default void joinServer(String address) { openMultiplayer(); }
@@ -257,6 +258,7 @@ public class SharedTitleScreen {
         if ("realms".equals(tw.id)) { g.playClickSound(); g.triggerBgTransition(14.0F, -6.0F); if (actions != null) actions.openRealms(); return true; }
         if ("options".equals(tw.id)) { g.playClickSound(); g.triggerBgTransition(-14.0F, -6.0F); if (actions != null) actions.openOptions(); return true; }
         if ("client_menu".equals(tw.id)) { g.playClickSound(); g.triggerBgTransition(12.0F, -8.0F); if (actions != null) actions.openClientMenu(); return true; }
+        if ("edit_hud".equals(tw.id)) { g.playClickSound(); if (actions != null) actions.openHudEditor(); return true; }
         if ("quit".equals(tw.id)) { g.playClickSound(); if (actions != null) actions.quitGame(); return true; }
         if ("account".equals(tw.id) || "skin_card".equals(tw.id)) {
             g.playClickSound(); accountOpen = !accountOpen; serverOpen = false; accInputFocused = false;
@@ -351,6 +353,7 @@ public class SharedTitleScreen {
         if ("logo".equals(tw.id)) { baseW = 216; baseH = 44; }
         else if ("quick_play".equals(tw.id)) { baseW = 164; baseH = 26; }
         else if ("options".equals(tw.id) || "client_menu".equals(tw.id)) { baseW = 80; baseH = 22; }
+        else if ("edit_hud".equals(tw.id)) { baseW = 88; baseH = 22; }
         else if ("last_server".equals(tw.id)) { baseW = 172; baseH = 38; }
         else if ("account".equals(tw.id) || "clock".equals(tw.id) || "fps_badge".equals(tw.id)
               || "skin_card".equals(tw.id) || "system_info".equals(tw.id)) { baseW = 148; baseH = 28; }
@@ -364,7 +367,7 @@ public class SharedTitleScreen {
 
     private boolean isClickable(String id) {
         return "quick_play".equals(id) || "singleplayer".equals(id) || "multiplayer".equals(id)
-            || "realms".equals(id) || "options".equals(id) || "client_menu".equals(id)
+            || "realms".equals(id) || "options".equals(id) || "client_menu".equals(id) || "edit_hud".equals(id)
             || "quit".equals(id) || "account".equals(id) || "last_server".equals(id) || "skin_card".equals(id);
     }
 
@@ -466,7 +469,7 @@ public class SharedTitleScreen {
             } else {
                 String lbl = "singleplayer".equals(tw.id) ? "Singleplayer" : "multiplayer".equals(tw.id) ? "Multiplayer"
                     : "realms".equals(tw.id) ? "Minecraft Realms" : "options".equals(tw.id) ? "Options"
-                    : "client_menu".equals(tw.id) ? "Client Menu" : "Quit (ESC)";
+                    : "client_menu".equals(tw.id) ? "Client Menu" : "edit_hud".equals(tw.id) ? "Edit HUD" : "Quit (ESC)";
                 int finalTxt = "quit".equals(tw.id) ? ClientState.lerpColor(txt, ClientState.scaleAlpha(0xFFFCA5A5, wEase), ht) : txt;
                 g.text(lbl, (bw - g.textWidth(lbl)) / 2, (bh - 8) / 2, finalTxt, tw.shadow);
             }
@@ -509,7 +512,7 @@ public class SharedTitleScreen {
         if (click && (mx < bx || mx > bx + barW || my < by || my > by + bh)) return false;
         if (!click) g.drawRoundedRect(bx, by, barW, bh, 5, 0xCC09090B);
         int active = 0; for (ClientConfig.TitleWidget tw : ClientConfig.get().titleWidgets.values()) if (tw.enabled) active++;
-        if (miniBtn(g, bx + 4, by + 2, 90, 16, "Widgets (" + active + "/20)", 0xFF181822, ClientState.UI_TEXT, mx, my, click)) {
+        if (miniBtn(g, bx + 4, by + 2, 90, 16, "Widgets (" + active + "/" + ClientConfig.get().titleWidgets.size() + ")", 0xFF181822, ClientState.UI_TEXT, mx, my, click)) {
             catalogOpen = !catalogOpen;
             if (catalogOpen) { listFold.trigger(10); popupExpand.openFrom(bx + 4, by + 2, 90, 16, 4); } else popupExpand.close();
             return true;
@@ -639,7 +642,7 @@ public class SharedTitleScreen {
             g.drawRoundedRect(mr[0], mr[1], mr[2], mr[3], mr[4], 0xEE0D0D14);
             if (popupExpand.contentAlpha() < 0.25F) return false;
             g.enableScissor(mr[0], mr[1], mr[0] + mr[2], mr[1] + mr[3]);
-            g.text("Title Widget Catalog (20 Widgets)", px + 12, py + 9, ClientState.UI_TEXT, false);
+            g.text("Title Widget Catalog (" + ClientConfig.get().titleWidgets.size() + " Widgets)", px + 12, py + 9, ClientState.UI_TEXT, false);
         }
         if (miniBtn(g, px + pw - 24, py + 6, 18, 16, "x", 0xFF28181B, 0xFFFFFFFF, mx, my, click)) { catalogOpen = false; popupExpand.close(); if (!click) g.disableScissor(); return true; }
         List<ClientConfig.TitleWidget> list = new ArrayList<ClientConfig.TitleWidget>(ClientConfig.get().titleWidgets.values());

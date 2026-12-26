@@ -132,6 +132,7 @@ public class ClientConfig {
         addTitle("realms", "Realms Button", "Minecraft Realms screen", true, 0.50, 0.57);
         addTitle("options", "Options / Settings", "Game video, audio & keybinds", true, 0.41, 0.66);
         addTitle("client_menu", "Aetheria Menu", "Open Aetheria Client settings", true, 0.59, 0.66);
+        addTitle("edit_hud", "Edit HUD", "Drag & resize in-game HUD positions", true, 0.89, 0.92);
         addTitle("quit", "Quit / ESC Button", "Exit Minecraft to desktop", true, 0.50, 0.75);
         addTitle("account", "Account Card", "Active account & quick switcher", true, 0.11, 0.06);
         addTitle("clock", "Real-World Clock", "Live local time & date", false, 0.89, 0.06);

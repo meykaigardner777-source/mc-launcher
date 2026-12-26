@@ -40,6 +40,7 @@ public class AetheriaTitleScreen extends Screen {
             }
             @Override public void openOptions() { mc.gui.setScreen(new OptionsScreen(AetheriaTitleScreen.this, mc.options, false)); }
             @Override public void openClientMenu() { mc.gui.setScreen(new ModMenuScreen()); }
+            @Override public void openHudEditor() { mc.gui.setScreen(new HudEditorScreen(AetheriaTitleScreen.this)); }
             @Override public void quitGame() { mc.gui.setScreen(new ConfirmScreen(b -> { if (b) mc.stop(); else mc.gui.setScreen(AetheriaTitleScreen.this); }, Component.literal("Quit Game"), Component.literal("Exit Minecraft?"))); }
             @Override public void exitEditor() { mc.gui.setScreen(mc.level != null ? new ModMenuScreen(null, "title_screen") : new AetheriaTitleScreen(false)); }
         };
