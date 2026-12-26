@@ -89,7 +89,6 @@ public final class SharedAnimationEngine {
         }
     }
 
-    // 1. Hover Scale (strictly <= 7% / 1.07x)
     public static final class HoverScaleHelper {
         private final Map<String, Float> states = new HashMap<String, Float>();
 
@@ -127,7 +126,6 @@ public final class SharedAnimationEngine {
         }
     }
 
-    // 2. Sliding Pill + Floating Notch + Expanding Label (Horizontal & Vertical)
     public static final class SlidingTabBar {
         private final boolean vertical;
         private final float[] px = {0, 0}, py = {0, 0}, pw = {0, 0}, ph = {0, 0};
@@ -221,7 +219,6 @@ public final class SharedAnimationEngine {
         }
     }
 
-    // 3. Springy Icon Morph + Bouncy X <-> Check Toggle
     public static final class SpringToggleController {
         private final Map<String, float[]> toggleStates = new HashMap<String, float[]>();
         private final Map<String, float[]> iconBounce = new HashMap<String, float[]>();
@@ -371,7 +368,6 @@ public final class SharedAnimationEngine {
         private static float lerp(float a, float b, float t) { return a + (b - a) * t; }
     }
 
-    // 4. 1x1 Row / Card Fold-Down within 0.5s
     public static final class FoldDownController {
         private long startNs = System.nanoTime();
         private int expectedCount = 10;
@@ -420,7 +416,6 @@ public final class SharedAnimationEngine {
         }
     }
 
-    // 5. Card Expand Transition (expands panel/screen from clicked rect/point)
     public static final class CardExpandTransition {
         private static boolean hasPending = false;
         private static int pendX, pendY, pendW, pendH;
@@ -493,7 +488,6 @@ public final class SharedAnimationEngine {
         }
     }
 
-    // 6. Smooth Slider + Floating Value Bubble
     public static final class SmoothSliderController {
         private final Map<String, Float> visualPct = new HashMap<String, Float>();
         private final Map<String, Float> bubbleAlpha = new HashMap<String, Float>();
@@ -551,7 +545,6 @@ public final class SharedAnimationEngine {
         }
     }
 
-    // 7. Text Field Underline Glow (does NOT change box fill/border color)
     public static final class TextFieldGlowController {
         private final Map<String, Float> focusStates = new HashMap<String, Float>();
 
@@ -591,7 +584,6 @@ public final class SharedAnimationEngine {
         }
     }
 
-    // 8. Elastic Glide (for upper/top page switches)
     public static final class ElasticGlideState {
         private float offsetX = 0.0F, velX = 0.0F, alphaT = 1.0F;
 
@@ -636,7 +628,6 @@ public final class SharedAnimationEngine {
         public boolean isActive() { return Math.abs(offsetX) > 0.2F || alphaT < 0.99F; }
     }
 
-    // 9. Scroll Motion Blur (slight directional softening while keeping inertial physics)
     public static void drawScrollBlurOverlay(UiBridge.UiDraw g, float velocity, boolean blurEnabled, int x, int y, int w, int h) {
         if (!animsEnabled() || !blurEnabled || !isSmooth()) return;
         float speed = Math.abs(velocity);

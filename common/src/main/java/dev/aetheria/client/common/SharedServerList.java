@@ -12,7 +12,7 @@ public class SharedServerList {
     private String searchQuery = "", nameInput = "", addrInput = "", directInput = "";
     private int focusedInput = 0;
     private boolean addFormOpen = false, directFormOpen = false, syncedOnce = false;
-    private String editingServerId = null, editingOrigAddr = null, rowKebabServerId = null;
+    private String editingServerId = null, editingOrigAddr = null;
     private int selectedIdx = -1;
     private final SharedScrollPhysics scrollPhys = new SharedScrollPhysics();
     private float parX = 0.0F, parY = 0.0F;
@@ -24,23 +24,15 @@ public class SharedServerList {
     private final Map<String, Float> hoverAnim = new HashMap<String, Float>();
     private float frameDt = 0.016F;
 
-    private final SharedAnimationEngine.ButtonPanelMorph formMorph = new SharedAnimationEngine.ButtonPanelMorph();
+    private final SharedAnimationEngine.CardExpandTransition formExpand = new SharedAnimationEngine.CardExpandTransition();
     private final SharedAnimationEngine.FoldDownController rowFold = new SharedAnimationEngine.FoldDownController();
-    private final SharedAnimationEngine.SeesawTiltState headerSeesaw = new SharedAnimationEngine.SeesawTiltState();
-    private final SharedAnimationEngine.GlowTrailState rowTrail = new SharedAnimationEngine.GlowTrailState();
-    private final SharedAnimationEngine.KebabPopoverState rowKebab = new SharedAnimationEngine.KebabPopoverState();
+    private final SharedAnimationEngine.TextFieldGlowController inputGlow = new SharedAnimationEngine.TextFieldGlowController();
+    private final SharedAnimationEngine.HoverScaleHelper hoverScale = new SharedAnimationEngine.HoverScaleHelper();
 
     public SharedServerList() {
         this.directInput = ClientConfig.get().getString("last_direct_ip", "");
         ServerPinger.pingAll(ClientConfig.get().savedServers, false);
-        rowKebab.setItems(Arrays.asList(
-            new SharedAnimationEngine.KebabItem("rk_edit", "Edit Server", "chat_mod", 0xFF22D3EE),
-            new SharedAnimationEngine.KebabItem("rk_copy", "Copy IP", "scoreboard", 0xFFA1A1AA),
-            new SharedAnimationEngine.KebabItem("rk_pin", "Toggle Pin", "waypoints", 0xFFF59E0B),
-            new SharedAnimationEngine.KebabItem("rk_up", "Move Up", "togglesprint", 0xFF10B981),
-            new SharedAnimationEngine.KebabItem("rk_dn", "Move Down", "speedometer", 0xFF10B981),
-            new SharedAnimationEngine.KebabItem("rk_del", "Delete", "low_fire", 0xFFEF4444)
-        ));
+        rowFold.trigger(Math.max(4, ClientConfig.get().savedServers.size()));
     }
 
     public boolean isInputFocused() { return focusedInput != 0; }
@@ -56,10 +48,7 @@ public class SharedServerList {
         frameDt = Math.min(0.05F, Math.max(0.001F, (now - lastFrameNs) / 1_000_000_000.0F));
         lastFrameNs = now;
 
-        formMorph.step(frameDt);
-        headerSeesaw.step(frameDt);
-        rowTrail.step(frameDt);
-        rowKebab.step(frameDt);
+        formExpand.step(frameDt);
 
         if (joiningAddress != null) {
             long elapsedMs = System.currentTimeMillis() - joinStartMs;
@@ -102,9 +91,8 @@ public class SharedServerList {
             g.fill(0, 0, sw, sh, ClientState.withAlpha(0xFF05060B, Math.round(75 * ease)));
         }
 
-        float slideY = 0.0F;
-        if (Math.abs(scale - 1.0F) > 0.002F || Math.abs(slideY) > 0.5F) {
-            g.pushTransform((sw / 2.0F) * (1.0F - scale), (sh / 2.0F) * (1.0F - scale) + slideY, scale);
+        if (Math.abs(scale - 1.0F) > 0.002F) {
+            g.pushTransform((sw / 2.0F) * (1.0F - scale), (sh / 2.0F) * (1.0F - scale), scale);
             handleFrame(g, sw, sh, mx, my, false, actions, accent, accentFg, ease);
             g.popTransform();
         } else {
@@ -135,10 +123,9 @@ public class SharedServerList {
 
     public boolean keyPressed(boolean isBackspace, boolean isEscape, boolean isEnter, UiBridge.UiDraw g, HostActions actions) {
         if (isEscape) {
-            if (rowKebab.isOpen()) { rowKebab.close(); rowKebabServerId = null; return true; }
             if (focusedInput != 0) { focusedInput = 0; return true; }
-            if (addFormOpen) { addFormOpen = false; formMorph.close(); editingServerId = null; editingOrigAddr = null; return true; }
-            if (directFormOpen) { directFormOpen = false; formMorph.close(); return true; }
+            if (addFormOpen) { addFormOpen = false; formExpand.close(); editingServerId = null; editingOrigAddr = null; return true; }
+            if (directFormOpen) { directFormOpen = false; formExpand.close(); return true; }
             if (g != null) g.triggerBgTransition(-18.0F, 8.0F);
             return false;
         }
@@ -186,10 +173,10 @@ public class SharedServerList {
         }
         ServerPinger.pingAsync(cleanAddr, true);
         nameInput = ""; addrInput = ""; editingServerId = null; editingOrigAddr = null;
-        addFormOpen = false; formMorph.close(); focusedInput = 0;
+        addFormOpen = false; formExpand.close(); focusedInput = 0;
     }
 
-    private void resetScroll() { scrollPhys.reset(); rowFold.trigger(); }
+    private void resetScroll() { scrollPhys.reset(); rowFold.trigger(Math.max(4, ClientConfig.get().savedServers.size())); }
     private void triggerJoin(String name, String address) {
         this.joiningName = name;
         this.joiningAddress = address;
@@ -214,78 +201,68 @@ public class SharedServerList {
             g.drawGlassCard(px, py, pw, ph, menuRad, ClientState.withAlpha(ClientState.getThemePanelRgb(), Math.round(218 * openEase)), ClientState.scaleAlpha(ClientState.getThemeBorder(), openEase));
         }
 
-        boolean hdrTilt = !click && headerSeesaw.push(g, px + pw * 0.5F, py + 20.0F);
-        try {
-            if (!click) {
-                g.drawRoundedRect(px + 1, py + 1, pw - 2, 39, Math.max(2, menuRad - 1), ClientState.withAlpha(ClientState.getThemeHeaderBg(), Math.round(228 * openEase)));
-                g.fill(px + 1, py + 40, px + pw - 1, py + 41, ClientState.scaleAlpha(ClientState.getThemeBorder(), openEase));
-                SharedAnimationEngine.drawBrandLogo(g, px + 10, py + 13, true, accent, ClientState.UI_TEXT); g.text("SERVERS", px + 84, py + 16, ClientState.UI_TEXT_MUTED, false);
-            }
-
-            int rx = px + pw - 10;
-            if (drawBtn(g, "sl_back", rx - 52, py + 10, 52, 20, 5, "Back", 0xFF28181D, 0xFFFFFFFF, false, mx, my, click)) {
-                headerSeesaw.tap(mx, px + pw * 0.5F, pw * 0.5F);
-                g.triggerBgTransition(-18.0F, 8.0F);
-                if (actions != null) actions.back();
-                return true;
-            }
-            rx -= 58;
-            if (drawBtn(g, "sl_van", rx - 60, py + 10, 60, 20, 5, "Vanilla", 0xFF1A1D2B, ClientState.UI_TEXT_MUTED, false, mx, my, click)) {
-                headerSeesaw.tap(mx, px + pw * 0.5F, pw * 0.5F);
-                if (actions != null) actions.openVanillaList(); return true;
-            }
-            rx -= 66;
-            if (drawBtn(g, "sl_refr", rx - 56, py + 10, 56, 20, 5, "Refresh", 0xFF1A1D2B, ClientState.UI_TEXT, false, mx, my, click)) {
-                headerSeesaw.tap(mx, px + pw * 0.5F, pw * 0.5F);
-                g.syncServerListFromGame();
-                ServerPinger.pingAll(cfg.savedServers, true);
-                return true;
-            }
-            rx -= 62;
-            if (drawBtn(g, "sl_dir", rx - 54, py + 10, 54, 20, 5, "Direct", directFormOpen ? accent : 0xFF1A1D2B, directFormOpen ? accentFg : ClientState.UI_TEXT, directFormOpen, mx, my, click)) {
-                headerSeesaw.tap(mx, px + pw * 0.5F, pw * 0.5F);
-                directFormOpen = !directFormOpen; addFormOpen = false; editingServerId = null; focusedInput = directFormOpen ? 4 : 0;
-                if (directFormOpen) formMorph.openFrom(rx - 54, py + 10, 54, 20, 5); else formMorph.close();
-                return true;
-            }
-            rx -= 60;
-            if (drawBtn(g, "sl_add", rx - 66, py + 10, 66, 20, 5, "+ Server", accent, accentFg, true, mx, my, click)) {
-                headerSeesaw.tap(mx, px + pw * 0.5F, pw * 0.5F);
-                if (addFormOpen && editingServerId == null) { addFormOpen = false; formMorph.close(); focusedInput = 0; }
-                else {
-                    addFormOpen = true; directFormOpen = false; editingServerId = null; editingOrigAddr = null; nameInput = ""; addrInput = ""; focusedInput = 2;
-                    formMorph.openFrom(rx - 66, py + 10, 66, 20, 5);
-                }
-                return true;
-            }
-
-            int sbX = px + 132, sbW = Math.max(70, (rx - 72) - sbX);
-            boolean sHov = mx >= sbX && mx <= sbX + sbW && my >= py + 10 && my <= py + 30;
-            if (!click) {
-                g.drawGlassCard(sbX, py + 10, sbW, 20, 5, ClientState.UI_INPUT, focusedInput == 1 ? accent : (sHov ? ClientState.UI_BORDER_HOV : ClientState.getThemeBorder()));
-                String stxt = searchQuery.isEmpty() ? (focusedInput == 1 ? "_" : "Search servers...") : trimText(g, searchQuery + (focusedInput == 1 ? "_" : ""), sbW - 14);
-                g.text(stxt, sbX + 7, py + 16, searchQuery.isEmpty() ? ClientState.UI_TEXT_DIM : ClientState.UI_TEXT, false);
-            } else if (sHov) { g.playClickSound(); focusedInput = 1; return true; }
-        } finally {
-            headerSeesaw.pop(g, hdrTilt);
+        if (!click) {
+            g.drawRoundedRect(px + 1, py + 1, pw - 2, 39, Math.max(2, menuRad - 1), ClientState.withAlpha(ClientState.getThemeHeaderBg(), Math.round(228 * openEase)));
+            g.fill(px + 1, py + 40, px + pw - 1, py + 41, ClientState.scaleAlpha(ClientState.getThemeBorder(), openEase));
+            SharedAnimationEngine.drawBrandLogo(g, px + 10, py + 13, true, accent, ClientState.UI_TEXT); g.text("SERVERS", px + 84, py + 16, ClientState.UI_TEXT_MUTED, false);
         }
 
+        int rx = px + pw - 10;
+        if (drawBtn(g, "sl_back", rx - 52, py + 10, 52, 20, 5, "Back", 0xFF28181D, 0xFFFFFFFF, false, mx, my, click)) {
+            g.triggerBgTransition(-18.0F, 8.0F);
+            if (actions != null) actions.back();
+            return true;
+        }
+        rx -= 58;
+        if (drawBtn(g, "sl_van", rx - 60, py + 10, 60, 20, 5, "Vanilla", 0xFF1A1D2B, ClientState.UI_TEXT_MUTED, false, mx, my, click)) {
+            if (actions != null) actions.openVanillaList(); return true;
+        }
+        rx -= 66;
+        if (drawBtn(g, "sl_refr", rx - 56, py + 10, 56, 20, 5, "Refresh", 0xFF1A1D2B, ClientState.UI_TEXT, false, mx, my, click)) {
+            g.syncServerListFromGame();
+            ServerPinger.pingAll(cfg.savedServers, true);
+            return true;
+        }
+        rx -= 62;
+        if (drawBtn(g, "sl_dir", rx - 54, py + 10, 54, 20, 5, "Direct", directFormOpen ? accent : 0xFF1A1D2B, directFormOpen ? accentFg : ClientState.UI_TEXT, directFormOpen, mx, my, click)) {
+            directFormOpen = !directFormOpen; addFormOpen = false; editingServerId = null; focusedInput = directFormOpen ? 4 : 0;
+            if (directFormOpen) formExpand.openFrom(rx - 54, py + 10, 54, 20, 5); else formExpand.close();
+            return true;
+        }
+        rx -= 60;
+        if (drawBtn(g, "sl_add", rx - 66, py + 10, 66, 20, 5, "+ Server", accent, accentFg, true, mx, my, click)) {
+            if (addFormOpen && editingServerId == null) { addFormOpen = false; formExpand.close(); focusedInput = 0; }
+            else {
+                addFormOpen = true; directFormOpen = false; editingServerId = null; editingOrigAddr = null; nameInput = ""; addrInput = ""; focusedInput = 2;
+                formExpand.openFrom(rx - 66, py + 10, 66, 20, 5);
+            }
+            return true;
+        }
+
+        int sbX = px + 132, sbW = Math.max(70, (rx - 72) - sbX);
+        boolean sHov = mx >= sbX && mx <= sbX + sbW && my >= py + 10 && my <= py + 30;
+        if (!click) {
+            inputGlow.drawInputBox(g, "sl_search", sbX, py + 10, sbW, 20, 5, focusedInput == 1, accent, frameDt);
+            String stxt = searchQuery.isEmpty() ? (focusedInput == 1 ? "_" : "Search servers...") : trimText(g, searchQuery + (focusedInput == 1 ? "_" : ""), sbW - 14);
+            g.text(stxt, sbX + 7, py + 16, searchQuery.isEmpty() ? ClientState.UI_TEXT_DIM : ClientState.UI_TEXT, false);
+        } else if (sHov) { g.playClickSound(); focusedInput = 1; return true; }
+
         int listTop = py + 48;
-        if (addFormOpen || (formMorph.isVisible() && !directFormOpen)) {
+        if (addFormOpen || (formExpand.isActive() && !directFormOpen)) {
             int fy = listTop, fw = pw - 24;
-            int[] mr = formMorph.interpolateRect(px + 12, fy, fw, 34, 6);
+            int[] mr = formExpand.interpolateRect(px + 12, fy, fw, 34, 6);
             if (!click) {
                 g.drawGlassCard(mr[0], mr[1], mr[2], mr[3], mr[4], ClientState.getThemeCardBg(), accent);
-                if (formMorph.contentAlpha() > 0.2F) g.enableScissor(mr[0], mr[1], mr[0] + mr[2], mr[1] + mr[3]);
+                if (formExpand.contentAlpha() > 0.2F) g.enableScissor(mr[0], mr[1], mr[0] + mr[2], mr[1] + mr[3]);
             }
-            if (click || formMorph.contentAlpha() > 0.2F) {
+            if (click || formExpand.contentAlpha() > 0.2F) {
                 int nW = 136, aW = fw - 234;
                 boolean nHov = mx >= px + 18 && mx <= px + 18 + nW && my >= fy + 7 && my <= fy + 27;
                 boolean aHov = mx >= px + 24 + nW && mx <= px + 24 + nW + aW && my >= fy + 7 && my <= fy + 27;
                 if (!click) {
-                    g.drawGlassCard(px + 18, fy + 7, nW, 20, 4, ClientState.UI_INPUT, focusedInput == 2 ? accent : ClientState.getThemeBorder());
+                    inputGlow.drawInputBox(g, "sl_name", px + 18, fy + 7, nW, 20, 4, focusedInput == 2, accent, frameDt);
                     g.text(nameInput.isEmpty() ? (focusedInput == 2 ? "_" : "Server Name...") : trimText(g, nameInput + (focusedInput == 2 ? "_" : ""), nW - 10), px + 23, fy + 13, nameInput.isEmpty() ? ClientState.UI_TEXT_DIM : ClientState.UI_TEXT, false);
-                    g.drawGlassCard(px + 24 + nW, fy + 7, aW, 20, 4, ClientState.UI_INPUT, focusedInput == 3 ? accent : ClientState.getThemeBorder());
+                    inputGlow.drawInputBox(g, "sl_addr", px + 24 + nW, fy + 7, aW, 20, 4, focusedInput == 3, accent, frameDt);
                     g.text(addrInput.isEmpty() ? (focusedInput == 3 ? "_" : "Address (e.g. mc.hypixel.net)...") : trimText(g, addrInput + (focusedInput == 3 ? "_" : ""), aW - 10), px + 29 + nW, fy + 13, addrInput.isEmpty() ? ClientState.UI_TEXT_DIM : ClientState.UI_TEXT, false);
                 } else if (nHov) { focusedInput = 2; return true; }
                 else if (aHov) { focusedInput = 3; return true; }
@@ -295,20 +272,20 @@ public class SharedServerList {
                     return true;
                 }
             }
-            if (!click && formMorph.contentAlpha() > 0.2F) g.disableScissor();
+            if (!click && formExpand.contentAlpha() > 0.2F) g.disableScissor();
             listTop += 40;
-        } else if (directFormOpen || (formMorph.isVisible() && !addFormOpen)) {
+        } else if (directFormOpen || (formExpand.isActive() && !addFormOpen)) {
             int fy = listTop, fw = pw - 24;
-            int[] mr = formMorph.interpolateRect(px + 12, fy, fw, 34, 6);
+            int[] mr = formExpand.interpolateRect(px + 12, fy, fw, 34, 6);
             if (!click) {
                 g.drawGlassCard(mr[0], mr[1], mr[2], mr[3], mr[4], ClientState.getThemeCardBg(), accent);
-                if (formMorph.contentAlpha() > 0.2F) g.enableScissor(mr[0], mr[1], mr[0] + mr[2], mr[1] + mr[3]);
+                if (formExpand.contentAlpha() > 0.2F) g.enableScissor(mr[0], mr[1], mr[0] + mr[2], mr[1] + mr[3]);
             }
-            if (click || formMorph.contentAlpha() > 0.2F) {
+            if (click || formExpand.contentAlpha() > 0.2F) {
                 int dW = fw - 98;
                 boolean dHov = mx >= px + 18 && mx <= px + 18 + dW && my >= fy + 7 && my <= fy + 27;
                 if (!click) {
-                    g.drawGlassCard(px + 18, fy + 7, dW, 20, 4, ClientState.UI_INPUT, focusedInput == 4 ? accent : ClientState.getThemeBorder());
+                    inputGlow.drawInputBox(g, "sl_direct", px + 18, fy + 7, dW, 20, 4, focusedInput == 4, accent, frameDt);
                     g.text(directInput.isEmpty() ? (focusedInput == 4 ? "_" : "Direct Connect IP (e.g. play.server.net)...") : trimText(g, directInput + (focusedInput == 4 ? "_" : ""), dW - 10), px + 23, fy + 13, directInput.isEmpty() ? ClientState.UI_TEXT_DIM : ClientState.UI_TEXT, false);
                 } else if (dHov) { focusedInput = 4; return true; }
                 if (drawBtn(g, "sl_dir_go", px + fw - 68, fy + 7, 70, 20, 4, "Connect", accent, accentFg, true, mx, my, click)) {
@@ -321,7 +298,7 @@ public class SharedServerList {
                     return true;
                 }
             }
-            if (!click && formMorph.contentAlpha() > 0.2F) g.disableScissor();
+            if (!click && formExpand.contentAlpha() > 0.2F) g.disableScissor();
             int recCount = cfg.recentDirectIps.size();
             if (recCount > 0) {
                 int rx0 = px + 16, ry0 = fy + 38;
@@ -362,8 +339,6 @@ public class SharedServerList {
             g.text("No saved servers. Click '+ Server' or 'Direct' above!", px + 18, listTop + 20, ClientState.UI_TEXT_MUTED, false);
         }
 
-        int kebPopX = 0, kebPopY = 0;
-        ClientConfig.ServerEntry kebSrv = null;
         int ry = listTop - curScroll;
 
         for (int i = 0; i < shown.size(); i++) {
@@ -373,8 +348,10 @@ public class SharedServerList {
                 boolean sel = (i == selectedIdx);
                 boolean hov = mx >= px + 12 && mx <= px + 12 + rw && my >= ry && my <= ry + pushedH;
                 float ht = animHover("sc_" + s.id, hov);
+                float rSc = hoverScale.scaleFor("sr_" + s.id, hov, frameDt, 1.02F);
                 ServerPinger.PingInfo pi = ServerPinger.get(s.address);
 
+                boolean hPushed = !click && SharedAnimationEngine.HoverScaleHelper.push(g, px + 12 + rw * 0.5F, ry + rowH * 0.5F, rSc);
                 boolean fPushed = !click && rowFold.pushFold(g, px + 12, ry, rowH, i);
                 try {
                     if (!click) {
@@ -403,68 +380,42 @@ public class SharedServerList {
                     }
 
                     int btnRight = px + 12 + rw - 8;
-                    if (SharedAnimationEngine.isMenuMode("kebab")) {
-                        if (drawBtn(g, "sjoin_" + s.id, btnRight - 72, ry + 24, 46, 18, 4, "Join", accent, accentFg, true, mx, my, click)) {
-                            triggerJoin(s.name, s.address);
-                            if (!click) g.disableScissor();
-                            return true;
+                    if (drawBtn(g, "sdel_" + s.id, btnRight - 28, ry + 24, 28, 18, 4, "Del", 0xFF3B1A1E, 0xFFFFFFFF, false, mx, my, click)) {
+                        cfg.removeServer(s.id); g.removeGameServer(s.address); if (!click) g.disableScissor(); return true;
+                    }
+                    if (drawBtn(g, "sjoin_" + s.id, btnRight - 74, ry + 24, 42, 18, 4, "Join", accent, accentFg, true, mx, my, click)) {
+                        triggerJoin(s.name, s.address); if (!click) g.disableScissor(); return true;
+                    }
+                    if (drawBtn(g, "sedit_" + s.id, btnRight - 108, ry + 24, 30, 18, 4, "Edit", 0xFF1E2232, ClientState.UI_TEXT, false, mx, my, click)) {
+                        addFormOpen = true; directFormOpen = false; editingServerId = s.id; editingOrigAddr = s.address;
+                        nameInput = s.name; addrInput = s.address; focusedInput = 2; formExpand.openFrom(btnRight - 108, ry + 24, 30, 18, 4);
+                        if (!click) g.disableScissor(); return true;
+                    }
+                    if (drawBtn(g, "spin_" + s.id, btnRight - 128, ry + 24, 16, 18, 4, s.pinned ? "*" : ".", 0xFF1A1D2B, s.pinned ? accent : ClientState.UI_TEXT_DIM, false, mx, my, click)) {
+                        s.pinned = !s.pinned; cfg.save(); if (!click) g.disableScissor(); return true;
+                    }
+                    if (drawBtn(g, "sdown_" + s.id, btnRight - 148, ry + 24, 16, 18, 4, "v", 0xFF1A1D2B, ClientState.UI_TEXT_MUTED, false, mx, my, click)) {
+                        int rIdx = cfg.savedServers.indexOf(s);
+                        if (rIdx >= 0 && rIdx + 1 < cfg.savedServers.size()) {
+                            ClientConfig.ServerEntry o = cfg.savedServers.get(rIdx + 1);
+                            Collections.swap(cfg.savedServers, rIdx, rIdx + 1); cfg.save(); g.swapGameServers(s.address, o.address);
                         }
-                        int kbX = btnRight - 20, kbY = ry + 24;
-                        if (s.id.equals(rowKebabServerId)) {
-                            kebPopX = kbX; kebPopY = kbY; kebSrv = s;
-                        } else {
-                            boolean kHov = mx >= kbX && mx <= kbX + 18 && my >= kbY && my <= kbY + 18;
-                            if (!click) {
-                                g.drawGlassCard(kbX, kbY, 18, 18, 4, kHov ? 0xFF20222E : 0xFF161822, kHov ? accent : ClientState.UI_BORDER);
-                                g.drawCircleFilled(kbX + 9, kbY + 5, 1, ClientState.UI_TEXT);
-                                g.drawCircleFilled(kbX + 9, kbY + 9, 1, ClientState.UI_TEXT);
-                                g.drawCircleFilled(kbX + 9, kbY + 13, 1, ClientState.UI_TEXT);
-                            } else if (kHov) {
-                                g.playClickSound();
-                                rowKebabServerId = s.id;
-                                rowKebab.setOpen(true);
-                                return true;
-                            }
+                        if (!click) g.disableScissor(); return true;
+                    }
+                    if (drawBtn(g, "sup_" + s.id, btnRight - 168, ry + 24, 16, 18, 4, "^", 0xFF1A1D2B, ClientState.UI_TEXT_MUTED, false, mx, my, click)) {
+                        int rIdx = cfg.savedServers.indexOf(s);
+                        if (rIdx > 0) {
+                            ClientConfig.ServerEntry o = cfg.savedServers.get(rIdx - 1);
+                            Collections.swap(cfg.savedServers, rIdx, rIdx - 1); cfg.save(); g.swapGameServers(s.address, o.address);
                         }
-                    } else {
-                        if (drawBtn(g, "sdel_" + s.id, btnRight - 28, ry + 24, 28, 18, 4, "Del", 0xFF3B1A1E, 0xFFFFFFFF, false, mx, my, click)) {
-                            cfg.removeServer(s.id); g.removeGameServer(s.address); if (!click) g.disableScissor(); return true;
-                        }
-                        if (drawBtn(g, "sjoin_" + s.id, btnRight - 74, ry + 24, 42, 18, 4, "Join", accent, accentFg, true, mx, my, click)) {
-                            triggerJoin(s.name, s.address); if (!click) g.disableScissor(); return true;
-                        }
-                        if (drawBtn(g, "sedit_" + s.id, btnRight - 108, ry + 24, 30, 18, 4, "Edit", 0xFF1E2232, ClientState.UI_TEXT, false, mx, my, click)) {
-                            addFormOpen = true; directFormOpen = false; editingServerId = s.id; editingOrigAddr = s.address;
-                            nameInput = s.name; addrInput = s.address; focusedInput = 2; formMorph.openFrom(btnRight - 108, ry + 24, 30, 18, 4);
-                            if (!click) g.disableScissor(); return true;
-                        }
-                        if (drawBtn(g, "spin_" + s.id, btnRight - 128, ry + 24, 16, 18, 4, s.pinned ? "*" : ".", 0xFF1A1D2B, s.pinned ? accent : ClientState.UI_TEXT_DIM, false, mx, my, click)) {
-                            s.pinned = !s.pinned; cfg.save(); if (!click) g.disableScissor(); return true;
-                        }
-                        if (drawBtn(g, "sdown_" + s.id, btnRight - 148, ry + 24, 16, 18, 4, "v", 0xFF1A1D2B, ClientState.UI_TEXT_MUTED, false, mx, my, click)) {
-                            int rIdx = cfg.savedServers.indexOf(s);
-                            if (rIdx >= 0 && rIdx + 1 < cfg.savedServers.size()) {
-                                ClientConfig.ServerEntry o = cfg.savedServers.get(rIdx + 1);
-                                Collections.swap(cfg.savedServers, rIdx, rIdx + 1); cfg.save(); g.swapGameServers(s.address, o.address);
-                            }
-                            if (!click) g.disableScissor(); return true;
-                        }
-                        if (drawBtn(g, "sup_" + s.id, btnRight - 168, ry + 24, 16, 18, 4, "^", 0xFF1A1D2B, ClientState.UI_TEXT_MUTED, false, mx, my, click)) {
-                            int rIdx = cfg.savedServers.indexOf(s);
-                            if (rIdx > 0) {
-                                ClientConfig.ServerEntry o = cfg.savedServers.get(rIdx - 1);
-                                Collections.swap(cfg.savedServers, rIdx, rIdx - 1); cfg.save(); g.swapGameServers(s.address, o.address);
-                            }
-                            if (!click) g.disableScissor(); return true;
-                        }
-                        if (drawBtn(g, "scpy_" + s.id, btnRight - 204, ry + 24, 32, 18, 4, "Copy", 0xFF1A1D2B, ClientState.UI_TEXT_MUTED, false, mx, my, click)) {
-                            g.setClipboardText(s.address); ClientState.triggerToast("Copied " + s.address); if (!click) g.disableScissor(); return true;
-                        }
+                        if (!click) g.disableScissor(); return true;
+                    }
+                    if (drawBtn(g, "scpy_" + s.id, btnRight - 204, ry + 24, 32, 18, 4, "Copy", 0xFF1A1D2B, ClientState.UI_TEXT_MUTED, false, mx, my, click)) {
+                        g.setClipboardText(s.address); ClientState.triggerToast("Copied " + s.address); if (!click) g.disableScissor(); return true;
                     }
 
-                    if (click && hov && !rowKebab.isOpen()) {
+                    if (click && hov) {
                         g.playClickSound();
-                        rowTrail.moveTo(px + 20, ry + rowH * 0.5F, accent);
                         long nowMs = System.currentTimeMillis();
                         if (i == lastClickedIdx && (nowMs - lastClickTimeMs) < 380L) {
                             triggerJoin(s.name, s.address);
@@ -475,48 +426,14 @@ public class SharedServerList {
                     }
                 } finally {
                     if (fPushed) g.popTransform();
+                    SharedAnimationEngine.HoverScaleHelper.pop(g, hPushed);
                 }
             }
             ry += pushedH + gap;
         }
         if (!click) {
-            rowTrail.render(g);
+            SharedAnimationEngine.drawScrollBlurOverlay(g, scrollPhys.velocity(), cfg.cachedScrollPhysics, px + 10, listTop, pw - 22, listH);
             g.disableScissor();
-        }
-        if (kebSrv != null) {
-            String pick = rowKebab.renderOrClick(g, kebPopX, kebPopY, 18, 18, 118, true, mx, my, click, accent, menuRad);
-            if (!rowKebab.isOpen()) rowKebabServerId = null;
-            if (click && pick != null) {
-                if ("rk_edit".equals(pick)) {
-                    addFormOpen = true; directFormOpen = false;
-                    editingServerId = kebSrv.id; editingOrigAddr = kebSrv.address;
-                    nameInput = kebSrv.name; addrInput = kebSrv.address; focusedInput = 2;
-                    formMorph.openFrom(kebPopX - 40, kebPopY, 60, 20, 5);
-                } else if ("rk_copy".equals(pick)) {
-                    g.setClipboardText(kebSrv.address);
-                    ClientState.triggerToast("Copied " + kebSrv.address);
-                } else if ("rk_pin".equals(pick)) {
-                    kebSrv.pinned = !kebSrv.pinned; cfg.save();
-                } else if ("rk_up".equals(pick)) {
-                    int rIdx = cfg.savedServers.indexOf(kebSrv);
-                    if (rIdx > 0) {
-                        ClientConfig.ServerEntry o = cfg.savedServers.get(rIdx - 1);
-                        Collections.swap(cfg.savedServers, rIdx, rIdx - 1); cfg.save();
-                        g.swapGameServers(kebSrv.address, o.address);
-                    }
-                } else if ("rk_dn".equals(pick)) {
-                    int rIdx = cfg.savedServers.indexOf(kebSrv);
-                    if (rIdx >= 0 && rIdx + 1 < cfg.savedServers.size()) {
-                        ClientConfig.ServerEntry o = cfg.savedServers.get(rIdx + 1);
-                        Collections.swap(cfg.savedServers, rIdx, rIdx + 1); cfg.save();
-                        g.swapGameServers(kebSrv.address, o.address);
-                    }
-                } else if ("rk_del".equals(pick)) {
-                    cfg.removeServer(kebSrv.id); g.removeGameServer(kebSrv.address);
-                }
-                rowKebabServerId = null;
-                return true;
-            }
         }
         if (!click) scrollPhys.drawThumb(g, px + pw - 10, listTop, 4, listH, totalH, ClientState.UI_BORDER, accent);
         return false;
@@ -532,8 +449,12 @@ public class SharedServerList {
     private boolean drawBtn(UiBridge.UiDraw g, String id, int x, int y, int w, int h, int rad, String txt, int bg, int fg, boolean solidAccent, int mx, int my, boolean click) {
         boolean hov = mx >= x && mx <= x + w && my >= y && my <= y + h;
         if (!click) {
-            g.drawRoundedRect(x, y, w, h, rad, ClientState.lerpColor(bg, ClientState.brightenArgb(bg, solidAccent ? -20 : 18), animHover(id, hov)));
-            g.text(txt, x + (w - g.textWidth(txt)) / 2, y + (h - 7) / 2, fg, false);
+            float sc = hoverScale.scaleFor(id, hov, frameDt, 1.05F);
+            boolean p = SharedAnimationEngine.HoverScaleHelper.push(g, x + w * 0.5F, y + h * 0.5F, sc);
+            try {
+                g.drawRoundedRect(x, y, w, h, rad, ClientState.lerpColor(bg, ClientState.brightenArgb(bg, solidAccent ? -20 : 18), animHover(id, hov)));
+                g.text(txt, x + (w - g.textWidth(txt)) / 2, y + (h - 7) / 2, fg, false);
+            } finally { SharedAnimationEngine.HoverScaleHelper.pop(g, p); }
         }
         if (hov && click) { g.playClickSound(); return true; }
         return false;

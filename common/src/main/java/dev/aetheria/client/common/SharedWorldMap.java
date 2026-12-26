@@ -45,20 +45,13 @@ public class SharedWorldMap {
     private long lastDragNs = 0L;
     private boolean dragMovedSignificant = false;
 
-    private final SharedAnimationEngine.SeesawTiltState topBarSeesaw = new SharedAnimationEngine.SeesawTiltState();
-    private final SharedAnimationEngine.GooeyMenuState mapGooeyFab = new SharedAnimationEngine.GooeyMenuState();
-    private final SharedAnimationEngine.ButtonPanelMorph popupMorph = new SharedAnimationEngine.ButtonPanelMorph();
+    private final SharedAnimationEngine.CardExpandTransition popupExpand = new SharedAnimationEngine.CardExpandTransition();
+    private final SharedAnimationEngine.TextFieldGlowController inputGlow = new SharedAnimationEngine.TextFieldGlowController();
+    private final SharedAnimationEngine.HoverScaleHelper hoverScale = new SharedAnimationEngine.HoverScaleHelper();
+    private float frameDt = 0.016F;
     private final SharedCommandPalette cmdPalette = new SharedCommandPalette();
 
-    public SharedWorldMap() {
-        mapGooeyFab.setItems(Arrays.asList(
-            new SharedAnimationEngine.KebabItem("gm_wp", "+ Quick WP", "waypoints", 0xFF22D3EE),
-            new SharedAnimationEngine.KebabItem("gm_goto", "GoTo X/Z", "coords", 0xFF10B981),
-            new SharedAnimationEngine.KebabItem("gm_seed", "World Seed", "slime_chunk", 0xFFA855F7),
-            new SharedAnimationEngine.KebabItem("gm_3d", "Toggle 3D/2D", "minimap", 0xFFF59E0B),
-            new SharedAnimationEngine.KebabItem("gm_cmd", "Cmd (Ctrl+K)", "crosshair", 0xFFFFFFFF)
-        ));
-    }
+    public SharedWorldMap() {}
 
     private SharedCommandPalette.Host cmdHost(Actions actions) {
         return new SharedCommandPalette.Host() {
@@ -118,9 +111,8 @@ public class SharedWorldMap {
         float dt = Math.min(0.05F, Math.max(0.001F, (nowNs - lastFrameNs) / 1_000_000_000.0F));
         lastFrameNs = nowNs;
 
-        topBarSeesaw.step(dt);
-        mapGooeyFab.step(dt);
-        popupMorph.step(dt);
+        frameDt = dt;
+        popupExpand.step(dt);
 
         if (dragBtn < 0 && (Math.abs(inertiaVx) > 0.08 || Math.abs(inertiaVz) > 0.08)) {
             centerX += inertiaVx * dt;
@@ -300,14 +292,8 @@ public class SharedWorldMap {
             g.text(camBadge, sw - cbw - 81, sby + 5, ClientState.UI_TEXT, false);
         }
 
-        boolean showGooey = SharedAnimationEngine.isMenuMode("gooey");
-        int zShift = showGooey ? 32 : 0;
-        btn(g, sw - 48 - zShift, sby, 18, 18, "+", 0xFF161622, ClientState.UI_TEXT, mx, my, false);
-        btn(g, sw - 26 - zShift, sby, 18, 18, "-", 0xFF161622, ClientState.UI_TEXT, mx, my, false);
-
-        if (showGooey) {
-            mapGooeyFab.renderOrClick(g, sw - 22, sh - 18, 12, 10, true, mx, my, false, accent, accentFg);
-        }
+        btn(g, sw - 48, sby, 18, 18, "+", 0xFF161622, ClientState.UI_TEXT, mx, my, false);
+        btn(g, sw - 26, sby, 18, 18, "-", 0xFF161622, ClientState.UI_TEXT, mx, my, false);
 
         if (SharedChatFeatures.isShareModalOpen()) SharedChatFeatures.renderShareModal(g, d, sw, sh, mx, my);
         else if (cmdPalette.isOpen()) cmdPalette.render(g, sw, sh, mx, my, cmdHost(null));
@@ -373,29 +359,7 @@ public class SharedWorldMap {
         this.lastSw = Math.max(1, sw);
         this.lastSh = Math.max(1, sh);
         int accent = ClientState.getAccentColor(), accentFg = ClientState.getAccentFg();
-        boolean showGooey = SharedAnimationEngine.isMenuMode("gooey");
-        if (btn == 0 && showGooey) {
-            String fabPick = mapGooeyFab.renderOrClick(g, sw - 22, sh - 18, 12, 10, true, (int) mx, (int) my, true, accent, accentFg);
-            if (fabPick != null) {
-                if ("gm_wp".equals(fabPick)) {
-                    wpPopupOpen = !wpPopupOpen; seedPopupOpen = false; gotoPopupOpen = false;
-                    if (wpPopupOpen) popupMorph.openFrom(sw - 40, sh - 40, 24, 24, 12); else popupMorph.close();
-                } else if ("gm_goto".equals(fabPick)) {
-                    gotoPopupOpen = !gotoPopupOpen; wpPopupOpen = false; seedPopupOpen = false;
-                    if (gotoPopupOpen) popupMorph.openFrom(sw - 40, sh - 40, 24, 24, 12); else popupMorph.close();
-                } else if ("gm_seed".equals(fabPick)) {
-                    seedPopupOpen = !seedPopupOpen; wpPopupOpen = false; gotoPopupOpen = false;
-                    if (seedPopupOpen) { seedInputBuf = ClientConfig.get().getWorldSeed(d.worldKey()); popupMorph.openFrom(sw - 40, sh - 40, 24, 24, 12); }
-                    else popupMorph.close();
-                } else if ("gm_3d".equals(fabPick)) {
-                    dioramaPolicy = (dioramaPolicy + 1) % 3;
-                    if (dioramaPolicy == 1) { camPitch = DIORAMA_DEFAULT_PITCH; camDist = DIORAMA_DEFAULT_DIST; }
-                } else if ("gm_cmd".equals(fabPick)) {
-                    cmdPalette.toggle();
-                }
-                return true;
-            }
-        }
+
 
         boolean render3d = g.supports3dDiorama() && dioramaBlend > 0.03F;
         double effPitch = 89.5 - (89.5 - smoothCamPitch) * dioramaBlend;
@@ -405,9 +369,8 @@ public class SharedWorldMap {
             return true;
         }
         int sby = sh - 24;
-        int zShift = showGooey ? 32 : 0;
-        if (btn == 0 && btn(g, sw - 48 - zShift, sby, 18, 18, "+", 0, 0, (int) mx, (int) my, true)) { mouseScrolled(g, 1.0); return true; }
-        if (btn == 0 && btn(g, sw - 26 - zShift, sby, 18, 18, "-", 0, 0, (int) mx, (int) my, true)) { mouseScrolled(g, -1.0); return true; }
+        if (btn == 0 && btn(g, sw - 48, sby, 18, 18, "+", 0, 0, (int) mx, (int) my, true)) { mouseScrolled(g, 1.0); return true; }
+        if (btn == 0 && btn(g, sw - 26, sby, 18, 18, "-", 0, 0, (int) mx, (int) my, true)) { mouseScrolled(g, -1.0); return true; }
         if (btn == 0 && wpPopupOpen && drawOrHandleQuickWpBar(g, d, sw, (int) mx, (int) my, true, accent, accentFg)) {
             return true;
         }
@@ -459,7 +422,7 @@ public class SharedWorldMap {
         wpPopupOpen = false; gotoPopupOpen = false;
         seedPopupOpen = false;
         bgSlotPopupOpen = false;
-        popupMorph.close();
+        popupExpand.close();
         dragBtn = btn;
         dragMovedSignificant = false;
         dragStartMx = mx; dragStartMy = my;
@@ -582,7 +545,7 @@ public class SharedWorldMap {
         if ((ctrlDown && keyCode == 75) || cmdPalette.isOpen()) {
             return cmdPalette.keyPressed(keyCode, ctrlDown, g, cmdHost(actions));
         }
-        if (wpPopupOpen || seedPopupOpen || gotoPopupOpen) return false;
+        if (wpPopupOpen || seedPopupOpen || gotoPopupOpen || SharedChatFeatures.isShareModalOpen()) return false;
         double panStep = Math.max(2.0, camDist * 0.14);
         double yr = Math.toRadians(camYaw);
         double fwdX = Math.sin(yr), fwdZ = -Math.cos(yr);
@@ -605,27 +568,27 @@ public class SharedWorldMap {
         if (cmdPalette.isOpen()) return cmdPalette.keyPressed(isEscape ? 256 : (isBackspace ? 259 : (isEnter ? 257 : 0)), false, g, cmdHost(null));
         if (SharedChatFeatures.isShareModalOpen()) return SharedChatFeatures.keyPressedShareModal(isBackspace, isEscape, isEnter, g);
         if (gotoPopupOpen) {
-            if (isEscape) { gotoPopupOpen = false; popupMorph.close(); return true; }
+            if (isEscape) { gotoPopupOpen = false; popupExpand.close(); return true; }
             if (isBackspace && gotoInputBuf.length() > 0) { gotoInputBuf = gotoInputBuf.substring(0, gotoInputBuf.length() - 1); return true; }
             if (isEnter) { applyGotoCoords(); return true; }
             return true;
         }
         if (seedPopupOpen) {
-            if (isEscape) { seedPopupOpen = false; popupMorph.close(); return true; }
+            if (isEscape) { seedPopupOpen = false; popupExpand.close(); return true; }
             if (isBackspace && seedInputBuf.length() > 0) { seedInputBuf = seedInputBuf.substring(0, seedInputBuf.length() - 1); return true; }
             if (isEnter) {
                 ClientConfig.get().setWorldSeed(d.worldKey(), seedInputBuf.trim());
-                seedPopupOpen = false; popupMorph.close();
+                seedPopupOpen = false; popupExpand.close();
                 return true;
             }
             return true;
         }
         if (!wpPopupOpen) return false;
-        if (isEscape) { wpPopupOpen = false; popupMorph.close(); return true; }
+        if (isEscape) { wpPopupOpen = false; popupExpand.close(); return true; }
         if (isBackspace && quickWpName.length() > 0) { quickWpName = quickWpName.substring(0, quickWpName.length() - 1); return true; }
         if (isEnter && d.hasWorld()) {
             ClientConfig.get().addWaypointAt(quickWpName.trim(), d.x(), d.y(), d.z(), d.dimensionId(), d.worldKey());
-            quickWpName = ""; wpPopupOpen = false; popupMorph.close(); return true;
+            quickWpName = ""; wpPopupOpen = false; popupExpand.close(); return true;
         }
         return true;
     }
@@ -650,28 +613,28 @@ public class SharedWorldMap {
                 centerX = Double.parseDouble(parts[0]);
                 centerZ = Double.parseDouble(parts.length >= 3 ? parts[2] : parts[1]);
                 inertiaVx = 0.0; inertiaVz = 0.0;
-                gotoPopupOpen = false; popupMorph.close();
+                gotoPopupOpen = false; popupExpand.close();
             } catch (Exception ignored) {}
         }
     }
 
     private boolean drawOrHandleGotoBar(UiBridge.UiDraw g, int sw, int mx, int my, boolean click, int accent, int accentFg) {
         int pw = Math.min(340, sw - 20), px = (sw - pw) / 2, py = 36, ph = 38;
-        int[] mr = popupMorph.isVisible() ? popupMorph.interpolateRect(px, py, pw, ph, 8) : new int[]{px, py, pw, ph, 8};
+        int[] mr = popupExpand.isActive() ? popupExpand.interpolateRect(px, py, pw, ph, 8) : new int[]{px, py, pw, ph, 8};
         if (click && (mx < px || mx > px + pw || my < py || my > py + ph)) return false;
         if (!click) {
             g.drawGlassCard(mr[0], mr[1], mr[2], mr[3], mr[4], 0xEC101018, accent);
-            if (popupMorph.contentAlpha() < 0.25F) return false;
+            if (popupExpand.contentAlpha() < 0.25F) return false;
             g.enableScissor(mr[0], mr[1], mr[0] + mr[2], mr[1] + mr[3]);
         }
         int inW = pw - 104;
         if (!click) {
-            g.drawGlassCard(px + 8, py + 9, inW, 20, 5, ClientState.UI_INPUT, accent);
+            inputGlow.drawInputBox(g, "wm_goto", px + 8, py + 9, inW, 20, 5, true, accent, frameDt);
             String shown = gotoInputBuf.isEmpty() ? "Enter X Z (e.g. 0 0)..." : (gotoInputBuf + "_");
             g.text(shown, px + 14, py + 15, gotoInputBuf.isEmpty() ? ClientState.UI_TEXT_DIM : ClientState.UI_TEXT, false);
         }
         if (btn(g, px + 12 + inW, py + 9, 40, 20, "0,0", 0xFF1E1E28, ClientState.UI_TEXT, mx, my, click)) {
-            centerX = 0.0; centerZ = 0.0; inertiaVx = 0.0; inertiaVz = 0.0; gotoPopupOpen = false; popupMorph.close(); if (!click) g.disableScissor(); return true;
+            centerX = 0.0; centerZ = 0.0; inertiaVx = 0.0; inertiaVz = 0.0; gotoPopupOpen = false; popupExpand.close(); if (!click) g.disableScissor(); return true;
         }
         if (btn(g, px + 56 + inW, py + 9, 40, 20, "Go", accent, accentFg, mx, my, click)) {
             applyGotoCoords(); if (!click) g.disableScissor(); return true;
@@ -747,17 +710,17 @@ public class SharedWorldMap {
 
     private boolean drawOrHandleSeedBar(UiBridge.UiDraw g, UiBridge.HudData d, int sw, int mx, int my, boolean click, int accent, int accentFg) {
         int pw = Math.min(440, sw - 20), px = (sw - pw) / 2, py = 36, ph = 38;
-        int[] mr = popupMorph.isVisible() ? popupMorph.interpolateRect(px, py, pw, ph, 8) : new int[]{px, py, pw, ph, 8};
+        int[] mr = popupExpand.isActive() ? popupExpand.interpolateRect(px, py, pw, ph, 8) : new int[]{px, py, pw, ph, 8};
         if (click && (mx < px || mx > px + pw || my < py || my > py + ph)) return false;
         if (!click) {
             g.drawGlassCard(mr[0], mr[1], mr[2], mr[3], mr[4], 0xEC101018, accent);
-            if (popupMorph.contentAlpha() < 0.25F) return false;
+            if (popupExpand.contentAlpha() < 0.25F) return false;
             g.enableScissor(mr[0], mr[1], mr[0] + mr[2], mr[1] + mr[3]);
         }
 
         int inW = pw - 166;
         if (!click) {
-            g.drawGlassCard(px + 8, py + 9, inW, 20, 5, ClientState.UI_INPUT, accent);
+            inputGlow.drawInputBox(g, "wm_seed", px + 8, py + 9, inW, 20, 5, true, accent, frameDt);
             String shown = seedInputBuf.isEmpty() ? "Type multiplayer seed (numeric or text)..." : (seedInputBuf + "_");
             g.text(shown, px + 14, py + 15, seedInputBuf.isEmpty() ? ClientState.UI_TEXT_DIM : ClientState.UI_TEXT, false);
         }
@@ -769,14 +732,14 @@ public class SharedWorldMap {
         }
         if (btn(g, px + 60 + inW, py + 9, 48, 20, "Apply", accent, accentFg, mx, my, click)) {
             ClientConfig.get().setWorldSeed(d.worldKey(), seedInputBuf.trim());
-            seedPopupOpen = false; popupMorph.close();
+            seedPopupOpen = false; popupExpand.close();
             if (!click) g.disableScissor();
             return true;
         }
         if (btn(g, px + 112 + inW, py + 9, 46, 20, "Clear", 0xFF3B1A1E, 0xFFFFFFFF, mx, my, click)) {
             seedInputBuf = "";
             ClientConfig.get().setWorldSeed(d.worldKey(), "");
-            seedPopupOpen = false; popupMorph.close();
+            seedPopupOpen = false; popupExpand.close();
             if (!click) g.disableScissor();
             return true;
         }
@@ -786,23 +749,23 @@ public class SharedWorldMap {
 
     private boolean drawOrHandleQuickWpBar(UiBridge.UiDraw g, UiBridge.HudData d, int sw, int mx, int my, boolean click, int accent, int accentFg) {
         int pw = Math.min(430, sw - 20), px = (sw - pw) / 2, py = 36, ph = 46;
-        int[] mr = popupMorph.isVisible() ? popupMorph.interpolateRect(px, py, pw, ph, 8) : new int[]{px, py, pw, ph, 8};
+        int[] mr = popupExpand.isActive() ? popupExpand.interpolateRect(px, py, pw, ph, 8) : new int[]{px, py, pw, ph, 8};
         if (click && (mx < px || mx > px + pw || my < py || my > py + ph)) return false;
         if (!click) {
             g.drawGlassCard(mr[0], mr[1], mr[2], mr[3], mr[4], 0xEC101018, accent);
-            if (popupMorph.contentAlpha() < 0.25F) return false;
+            if (popupExpand.contentAlpha() < 0.25F) return false;
             g.enableScissor(mr[0], mr[1], mr[0] + mr[2], mr[1] + mr[3]);
         }
 
         int inW = pw - 166;
         if (!click) {
-            g.drawGlassCard(px + 8, py + 6, inW, 18, 5, ClientState.UI_INPUT, accent);
+            inputGlow.drawInputBox(g, "wm_qwp", px + 8, py + 6, inW, 18, 5, true, accent, frameDt);
             g.text(quickWpName.isEmpty() ? "Type quick waypoint name..." : (quickWpName + "_"), px + 14, py + 11, quickWpName.isEmpty() ? ClientState.UI_TEXT_DIM : ClientState.UI_TEXT, false);
         }
         if (btn(g, px + 12 + inW, py + 6, 70, 18, "At Player", accent, accentFg, mx, my, click)) {
             if (d.hasWorld()) {
                 ClientConfig.get().addWaypointAt(quickWpName.trim(), d.x(), d.y(), d.z(), d.dimensionId(), d.worldKey());
-                quickWpName = ""; wpPopupOpen = false; popupMorph.close();
+                quickWpName = ""; wpPopupOpen = false; popupExpand.close();
             }
             if (!click) g.disableScissor();
             return true;
@@ -812,7 +775,7 @@ public class SharedWorldMap {
                 int wx = (int) Math.round(centerX), wz = (int) Math.round(centerZ);
                 int wy = g.getSurfaceYAt(wx, wz, d.y());
                 ClientConfig.get().addWaypointAt(quickWpName.trim(), wx, wy, wz, d.dimensionId(), d.worldKey());
-                quickWpName = ""; wpPopupOpen = false; popupMorph.close();
+                quickWpName = ""; wpPopupOpen = false; popupExpand.close();
             }
             if (!click) g.disableScissor();
             return true;
@@ -828,129 +791,130 @@ public class SharedWorldMap {
     }
 
     private boolean drawOrHandleTopBar(UiBridge.UiDraw g, UiBridge.HudData d, int sw, int sh, int mx, int my, boolean click, Actions actions, int accent, int accentFg, boolean render3d, int[] hoveredBlock) {
-        int barW = Math.min(835, sw - 12), bx = (sw - barW) / 2, by = 8, bh = 24;
+        int barW = Math.min(860, sw - 12), bx = (sw - barW) / 2, by = 8, bh = 24;
         if (click && (mx < bx || mx > bx + barW || my < by || my > by + bh)) return false;
 
-        boolean tilt = !click && topBarSeesaw.push(g, bx + barW * 0.5F, by + bh * 0.5F);
-        try {
-            ClientConfig cfg = ClientConfig.get();
-            int curWx = (render3d && hoveredBlock != null) ? hoveredBlock[0] : (int) Math.round(centerX + (mx - sw * 0.5) * blocksPerPx);
-            int curWz = (render3d && hoveredBlock != null) ? hoveredBlock[2] : (int) Math.round(centerZ + (my - sh * 0.5) * blocksPerPx);
-            String coordStr = (render3d && hoveredBlock != null) ? ("X:" + curWx + " Y:" + hoveredBlock[1] + " Z:" + curWz) : ("X:" + curWx + " Z:" + curWz);
+        ClientConfig cfg = ClientConfig.get();
+        int curWx = (render3d && hoveredBlock != null) ? hoveredBlock[0] : (int) Math.round(centerX + (mx - sw * 0.5) * blocksPerPx);
+        int curWz = (render3d && hoveredBlock != null) ? hoveredBlock[2] : (int) Math.round(centerZ + (my - sh * 0.5) * blocksPerPx);
+        String coordStr = (render3d && hoveredBlock != null) ? ("X:" + curWx + " Y:" + hoveredBlock[1] + " Z:" + curWz) : ("X:" + curWx + " Z:" + curWz);
 
-            int btnsWidth = g.supports3dDiorama() ? (render3d ? (cutawayEnabled ? 748 : 708) : 538) : 494;
-            if (!click) {
-                g.drawGlassCard(bx, by, barW, bh, 8, 0xDC09090B, ClientState.UI_BORDER);
+        int btnsWidth = g.supports3dDiorama() ? (render3d ? (cutawayEnabled ? 778 : 738) : 570) : 526;
+        if (!click) {
+            g.drawGlassCard(bx, by, barW, bh, 8, 0xDC09090B, ClientState.UI_BORDER);
+            if (barW > btnsWidth + 36) {
                 String info = (render3d ? "3D " : "MAP ") + coordStr + " [" + ClientState.getActiveSeedMode() + "]";
-                int maxInfoW = Math.max(40, barW - btnsWidth);
+                int maxInfoW = Math.max(30, barW - btnsWidth);
                 while (info.length() > 6 && g.textWidth(info) > maxInfoW) info = info.substring(0, info.length() - 1);
                 g.text(info, bx + 9, by + 8, ClientState.UI_TEXT_MUTED, false);
             }
+        }
 
-            int rx = bx + barW - 6, y0 = by + 4;
-            if (btn(g, rx - 34, y0, 34, 16, "Close", 0xFF3B1A1E, 0xFFFFFFFF, mx, my, click)) { topBarSeesaw.tap(mx, bx + barW * 0.5F, barW * 0.5F); if (actions != null) actions.closeMap(); return true; }
-            rx -= 37;
-            if (btn(g, rx - 26, y0, 26, 16, "Cfg", 0xFF1E1E28, ClientState.UI_TEXT, mx, my, click)) { topBarSeesaw.tap(mx, bx + barW * 0.5F, barW * 0.5F); if (actions != null) actions.openMinimapSettings(); return true; }
-            rx -= 29;
-            if (btn(g, rx - 42, y0, 42, 16, "Center", accent, accentFg, mx, my, click)) {
-                topBarSeesaw.tap(mx, bx + barW * 0.5F, barW * 0.5F);
-                if (d.hasWorld()) {
-                    centerX = d.posX(); centerZ = d.posZ();
-                    inertiaVx = 0.0; inertiaVz = 0.0;
-                    camPitch = DIORAMA_DEFAULT_PITCH;
-                    camDist = DIORAMA_DEFAULT_DIST;
-                    camYaw = (d.yaw() + 180.0) % 360.0;
-                }
+        int rx = bx + barW - 6, y0 = by + 4, minRx = bx + 6;
+        if (rx - 34 >= minRx && btn(g, rx - 34, y0, 34, 16, "Close", 0xFF3B1A1E, 0xFFFFFFFF, mx, my, click)) { if (actions != null) actions.closeMap(); return true; }
+        rx -= 37;
+        if (rx - 26 >= minRx && btn(g, rx - 26, y0, 26, 16, "Cfg", 0xFF1E1E28, ClientState.UI_TEXT, mx, my, click)) { if (actions != null) actions.openMinimapSettings(); return true; }
+        rx -= 29;
+        if (rx - 42 >= minRx && btn(g, rx - 42, y0, 42, 16, "Center", accent, accentFg, mx, my, click)) {
+            if (d.hasWorld()) {
+                centerX = d.posX(); centerZ = d.posZ();
+                inertiaVx = 0.0; inertiaVz = 0.0;
+                camPitch = DIORAMA_DEFAULT_PITCH;
+                camDist = DIORAMA_DEFAULT_DIST;
+                camYaw = (d.yaw() + 180.0) % 360.0;
+            }
+            return true;
+        }
+        rx -= 45;
+        if (rx - 34 >= minRx && btn(g, rx - 34, y0, 34, 16, "GoTo", gotoPopupOpen ? accent : 0xFF1E293B, gotoPopupOpen ? accentFg : ClientState.UI_TEXT, mx, my, click)) {
+            gotoPopupOpen = !gotoPopupOpen;
+            if (gotoPopupOpen) { wpPopupOpen = false; seedPopupOpen = false; popupExpand.openFrom(rx - 34, y0, 34, 16, 5); }
+            else popupExpand.close();
+            return true;
+        }
+        rx -= 37;
+        if (g.supports3dDiorama()) {
+            String dLbl = dioramaPolicy == 1 ? "3D:ON" : (dioramaPolicy == 2 ? "2D" : "3D:Auto");
+            if (rx - 46 >= minRx && btn(g, rx - 46, y0, 46, 16, dLbl, (render3d || dioramaPolicy == 1) ? accent : 0xFF1A1A24, (render3d || dioramaPolicy == 1) ? accentFg : ClientState.UI_TEXT_MUTED, mx, my, click)) {
+                dioramaPolicy = (dioramaPolicy + 1) % 3;
+                if (dioramaPolicy == 1) { camPitch = DIORAMA_DEFAULT_PITCH; camDist = DIORAMA_DEFAULT_DIST; }
                 return true;
             }
-            rx -= 45;
-            if (g.supports3dDiorama()) {
-                String dLbl = dioramaPolicy == 1 ? "3D:ON" : (dioramaPolicy == 2 ? "2D" : "3D:Auto");
-                if (btn(g, rx - 46, y0, 46, 16, dLbl, (render3d || dioramaPolicy == 1) ? accent : 0xFF1A1A24, (render3d || dioramaPolicy == 1) ? accentFg : ClientState.UI_TEXT_MUTED, mx, my, click)) {
-                    topBarSeesaw.tap(mx, bx + barW * 0.5F, barW * 0.5F);
-                    dioramaPolicy = (dioramaPolicy + 1) % 3;
-                    if (dioramaPolicy == 1) {
-                        camPitch = DIORAMA_DEFAULT_PITCH;
-                        camDist = DIORAMA_DEFAULT_DIST;
+            rx -= 49;
+            if (render3d) {
+                boolean flash = System.currentTimeMillis() < bgSavedFlashUntilMs;
+                String sbTxt = flash ? bgSavedFlashText : "Set BG";
+                if (rx - 54 >= minRx && btn(g, rx - 54, y0, 54, 16, sbTxt, flash ? 0xFF10B981 : (bgSlotPopupOpen ? accent : 0xFF1F2937), flash ? 0xFF042F2E : (bgSlotPopupOpen ? accentFg : ClientState.UI_TEXT), mx, my, click)) {
+                    double ePitch = 89.5 - (89.5 - smoothCamPitch) * dioramaBlend;
+                    String autoName = d.dimensionId().replace("minecraft:", "") + " (" + (int) Math.round(smoothCx) + ", " + (int) Math.round(smoothCz) + ")";
+                    int savedSlot = g.saveDioramaAsTitleBg(-1, autoName, smoothCx, smoothTargetY, smoothCz, smoothCamYaw, ePitch, smoothCamDist, lightMode);
+                    if (savedSlot >= 0) {
+                        bgSavedFlashText = "BG #" + (savedSlot + 1) + "!";
+                        bgSavedFlashUntilMs = System.currentTimeMillis() + 2200L;
+                    } else {
+                        bgSlotPopupOpen = true; wpPopupOpen = false; seedPopupOpen = false;
                     }
                     return true;
                 }
-                rx -= 49;
-                if (render3d) {
-                    boolean flash = System.currentTimeMillis() < bgSavedFlashUntilMs;
-                    String sbTxt = flash ? bgSavedFlashText : "Set BG";
-                    if (btn(g, rx - 58, y0, 58, 16, sbTxt, flash ? 0xFF10B981 : (bgSlotPopupOpen ? accent : 0xFF1F2937), flash ? 0xFF042F2E : (bgSlotPopupOpen ? accentFg : ClientState.UI_TEXT), mx, my, click)) {
-                        topBarSeesaw.tap(mx, bx + barW * 0.5F, barW * 0.5F);
-                        double ePitch = 89.5 - (89.5 - smoothCamPitch) * dioramaBlend;
-                        String autoName = d.dimensionId().replace("minecraft:", "") + " (" + (int) Math.round(smoothCx) + ", " + (int) Math.round(smoothCz) + ")";
-                        int savedSlot = g.saveDioramaAsTitleBg(-1, autoName, smoothCx, smoothTargetY, smoothCz, smoothCamYaw, ePitch, smoothCamDist, lightMode);
-                        if (savedSlot >= 0) {
-                            bgSavedFlashText = "BG #" + (savedSlot + 1) + "!";
-                            bgSavedFlashUntilMs = System.currentTimeMillis() + 2200L;
-                        } else {
-                            bgSlotPopupOpen = true; wpPopupOpen = false; seedPopupOpen = false;
-                        }
-                        return true;
-                    }
-                    rx -= 61;
-                    if (cutawayEnabled) {
-                        if (btn(g, rx - 18, y0, 18, 16, "+", 0xFF1C2333, ClientState.UI_TEXT, mx, my, click)) { cutawayY = Math.min(256, cutawayY + 4); return true; }
-                        rx -= 20;
-                        if (btn(g, rx - 18, y0, 18, 16, "-", 0xFF1C2333, ClientState.UI_TEXT, mx, my, click)) { cutawayY = Math.max(-64, cutawayY - 4); return true; }
-                        rx -= 20;
-                    }
-                    String cutLbl = cutawayEnabled ? ("Y:" + cutawayY) : "Slice";
-                    if (btn(g, rx - 42, y0, 42, 16, cutLbl, cutawayEnabled ? accent : 0xFF1C2333, cutawayEnabled ? accentFg : ClientState.UI_TEXT, mx, my, click)) {
-                        cutawayEnabled = !cutawayEnabled;
-                        if (cutawayEnabled && d.hasWorld()) cutawayY = d.y() + 8;
-                        return true;
-                    }
-                    rx -= 45;
-                    if (btn(g, rx - 48, y0, 48, 16, LIGHT_LABELS[lightMode], 0xFF1C2333, ClientState.UI_TEXT, mx, my, click)) {
-                        lightMode = (lightMode + 1) % LIGHT_LABELS.length;
-                        return true;
-                    }
-                    rx -= 51;
+                rx -= 57;
+                if (cutawayEnabled) {
+                    if (rx - 18 >= minRx && btn(g, rx - 18, y0, 18, 16, "+", 0xFF1C2333, ClientState.UI_TEXT, mx, my, click)) { cutawayY = Math.min(256, cutawayY + 4); return true; }
+                    rx -= 20;
+                    if (rx - 18 >= minRx && btn(g, rx - 18, y0, 18, 16, "-", 0xFF1C2333, ClientState.UI_TEXT, mx, my, click)) { cutawayY = Math.max(-64, cutawayY - 4); return true; }
+                    rx -= 20;
                 }
+                String cutLbl = cutawayEnabled ? ("Y:" + cutawayY) : "Slice";
+                if (rx - 40 >= minRx && btn(g, rx - 40, y0, 40, 16, cutLbl, cutawayEnabled ? accent : 0xFF1C2333, cutawayEnabled ? accentFg : ClientState.UI_TEXT, mx, my, click)) {
+                    cutawayEnabled = !cutawayEnabled;
+                    if (cutawayEnabled && d.hasWorld()) cutawayY = d.y() + 8;
+                    return true;
+                }
+                rx -= 43;
+                if (rx - 46 >= minRx && btn(g, rx - 46, y0, 46, 16, LIGHT_LABELS[lightMode], 0xFF1C2333, ClientState.UI_TEXT, mx, my, click)) {
+                    lightMode = (lightMode + 1) % LIGHT_LABELS.length;
+                    return true;
+                }
+                rx -= 49;
             }
-            if (btn(g, rx - 36, y0, 36, 16, "Seed", seedPopupOpen ? accent : 0xFF1E293B, seedPopupOpen ? accentFg : ClientState.UI_TEXT, mx, my, click)) {
-                topBarSeesaw.tap(mx, bx + barW * 0.5F, barW * 0.5F);
-                seedPopupOpen = !seedPopupOpen;
-                if (seedPopupOpen) { wpPopupOpen = false; gotoPopupOpen = false; seedInputBuf = cfg.getWorldSeed(d.worldKey()); popupMorph.openFrom(rx - 36, y0, 36, 16, 5); }
-                else popupMorph.close();
-                return true;
-            }
-            rx -= 39;
-            if (btn(g, rx - 34, y0, 34, 16, "+ WP", wpPopupOpen ? accent : 0xFF1E293B, wpPopupOpen ? accentFg : ClientState.UI_TEXT, mx, my, click)) {
-                topBarSeesaw.tap(mx, bx + barW * 0.5F, barW * 0.5F);
-                wpPopupOpen = !wpPopupOpen;
-                if (wpPopupOpen) { seedPopupOpen = false; gotoPopupOpen = false; popupMorph.openFrom(rx - 34, y0, 34, 16, 5); }
-                else popupMorph.close();
-                return true;
-            }
-            rx -= 37;
-            boolean slimeOn = cfg.getBool("minimap_slime", false);
-            if (btn(g, rx - 44, y0, 44, 16, "Slm:" + (slimeOn ? "ON" : "OFF"), slimeOn ? 0xFF163B25 : 0xFF1A1A24, slimeOn ? 0xFF4ADE80 : ClientState.UI_TEXT_DIM, mx, my, click)) { cfg.setOption("minimap_slime", Boolean.valueOf(!slimeOn)); return true; }
-            rx -= 47;
-            boolean gridOn = cfg.getBool("worldmap_chunk_grid", false);
-            if (btn(g, rx - 46, y0, 46, 16, "Grid:" + (gridOn ? "ON" : "OFF"), gridOn ? ClientState.withAlpha(accent, 45) : 0xFF1A1A24, gridOn ? ClientState.UI_TEXT : ClientState.UI_TEXT_DIM, mx, my, click)) { cfg.setOption("worldmap_chunk_grid", Boolean.valueOf(!gridOn)); return true; }
-            rx -= 49;
-            boolean hideLoot = cfg.getBool("minimap_hide_looted", false);
-            if (btn(g, rx - 48, y0, 48, 16, hideLoot ? "Loot:Hid" : "Loot:Shw", hideLoot ? 0xFF2B181E : 0xFF1A1A24, ClientState.UI_TEXT_MUTED, mx, my, click)) { cfg.setOption("minimap_hide_looted", Boolean.valueOf(!hideLoot)); return true; }
-            rx -= 51;
-            boolean stOn = cfg.getBool("minimap_structures", true);
-            if (btn(g, rx - 44, y0, 44, 16, "Str:" + (stOn ? "ON" : "OFF"), stOn ? 0xFF162C25 : 0xFF1A1A24, stOn ? 0xFF6EE7B7 : ClientState.UI_TEXT_DIM, mx, my, click)) { cfg.setOption("minimap_structures", Boolean.valueOf(!stOn)); return true; }
-            rx -= 47;
-            if (btn(g, rx - 40, y0, 40, 16, "WP:" + (showWaypoints ? "ON" : "OFF"), showWaypoints ? ClientState.withAlpha(accent, 45) : 0xFF1A1A24, ClientState.UI_TEXT, mx, my, click)) { showWaypoints = !showWaypoints; return true; }
-            return false;
-        } finally {
-            topBarSeesaw.pop(g, tilt);
         }
+        if (rx - 36 >= minRx && btn(g, rx - 36, y0, 36, 16, "Seed", seedPopupOpen ? accent : 0xFF1E293B, seedPopupOpen ? accentFg : ClientState.UI_TEXT, mx, my, click)) {
+            seedPopupOpen = !seedPopupOpen;
+            if (seedPopupOpen) { wpPopupOpen = false; gotoPopupOpen = false; seedInputBuf = cfg.getWorldSeed(d.worldKey()); popupExpand.openFrom(rx - 36, y0, 36, 16, 5); }
+            else popupExpand.close();
+            return true;
+        }
+        rx -= 39;
+        if (rx - 34 >= minRx && btn(g, rx - 34, y0, 34, 16, "+ WP", wpPopupOpen ? accent : 0xFF1E293B, wpPopupOpen ? accentFg : ClientState.UI_TEXT, mx, my, click)) {
+            wpPopupOpen = !wpPopupOpen;
+            if (wpPopupOpen) { seedPopupOpen = false; gotoPopupOpen = false; popupExpand.openFrom(rx - 34, y0, 34, 16, 5); }
+            else popupExpand.close();
+            return true;
+        }
+        rx -= 37;
+        boolean slimeOn = cfg.getBool("minimap_slime", false);
+        if (rx - 44 >= minRx && btn(g, rx - 44, y0, 44, 16, "Slm:" + (slimeOn ? "ON" : "OFF"), slimeOn ? 0xFF163B25 : 0xFF1A1A24, slimeOn ? 0xFF4ADE80 : ClientState.UI_TEXT_DIM, mx, my, click)) { cfg.setOption("minimap_slime", Boolean.valueOf(!slimeOn)); return true; }
+        rx -= 47;
+        boolean gridOn = cfg.getBool("worldmap_chunk_grid", false);
+        if (rx - 46 >= minRx && btn(g, rx - 46, y0, 46, 16, "Grid:" + (gridOn ? "ON" : "OFF"), gridOn ? ClientState.withAlpha(accent, 45) : 0xFF1A1A24, gridOn ? ClientState.UI_TEXT : ClientState.UI_TEXT_DIM, mx, my, click)) { cfg.setOption("worldmap_chunk_grid", Boolean.valueOf(!gridOn)); return true; }
+        rx -= 49;
+        boolean hideLoot = cfg.getBool("minimap_hide_looted", false);
+        if (rx - 48 >= minRx && btn(g, rx - 48, y0, 48, 16, hideLoot ? "Loot:Hid" : "Loot:Shw", hideLoot ? 0xFF2B181E : 0xFF1A1A24, ClientState.UI_TEXT_MUTED, mx, my, click)) { cfg.setOption("minimap_hide_looted", Boolean.valueOf(!hideLoot)); return true; }
+        rx -= 51;
+        boolean stOn = cfg.getBool("minimap_structures", true);
+        if (rx - 44 >= minRx && btn(g, rx - 44, y0, 44, 16, "Str:" + (stOn ? "ON" : "OFF"), stOn ? 0xFF162C25 : 0xFF1A1A24, stOn ? 0xFF6EE7B7 : ClientState.UI_TEXT_DIM, mx, my, click)) { cfg.setOption("minimap_structures", Boolean.valueOf(!stOn)); return true; }
+        rx -= 47;
+        if (rx - 40 >= minRx && btn(g, rx - 40, y0, 40, 16, "WP:" + (showWaypoints ? "ON" : "OFF"), showWaypoints ? ClientState.withAlpha(accent, 45) : 0xFF1A1A24, ClientState.UI_TEXT, mx, my, click)) { showWaypoints = !showWaypoints; return true; }
+        return false;
     }
 
     private boolean btn(UiBridge.UiDraw g, int x, int y, int w, int h, String txt, int bg, int fg, int mx, int my, boolean click) {
         boolean hov = mx >= x && mx <= x + w && my >= y && my <= y + h;
-        if (!click) { g.drawGlassCard(x, y, w, h, 5, hov ? ClientState.brightenArgb(bg, 18) : bg, ClientState.UI_BORDER); g.text(txt, x + (w - g.textWidth(txt)) / 2, y + 4, fg, false); }
+        if (!click) {
+            float sc = hoverScale.scaleFor("wmb_" + txt + "_" + x, hov, frameDt, 1.05F);
+            boolean p = SharedAnimationEngine.HoverScaleHelper.push(g, x + w * 0.5F, y + h * 0.5F, sc);
+            try { g.drawGlassCard(x, y, w, h, 5, hov ? ClientState.brightenArgb(bg, 18) : bg, ClientState.UI_BORDER); g.text(txt, x + (w - g.textWidth(txt)) / 2, y + 4, fg, false); }
+            finally { SharedAnimationEngine.HoverScaleHelper.pop(g, p); }
+        }
         if (hov && click) { g.playClickSound(); return true; }
         return false;
     }
