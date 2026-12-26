@@ -160,10 +160,13 @@ public final class SharedChatFeatures {
         boolean sHov = mx >= px + 12 && mx <= px + 12 + inW && my >= sy && my <= sy + 20;
         if (!click) {
             shareInputGlow.drawInputBox(g, "share_search", px + 12, sy, inW, 20, 5, shareSearchFocused, accent, shareFrameDt);
-            String disp = shareSearch.isEmpty() ? (shareSearchFocused ? "_" : "Filter players (or type username)...") : (shareSearch + (shareSearchFocused ? "_" : ""));
-            g.text(trim(g, disp, inW - 12), px + 18, sy + 6, shareSearch.isEmpty() && !shareSearchFocused ? ClientState.UI_TEXT_DIM : ClientState.UI_TEXT, false);
+            String disp = shareSearch.isEmpty() ? (shareSearchFocused ? "_" : "Search online players (or type username)...") : (shareSearch + (shareSearchFocused ? "_" : ""));
+            g.text(trim(g, disp, inW - 24), px + 18, sy + 6, shareSearch.isEmpty() && !shareSearchFocused ? ClientState.UI_TEXT_DIM : ClientState.UI_TEXT, false);
+            if (!shareSearch.isEmpty()) g.drawVectorGlyph("glyph_cross", px + 12 + inW - 9.0F, sy + 10.0F, 7.0F, 0.0F, ClientState.UI_TEXT_MUTED);
         } else if (sHov) {
-            g.playClickSound(); shareSearchFocused = true; return true;
+            g.playClickSound();
+            if (!shareSearch.isEmpty() && mx >= px + 12 + inW - 18) { shareSearch = ""; sharePlayerScroll.reset(); }
+            shareSearchFocused = true; return true;
         } else {
             shareSearchFocused = false;
         }
@@ -175,8 +178,9 @@ public final class SharedChatFeatures {
         List<String> players = new ArrayList<String>();
         String self = g.currentUsername();
         String q = shareSearch.trim().toLowerCase();
-        if (d != null) {
-            String[] raw = d.onlinePlayerNames();
+        String[] raw = (d != null) ? d.onlinePlayerNames() : null;
+        if ((raw == null || raw.length == 0) && g != null) raw = g.onlinePlayerNames();
+        if (raw != null) {
             for (int i = 0; i < raw.length; i++) {
                 String pn = raw[i];
                 if (pn == null || pn.isEmpty() || pn.equalsIgnoreCase(self)) continue;
@@ -186,7 +190,10 @@ public final class SharedChatFeatures {
         }
         boolean showManual = !q.isEmpty() && !players.contains(shareSearch.trim());
 
-        int listY = py + 60, listH = ph - 146, rowH = 28, gap = 4, rw = pw - 32;
+        if (!click) {
+            g.text("Online Players (" + players.size() + ")", px + 14, py + 58, ClientState.UI_TEXT_MUTED, false);
+        }
+        int listY = py + 69, listH = ph - 155, rowH = 28, gap = 4, rw = pw - 32;
         int totalRows = players.size() + (showManual ? 1 : 0);
         int totalH = Math.max(0, totalRows * (rowH + gap) - gap);
         sharePlayerScroll.setMaxScroll(Math.max(0, totalH - listH));

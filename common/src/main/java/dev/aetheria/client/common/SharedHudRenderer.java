@@ -770,7 +770,8 @@ public final class SharedHudRenderer {
         int size = Math.max(1, (int) Math.round(cfg.getDouble("pvp_xhair_size", 6.0))), gap = Math.max(0, (int) Math.round(cfg.getDouble("pvp_xhair_gap", 2.0))), thick = Math.max(1, Math.min(4, (int) Math.round(cfg.getDouble("pvp_xhair_thick", 1.0))));
         int col = ClientState.parseHexColor(cfg.getString("pvp_xhair_color", "#ffffff"), 0xFFFFFFFF); boolean useTargetCustom = false;
         if (cfg.getBool("pvp_xhair_target", true)) {
-            double range = Math.max(1.0, cfg.getDouble("pvp_xhair_target_range", 12.0));
+            boolean autoReach = cfg.getBool("pvp_xhair_target_auto_reach", true);
+            double range = autoReach ? -1.0 : Math.max(1.0, cfg.getDouble("pvp_xhair_target_range", 12.0));
             if (cfg.getBool("pvp_xhair_target_players_only", true) ? d.targetPlayerInView(range) : d.targetEntityInView(range)) {
                 col = ClientState.parseHexColor(cfg.getString("pvp_xhair_target_color", "#ef4444"), 0xFFEF4444);
                 String tStyle = cfg.getString("pvp_xhair_target_style", "same");

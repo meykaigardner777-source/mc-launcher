@@ -423,8 +423,8 @@ public class ClientConfig {
         setDefaultOpt("perf_unfocused_fps", Boolean.TRUE); setDefaultOpt("perf_mute_unfocused", Boolean.FALSE); setDefaultOpt("perf_hud_throttle", Boolean.TRUE); setDefaultOpt("perf_cull_particles", Boolean.TRUE);
         setDefaultOpt("hud_snap_grid", Boolean.TRUE); setDefaultOpt("hud_align_guides", Boolean.TRUE); setDefaultOpt("hud_shadow", Boolean.TRUE);
         setDefaultOpt("sb_hide_vanilla", Boolean.TRUE); setDefaultOpt("sb_hide_numbers", Boolean.FALSE);
-        setDefaultOpt("pvp_low_fire", Boolean.TRUE); setDefaultOpt("pvp_low_fire_offset", Double.valueOf(-0.32));
-        setDefaultOpt("pvp_low_shield", Boolean.FALSE); setDefaultOpt("pvp_low_shield_blocking", Boolean.FALSE);
+        setDefaultOpt("pvp_low_fire", Boolean.TRUE); setDefaultOpt("pvp_low_fire_offset", Double.valueOf(-0.32)); setDefaultOpt("pvp_low_fire_override_rp", Boolean.TRUE);
+        setDefaultOpt("pvp_low_shield", Boolean.FALSE); setDefaultOpt("pvp_low_shield_blocking", Boolean.FALSE); setDefaultOpt("pvp_low_shield_override_rp", Boolean.TRUE);
         setDefaultOpt("pvp_low_shield_scale", Double.valueOf(0.85)); setDefaultOpt("pvp_low_shield_y", Double.valueOf(-0.22)); setDefaultOpt("pvp_low_shield_x", Double.valueOf(0.0));
         setDefaultOpt("vm_enabled", Boolean.FALSE); setDefaultOpt("vm_main_x", Double.valueOf(0.0)); setDefaultOpt("vm_main_y", Double.valueOf(0.0)); setDefaultOpt("vm_main_z", Double.valueOf(0.0)); setDefaultOpt("vm_main_scale", Double.valueOf(1.0));
         setDefaultOpt("vm_off_x", Double.valueOf(0.0)); setDefaultOpt("vm_off_y", Double.valueOf(0.0)); setDefaultOpt("vm_off_z", Double.valueOf(0.0)); setDefaultOpt("vm_off_scale", Double.valueOf(1.0));
@@ -439,7 +439,7 @@ public class ClientConfig {
         setDefaultOpt("pvp_no_hurtcam", Boolean.FALSE); setDefaultOpt("pvp_hurtcam_factor", Double.valueOf(1.0));
         setDefaultOpt("cam_fov_dynamic", Boolean.TRUE); setDefaultOpt("cam_fov_factor", Double.valueOf(1.0)); setDefaultOpt("cam_fov_sprint", Boolean.TRUE); setDefaultOpt("cam_fov_bow", Boolean.TRUE);
         setDefaultOpt("pvp_xhair_style", "classic"); setDefaultOpt("pvp_xhair_size", Integer.valueOf(6)); setDefaultOpt("pvp_xhair_gap", Integer.valueOf(2)); setDefaultOpt("pvp_xhair_thick", Integer.valueOf(1));
-        setDefaultOpt("pvp_xhair_color", "#ffffff"); setDefaultOpt("pvp_xhair_target", Boolean.TRUE); setDefaultOpt("pvp_xhair_target_players_only", Boolean.TRUE); setDefaultOpt("pvp_xhair_target_range", Integer.valueOf(12));
+        setDefaultOpt("pvp_xhair_color", "#ffffff"); setDefaultOpt("pvp_xhair_target", Boolean.TRUE); setDefaultOpt("pvp_xhair_target_auto_reach", Boolean.TRUE); setDefaultOpt("pvp_xhair_target_players_only", Boolean.TRUE); setDefaultOpt("pvp_xhair_target_range", Integer.valueOf(12));
         setDefaultOpt("pvp_xhair_target_style", "same"); setDefaultOpt("pvp_xhair_target_color", "#ef4444"); setDefaultOpt("pvp_xhair_pixel_scale", Integer.valueOf(1));
         setDefaultOpt("pvp_xhair_atk_ind", "bar"); setDefaultOpt("pvp_xhair_atk_always", Boolean.FALSE); setDefaultOpt("pvp_xhair_atk_color", "#ffffff");
         setDefaultOpt("potions_hide_vanilla", Boolean.TRUE); setDefaultOpt("armor_horizontal", Boolean.FALSE); setDefaultOpt("armor_show_text", Boolean.TRUE);

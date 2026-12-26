@@ -23,6 +23,7 @@ public final class UiBridge {
         default void triggerToastMsg(String msg) { ClientState.triggerToast(msg); }
         default String currentUsername() { return "Player"; }
         default String currentUuid() { return ""; }
+        default String[] onlinePlayerNames() { return new String[0]; }
         default boolean switchAccount(String username, String uuid) { return false; }
         default boolean switchAccount(String username, String uuid, String accessToken, String accountType) { return switchAccount(username, uuid); }
         default String currentAccountType() { return "offline"; }

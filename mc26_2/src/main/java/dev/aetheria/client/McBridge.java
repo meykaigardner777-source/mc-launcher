@@ -60,7 +60,8 @@ public final class McBridge {
     private static int cPingMs = 0, cBlockLight = 15, cSkyLight = 15, cOnlinePlayers = 1, cRenderedEnts = 0, cFreeSlots = 36;
     private static int cInvPotion = 0, cInvApple = 0, cInvArrow = 0, cInvTotem = 0, cInvIron = 0, cInvGold = 0, cInvDiamond = 0, cInvEmerald = 0;
     private static int fireTexW = 16, fireTexH = 512;
-    private static boolean fireTexChecked = false;
+    private static String cachedFirePackId = "";
+
 
     private McBridge() {}
 
@@ -250,37 +251,150 @@ public final class McBridge {
         SharedHudRenderer.renderInGame(u, hd, sw, sh);
     }
 
+    private static double[] resolveAutoHitBounds(Minecraft mc) {
+        double maxReach = 3.0, minReach = 0.0, margin = 0.0;
+        if (mc == null || mc.player == null) return new double[]{minReach, maxReach, margin};
+        try {
+            maxReach = Math.max(0.5, mc.player.entityInteractionRange());
+        } catch (Throwable ignored) {}
+        try {
+            ItemStack main = mc.player.getMainHandItem();
+            if (main != null && !main.isEmpty()) {
+                Object ar = null;
+                try {
+                    Method m = mc.player.getClass().getMethod("getAttackRangeWith", ItemStack.class);
+                    ar = m.invoke(mc.player, main);
+                } catch (Throwable ignored) {}
+                if (ar == null) {
+                    try {
+                        Class<?> dcCls = Class.forName("net.minecraft.core.component.DataComponents");
+                        Object compType = dcCls.getField("ATTACK_RANGE").get(null);
+                        for (Method gm : main.getClass().getMethods()) {
+                            if ("get".equals(gm.getName()) && gm.getParameterCount() == 1) {
+                                ar = gm.invoke(main, compType);
+                                break;
+                            }
+                        }
+                    } catch (Throwable ignored) {}
+                }
+                if (ar != null) {
+                    try {
+                        Object v = ar.getClass().getMethod("effectiveMaxRange", LivingEntity.class).invoke(ar, mc.player);
+                        if (v instanceof Number n && n.doubleValue() > 0.0) maxReach = n.doubleValue();
+                    } catch (Throwable t) {
+                        try {
+                            boolean creative = mc.player.getAbilities().instabuild;
+                            Object v = ar.getClass().getMethod(creative ? "maxCreativeReach" : "maxReach").invoke(ar);
+                            if (v instanceof Number n && n.doubleValue() > 0.0) maxReach = n.doubleValue();
+                        } catch (Throwable ignored2) {}
+                    }
+                    try {
+                        Object v = ar.getClass().getMethod("effectiveMinRange", LivingEntity.class).invoke(ar, mc.player);
+                        if (v instanceof Number n && n.doubleValue() > 0.0) minReach = n.doubleValue();
+                    } catch (Throwable t) {
+                        try {
+                            boolean creative = mc.player.getAbilities().instabuild;
+                            Object v = ar.getClass().getMethod(creative ? "minCreativeReach" : "minReach").invoke(ar);
+                            if (v instanceof Number n && n.doubleValue() > 0.0) minReach = n.doubleValue();
+                        } catch (Throwable ignored2) {}
+                    }
+                    try {
+                        Object v = ar.getClass().getMethod("hitboxMargin").invoke(ar);
+                        if (v instanceof Number n && n.doubleValue() >= 0.0) margin = n.doubleValue();
+                    } catch (Throwable ignored2) {}
+                }
+            }
+        } catch (Throwable ignored) {}
+        return new double[]{minReach, maxReach, margin};
+    }
+
     private static boolean targetInView(Minecraft mc, double range, boolean playersOnly) {
         if (mc.player == null || mc.level == null) return false;
+        boolean autoMode = range < 0.0;
+        double minReach = 0.0, maxReach = range, margin = 0.15;
+        if (autoMode) {
+            double[] bounds = resolveAutoHitBounds(mc);
+            minReach = bounds[0];
+            maxReach = bounds[1];
+            margin = Math.max(0.02, bounds[2]);
+        }
         if (mc.hitResult instanceof EntityHitResult ehr) {
             Entity hit = ehr.getEntity();
-            if (hit != null && hit != mc.player && (!playersOnly || hit instanceof Player) && mc.player.distanceTo(hit) <= range) return true;
+            if (hit != null && hit != mc.player && (!playersOnly || hit instanceof Player)) {
+                double dist = mc.player.getEyePosition(1.0F).distanceTo(ehr.getLocation());
+                if (autoMode) {
+                    if (dist >= Math.max(0.0, minReach - 0.1) && dist <= maxReach + 0.5) return true;
+                } else if (mc.player.distanceTo(hit) <= maxReach) {
+                    return true;
+                }
+            }
         }
         long nowMs = System.currentTimeMillis();
         if (nowMs - lastTargetCheckMs < 25L) return playersOnly ? cachedTargetPlayer : cachedTargetEntity;
         lastTargetCheckMs = nowMs;
-        cachedTargetPlayer = computeTargetInView(mc, range, true);
-        cachedTargetEntity = cachedTargetPlayer || (!playersOnly && computeTargetInView(mc, range, false));
+        cachedTargetPlayer = computeTargetInView(mc, maxReach, true, minReach, margin);
+        cachedTargetEntity = cachedTargetPlayer || (!playersOnly && computeTargetInView(mc, maxReach, false, minReach, margin));
         return playersOnly ? cachedTargetPlayer : cachedTargetEntity;
     }
 
-    private static boolean computeTargetInView(Minecraft mc, double range, boolean playersOnly) {
+    private static boolean computeTargetInView(Minecraft mc, double range, boolean playersOnly, double minRange, double margin) {
         Vec3 eye = mc.player.getEyePosition(1.0F), look = mc.player.getViewVector(1.0F), end = eye.add(look.scale(range));
-        double maxDistSq = range * range;
+        double blockDistSq = Double.MAX_VALUE;
+        if (mc.hitResult instanceof BlockHitResult bhr && bhr.getType() == HitResult.Type.BLOCK) {
+            blockDistSq = bhr.getLocation().distanceToSqr(eye);
+        }
+        double maxDistSq = (range + 1.5) * (range + 1.5);
+        double minDistSq = minRange > 0.05 ? (minRange * minRange) : 0.0;
         for (Entity e : (playersOnly ? mc.level.players() : mc.level.entitiesForRendering())) {
             if (e == mc.player || !e.isAlive() || e.isSpectator()) continue;
             if (playersOnly && !(e instanceof Player)) continue;
             if (!playersOnly && !(e instanceof LivingEntity)) continue;
             if (e.distanceToSqr(mc.player) > maxDistSq) continue;
-            // Fast view-cone check before allocating AABB.inflate + full world line-of-sight raytrace!
             double ex = e.getX() - eye.x, ey = (e.getY() + e.getBbHeight() * 0.5) - eye.y, ez = e.getZ() - eye.z;
             double fwd = ex * look.x + ey * look.y + ez * look.z;
-            if (fwd < 0.0 || fwd > range + 1.0) continue;
+            if (fwd < 0.0 || fwd > range + 1.5) continue;
             double perpSq = (ex * ex + ey * ey + ez * ez) - (fwd * fwd);
-            if (perpSq > 2.2) continue;
-            if (e.getBoundingBox().inflate(0.18).clip(eye, end).isPresent() && mc.player.hasLineOfSight(e)) return true;
+            if (perpSq > 2.5) continue;
+            Optional<Vec3> hitOpt = e.getBoundingBox().inflate(margin).clip(eye, end);
+            if (hitOpt.isPresent()) {
+                double hitDistSq = hitOpt.get().distanceToSqr(eye);
+                if (hitDistSq >= minDistSq && hitDistSq <= blockDistSq && mc.player.hasLineOfSight(e)) return true;
+            }
         }
         return false;
+    }
+
+    private static String[] getOnlinePlayerNames(Minecraft mc) {
+        if (mc == null) return new String[0];
+        Set<String> seen = new LinkedHashSet<String>();
+        String self = mc.getUser() != null ? mc.getUser().getName() : "";
+        if (mc.getConnection() != null) {
+            for (PlayerInfo pi : mc.getConnection().getOnlinePlayers()) {
+                if (pi == null) continue;
+                String pn = null;
+                try {
+                    Object prof = pi.getProfile();
+                    if (prof != null) {
+                        try { pn = String.valueOf(prof.getClass().getMethod("name").invoke(prof)); }
+                        catch (Throwable t) { pn = String.valueOf(prof.getClass().getMethod("getName").invoke(prof)); }
+                    }
+                } catch (Throwable ignored) {}
+                if ((pn == null || pn.isEmpty() || "null".equals(pn)) && pi.getTabListDisplayName() != null) {
+                    pn = pi.getTabListDisplayName().getString().replaceAll("\\u00a7.", "").trim();
+                }
+                if (pn != null && !pn.isEmpty() && !"null".equals(pn) && !pn.equalsIgnoreCase(self)) seen.add(pn);
+            }
+        }
+        if (mc.level != null) {
+            for (Player p : mc.level.players()) {
+                if (p == null || p == mc.player) continue;
+                String pn = p.getName().getString();
+                if (pn != null && !pn.isEmpty() && !pn.equalsIgnoreCase(self)) seen.add(pn);
+            }
+        }
+        List<String> out = new ArrayList<String>(seen);
+        out.sort(String.CASE_INSENSITIVE_ORDER);
+        return out.toArray(new String[0]);
     }
 
     private static void refreshTickHudCache(Minecraft mc) {
@@ -479,9 +593,11 @@ public final class McBridge {
 
                 if ("low_shield".equals(kind)) {
                     boolean en = cfg.getBool("pvp_low_shield", false);
-                    float sc = (float) (en ? Math.max(0.4, Math.min(1.2, cfg.getDouble("pvp_low_shield_scale", 0.85))) : 1.0);
-                    double yOff = en ? cfg.getDouble("pvp_low_shield_y", -0.22) : 0.0;
-                    double xOff = en ? cfg.getDouble("pvp_low_shield_x", 0.0) : 0.0;
+                    boolean rpBlocks = ResourcePackHelper.hasCustomShield() && !cfg.getBool("pvp_low_shield_override_rp", true);
+                    boolean applyLow = en && !rpBlocks;
+                    float sc = (float) (applyLow ? Math.max(0.4, Math.min(1.2, cfg.getDouble("pvp_low_shield_scale", 0.85))) : 1.0);
+                    double yOff = applyLow ? cfg.getDouble("pvp_low_shield_y", -0.22) : 0.0;
+                    double xOff = applyLow ? cfg.getDouble("pvp_low_shield_x", 0.0) : 0.0;
                     float sx = (float) (x + 46 + xOff * 48.0);
                     float sy = (float) (y + h - 24 - yOff * 38.0);
                     curDrawG.pose().pushMatrix();
@@ -489,14 +605,15 @@ public final class McBridge {
                     curDrawG.pose().scale(1.8F * sc, 1.8F * sc);
                     curDrawG.item(new ItemStack(Items.SHIELD), -8, -8);
                     curDrawG.pose().popMatrix();
-                    String lbl = Math.round(sc * 100) + "%";
-                    text(lbl, x + w - textWidth(lbl) - 8, y + h / 2 - 4, 0xFFD4D4D8, true);
+                    String lbl = rpBlocks ? "RP Active" : (Math.round(sc * 100) + "%");
+                    text(lbl, x + w - textWidth(lbl) - 8, y + h / 2 - 4, rpBlocks ? 0xFF6EE7B7 : 0xFFD4D4D8, true);
                     return true;
                 }
 
                 if ("low_fire".equals(kind)) {
-                    if (!fireTexChecked) {
-                        fireTexChecked = true;
+                    String curFirePack = ResourcePackHelper.getFireSourcePackId();
+                    if (!curFirePack.equals(cachedFirePackId)) {
+                        cachedFirePackId = curFirePack;
                         try {
                             var res = mc.getResourceManager().getResource(FIRE_PREVIEW_TEX);
                             if (res.isPresent()) {
@@ -508,7 +625,9 @@ public final class McBridge {
                         } catch (Throwable ignored) {}
                     }
                     boolean en = cfg.getBool("pvp_low_fire", true);
-                    double offset = en ? cfg.getDouble("pvp_low_fire_offset", -0.32) : 0.0;
+                    boolean rpBlocks = ResourcePackHelper.hasCustomFire() && !cfg.getBool("pvp_low_fire_override_rp", true);
+                    boolean applyLow = en && !rpBlocks;
+                    double offset = applyLow ? cfg.getDouble("pvp_low_fire_offset", -0.32) : 0.0;
                     int fh = Math.max(4, Math.min(h, (int) Math.round(h * (0.72 + offset))));
                     int frames = Math.max(1, fireTexH / fireTexW);
                     int frame = (int) ((System.currentTimeMillis() / 65L) % frames);
@@ -518,8 +637,8 @@ public final class McBridge {
                         int dw = Math.min(tileW, (x + w) - tx);
                         curDrawG.blit(RenderPipelines.GUI_TEXTURED, FIRE_PREVIEW_TEX, tx, y + h - fh, 0.0F, v0, dw, fh, fireTexW, fireTexW, fireTexW, fireTexH, 0xE6FFFFFF);
                     }
-                    String pctTxt = "Covered: " + Math.round((fh / (float) h) * 100) + "%";
-                    text(pctTxt, x + 8, y + 6, 0xFFFFFFFF, true);
+                    String pctTxt = rpBlocks ? "Using Resource Pack Fire" : ("Covered: " + Math.round((fh / (float) h) * 100) + "%");
+                    text(pctTxt, x + 8, y + 6, rpBlocks ? 0xFF6EE7B7 : 0xFFFFFFFF, true);
                     return true;
                 }
                 return false;
@@ -605,6 +724,7 @@ public final class McBridge {
             @Override public void swapGameServers(String addrA, String addrB) { ServerListBridge.swapServers(mc, addrA, addrB); }
             @Override public String currentUsername() { return mc.getUser() != null ? mc.getUser().getName() : "Player"; }
             @Override public String currentUuid() { return mc.getUser() != null && mc.getUser().getProfileId() != null ? mc.getUser().getProfileId().toString() : ""; }
+            @Override public String[] onlinePlayerNames() { return getOnlinePlayerNames(mc); }
             @Override public String currentAccountType() {
                 try {
                     User u = mc.getUser();
@@ -875,14 +995,7 @@ public final class McBridge {
             @Override public int airSupply() { return mc.player.getAirSupply(); }
             @Override public int maxAirSupply() { return mc.player.getMaxAirSupply(); }
             @Override public int onlinePlayers() { return cOnlinePlayers; }
-            @Override public String[] onlinePlayerNames() {
-                if (mc.getConnection() == null) return new String[0];
-                List<String> out = new ArrayList<>();
-                for (PlayerInfo pi : mc.getConnection().getOnlinePlayers()) {
-                    try { Object prof = pi.getProfile(); if (prof != null) { String pn = null; try { pn = String.valueOf(prof.getClass().getMethod("name").invoke(prof)); } catch (Throwable t) { pn = String.valueOf(prof.getClass().getMethod("getName").invoke(prof)); } if (pn != null && !pn.isEmpty() && !"null".equals(pn)) out.add(pn); } } catch (Throwable ignored) {}
-                }
-                return out.toArray(new String[0]);
-            }
+            @Override public String[] onlinePlayerNames() { return getOnlinePlayerNames(mc); }
             @Override public int renderedEntities() { return cRenderedEnts; }
             @Override public int totalEntities() { return cRenderedEnts; }
             @Override public String lookingAtBlock() { return cLookBlk; }

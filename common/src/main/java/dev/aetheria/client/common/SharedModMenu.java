@@ -2520,7 +2520,10 @@ public class SharedModMenu {
             rows.add(colorRow("Attack Indicator Color", "opt:pvp_xhair_atk_color"));
             rows.add(boolRow("Player-in-View Switch", "Change shape/color on target", "pvp_xhair_target", true));
             rows.add(boolRow("Players Only", "ON = Players | OFF = All Mobs", "pvp_xhair_target_players_only", true));
-            rows.add(sliderRow("Detection Range", "Max distance in blocks", "xhair_range", 3, 32, 1, true));
+            rows.add(boolRow("Auto Hit Distance", "Match active weapon/player reach (Spears, Reach, etc.)", "pvp_xhair_target_auto_reach", true));
+            if (!ClientConfig.get().getBool("pvp_xhair_target_auto_reach", true)) {
+                rows.add(sliderRow("Detection Range", "Manual max distance in blocks", "xhair_range", 3, 32, 1, true));
+            }
             rows.add(cycleRow("In-View Shape", "Choose 'CUSTOM' for Player-in-View Grid", "pvp_xhair_target_style", TARGET_STYLES));
             rows.add(colorRow("In-View Color", "opt:pvp_xhair_target_color"));
         }
@@ -2538,8 +2541,8 @@ public class SharedModMenu {
         rows.add(actionRow("Preset: Zero Shake + 50% Hand", "No camera shake while keeping subtle hand sway", "bob_pre_subtle"));
         rows.add(actionRow("Preset: Completely Still (0%)", "Zero camera shake and zero hand sway", "bob_pre_zero"));
     }
-    private void buildLowFireRows(List<SettingRow> rows) { rows.add(lowFirePreviewRow()); rows.add(boolRow("Low Fire Overlay", "Lower first-person flame overlay", "pvp_low_fire", true)); rows.add(sliderRow("Fire Vertical Offset", "Shift flame downward", "fire_offset", -0.70, 0.0, 0.02, false)); }
-    private void buildLowShieldRows(List<SettingRow> rows) { rows.add(lowShieldPreviewRow()); rows.add(boolRow("Enable Low Shield", "Lower & resize first-person shield", "pvp_low_shield", false)); rows.add(boolRow("Only While Blocking", "Apply offset only when holding RMB", "pvp_low_shield_blocking", false)); rows.add(sliderRow("Shield Scale", "Resize shield (0.40x - 1.20x)", "pvp_low_shield_scale", 0.40, 1.20, 0.05, false)); rows.add(sliderRow("Vertical Y Offset", "Move shield down/up (-0.60 to 0.20)", "pvp_low_shield_y", -0.60, 0.20, 0.02, false)); rows.add(sliderRow("Horizontal X Offset", "Shift inward/outward (-0.30 to 0.30)", "pvp_low_shield_x", -0.30, 0.30, 0.02, false)); }
+    private void buildLowFireRows(List<SettingRow> rows) { rows.add(lowFirePreviewRow()); rows.add(boolRow("Low Fire Overlay", "Lower first-person flame overlay", "pvp_low_fire", true)); rows.add(boolRow("Override Resource Pack", "Apply Low Fire even if a resource pack modifies fire", "pvp_low_fire_override_rp", true)); rows.add(sliderRow("Fire Vertical Offset", "Shift flame downward", "fire_offset", -0.70, 0.0, 0.02, false)); }
+    private void buildLowShieldRows(List<SettingRow> rows) { rows.add(lowShieldPreviewRow()); rows.add(boolRow("Enable Low Shield", "Lower & resize first-person shield", "pvp_low_shield", false)); rows.add(boolRow("Override Resource Pack", "Apply Low Shield even if a resource pack modifies shields", "pvp_low_shield_override_rp", true)); rows.add(boolRow("Only While Blocking", "Apply offset only when holding RMB", "pvp_low_shield_blocking", false)); rows.add(sliderRow("Shield Scale", "Resize shield (0.40x - 1.20x)", "pvp_low_shield_scale", 0.40, 1.20, 0.05, false)); rows.add(sliderRow("Vertical Y Offset", "Move shield down/up (-0.60 to 0.20)", "pvp_low_shield_y", -0.60, 0.20, 0.02, false)); rows.add(sliderRow("Horizontal X Offset", "Shift inward/outward (-0.30 to 0.30)", "pvp_low_shield_x", -0.30, 0.30, 0.02, false)); }
     private void buildViewmodelRows(List<SettingRow> rows) {
         rows.add(viewmodelPreviewRow()); rows.add(accordionRow("vm_totem", "SMALL TOTEM & GENERAL"));
         if (!foldedAccordions.contains("vm_totem")) { rows.add(boolRow("Enable Hand / Viewmodel", "Customize main & off-hand positions", "vm_enabled", false)); rows.add(boolRow("Small Totem", "Shrink Totem of Undying in hand", "pvp_small_totem", false)); rows.add(sliderRow("Small Totem Scale", "Totem size (0.35x - 1.00x)", "pvp_small_totem_scale", 0.35, 1.00, 0.05, false)); rows.add(sliderRow("Small Totem Y Offset", "Lower totem height (-0.45 to 0.15)", "pvp_small_totem_y", -0.45, 0.15, 0.02, false)); }

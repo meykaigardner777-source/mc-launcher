@@ -1,6 +1,7 @@
 package dev.aetheria.client.mixin;
 
 import com.mojang.blaze3d.vertex.PoseStack;
+import dev.aetheria.client.ResourcePackHelper;
 import dev.aetheria.client.common.ClientConfig;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.AbstractClientPlayer;
@@ -21,7 +22,6 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(ItemInHandRenderer.class)
 public class ItemInHandRendererMixin {
-    @Unique private static boolean aetheria$submitItemSeen = false;
     @Unique private static float aetheria$prevYaw = 0.0F, aetheria$prevPitch = 0.0F;
     @Unique private static float aetheria$swayX = 0.0F, aetheria$swayY = 0.0F;
     @Unique private static long aetheria$lastNs = 0L;
@@ -76,7 +76,8 @@ public class ItemInHandRendererMixin {
             }
         }
         if (stack != null && !stack.isEmpty()) {
-            if (stack.is(Items.SHIELD) && cfg.getBool("pvp_low_shield", false)) {
+            if (stack.is(Items.SHIELD) && cfg.getBool("pvp_low_shield", false)
+                    && (cfg.getBool("pvp_low_shield_override_rp", true) || !ResourcePackHelper.hasCustomShield())) {
                 if (!cfg.getBool("pvp_low_shield_blocking", false) || isBlocking) {
                     float sc = (float) Math.max(0.4, Math.min(1.2, cfg.getDouble("pvp_low_shield_scale", 0.85)));
                     ps.translate(cfg.getDouble("pvp_low_shield_x", 0.0), cfg.getDouble("pvp_low_shield_y", -0.22), 0.0);
@@ -94,7 +95,7 @@ public class ItemInHandRendererMixin {
     @Inject(method = "submitArmWithItem", at = @At("HEAD"), require = 0)
     private void aetheria$armPre(AbstractClientPlayer player, float partialTicks, float pitch, InteractionHand hand, float swingProgress, ItemStack stack, float equipProgress, PoseStack ps, SubmitNodeCollector collector, int light, CallbackInfo ci) {
         ps.pushPose();
-        if (stack.isEmpty() || !aetheria$submitItemSeen) {
+        if (stack == null || stack.isEmpty()) {
             aetheria$applyTransform(ps, hand == InteractionHand.MAIN_HAND, stack, player.isBlocking());
         }
     }
@@ -107,7 +108,6 @@ public class ItemInHandRendererMixin {
     @Inject(method = "submitItem", at = @At("HEAD"), require = 0)
     private void aetheria$itemPre(LivingEntity entity, ItemStack stack, ItemDisplayContext ctx, PoseStack ps, SubmitNodeCollector collector, int light, CallbackInfo ci) {
         ps.pushPose();
-        aetheria$submitItemSeen = true;
         Minecraft mc = Minecraft.getInstance();
         if (mc != null && entity == mc.player && (ctx == ItemDisplayContext.FIRST_PERSON_RIGHT_HAND || ctx == ItemDisplayContext.FIRST_PERSON_LEFT_HAND)) {
             boolean rightIsMain = !(entity instanceof Player p) || p.getMainArm() == HumanoidArm.RIGHT;
