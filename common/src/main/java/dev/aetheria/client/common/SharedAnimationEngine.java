@@ -4,6 +4,7 @@ import java.util.*;
 
 public final class SharedAnimationEngine {
     public static final String[] ANIM_PRESETS = {"minimal", "smooth"};
+    public static final String[] TOGGLE_ANIM_MODES = {"glide", "spring", "snappy"};
 
     private SharedAnimationEngine() {}
 
@@ -50,34 +51,27 @@ public final class SharedAnimationEngine {
     }
 
     public static void drawChevron(UiBridge.UiDraw g, float cx, float cy, float size, int dir, int col) {
-        int ix = Math.round(cx), iy = Math.round(cy);
-        int s = Math.max(2, Math.round(size));
-        if (dir == 1) {
-            g.drawLine(ix - s / 2, iy - s, ix + s / 2, iy, 1, col);
-            g.drawLine(ix + s / 2, iy, ix - s / 2, iy + s, 1, col);
-        } else if (dir == 2) {
-            g.drawLine(ix - s, iy + s / 2, ix, iy - s / 2, 1, col);
-            g.drawLine(ix, iy - s / 2, ix + s, iy + s / 2, 1, col);
-        } else {
-            g.drawLine(ix - s, iy - s / 2, ix, iy + s / 2, 1, col);
-            g.drawLine(ix, iy + s / 2, ix + s, iy - s / 2, 1, col);
-        }
+        float rot = dir == 1 ? -(float) (Math.PI * 0.5) : (dir == 2 ? (float) Math.PI : 0.0F);
+        g.drawVectorGlyph("glyph_chevron", cx, cy, Math.max(7.0F, size * 2.5F), rot, col);
+    }
+
+    public static void drawBrandLogoMark(UiBridge.UiDraw g, int x, int y, int accent, int textCol) {
+        int cx = x + 6, cy = y + 6;
+        g.drawLine(cx, y + 1, x + 11, cy, 1, accent);
+        g.drawLine(x + 11, cy, cx, y + 11, 1, accent);
+        g.drawLine(cx, y + 11, x + 1, cy, 1, accent);
+        g.drawLine(x + 1, cy, cx, y + 1, 1, accent);
+        g.drawLine(cx, y + 3, x + 4, y + 9, 1, textCol);
+        g.drawLine(cx, y + 3, x + 8, y + 9, 1, textCol);
+        g.fill(x + 4, y + 7, x + 9, y + 8, accent);
     }
 
     public static void drawBrandLogo(UiBridge.UiDraw g, int x, int y, boolean compact, int accent, int textCol) {
         if (compact) {
-            int cx = x + 6, cy = y + 6;
-            g.drawLine(cx, y + 1, x + 11, cy, 1, accent);
-            g.drawLine(x + 11, cy, cx, y + 11, 1, accent);
-            g.drawLine(cx, y + 11, x + 1, cy, 1, accent);
-            g.drawLine(x + 1, cy, cx, y + 1, 1, accent);
-            g.drawLine(cx, y + 3, x + 4, y + 9, 1, textCol);
-            g.drawLine(cx, y + 3, x + 8, y + 9, 1, textCol);
-            g.fill(x + 4, y + 7, x + 9, y + 8, accent);
+            drawBrandLogoMark(g, x, y, accent, textCol);
             g.text("AETHERIA", x + 15, y + 3, textCol, false);
         } else {
             int cx = x + 9, cy = y + 9;
-            g.drawGlowOrb(cx, cy, 10.0F, accent, 0.28F);
             g.drawLine(cx, y + 1, x + 17, cy, 1, accent);
             g.drawLine(x + 17, cy, cx, y + 17, 1, accent);
             g.drawLine(cx, y + 17, x + 1, cy, 1, accent);
@@ -144,7 +138,7 @@ public final class SharedAnimationEngine {
             }
             Float prev = expandMap.get(itemKey);
             float cur = prev != null ? prev.floatValue() : target;
-            float spd = (isSmooth() ? 13.0F : 22.0F) * animSpeed();
+            float spd = (isSmooth() ? 14.0F : 24.0F) * animSpeed();
             cur += (target - cur) * Math.min(1.0F, dt * spd);
             if (Math.abs(target - cur) < 0.002F) cur = target;
             expandMap.put(itemKey, Float.valueOf(cur));
@@ -181,13 +175,13 @@ public final class SharedAnimationEngine {
                 notchPos[0] += (targetNotchPos - notchPos[0]) * k;
                 notchLen[0] += (targetNotchLen - notchLen[0]) * k;
             } else {
-                float stiff = 340.0F * s, damp = 28.0F * (float) Math.sqrt(s);
+                float stiff = 360.0F * s, damp = 32.0F * (float) Math.sqrt(s);
                 springStep(px, tx, dt, stiff, damp);
                 springStep(py, ty, dt, stiff, damp);
                 springStep(pw, tw, dt, stiff, damp);
                 springStep(ph, th, dt, stiff, damp);
-                springStep(notchPos, targetNotchPos, dt, 390.0F * s, 26.0F * (float) Math.sqrt(s));
-                springStep(notchLen, targetNotchLen, dt, 300.0F * s, 26.0F * (float) Math.sqrt(s));
+                springStep(notchPos, targetNotchPos, dt, 400.0F * s, 30.0F * (float) Math.sqrt(s));
+                springStep(notchLen, targetNotchLen, dt, 320.0F * s, 28.0F * (float) Math.sqrt(s));
             }
         }
 
@@ -197,23 +191,21 @@ public final class SharedAnimationEngine {
             int iw = Math.max(4, Math.round(pw[0])), ih = Math.max(4, Math.round(ph[0]));
             int rad = Math.max(2, Math.min(radius, Math.min(iw, ih) / 2));
 
-            g.drawGlassCard(ix, iy, iw, ih, rad, ClientState.withAlpha(accent, isSmooth() ? 42 : 34), ClientState.withAlpha(accent, isSmooth() ? 140 : 100));
+            g.drawGlassCard(ix, iy, iw, ih, rad, ClientState.withAlpha(accent, isSmooth() ? 40 : 32), ClientState.withAlpha(accent, isSmooth() ? 135 : 95));
 
             if (vertical) {
-                float velStretch = isSmooth() ? Math.min(8.0F, Math.abs(notchPos[1]) * 0.015F) : 0.0F;
+                float velStretch = isSmooth() ? Math.min(6.0F, Math.abs(notchPos[1]) * 0.012F) : 0.0F;
                 float nh = Math.min(ih - 2.0F, notchLen[0] + velStretch);
                 int nx = ix + 2;
                 int ny = Math.round(notchPos[0] - nh * 0.5F);
                 int inh = Math.max(4, Math.round(nh));
-                if (isSmooth()) g.drawGlowOrb(nx + 1.5F, notchPos[0], 5.5F, accent, 0.42F);
                 g.drawRoundedRect(nx, ny, 3, inh, 2, accent);
             } else {
-                float velStretch = isSmooth() ? Math.min(14.0F, Math.abs(notchPos[1]) * 0.018F) : 0.0F;
+                float velStretch = isSmooth() ? Math.min(10.0F, Math.abs(notchPos[1]) * 0.014F) : 0.0F;
                 float nw = Math.min(iw - 4.0F, notchLen[0] + velStretch);
                 int nx = Math.round(notchPos[0] - nw * 0.5F);
                 int ny = iy + ih - 3;
                 int inw = Math.max(6, Math.round(nw));
-                if (isSmooth()) g.drawGlowOrb(notchPos[0], ny + 1.0F, 6.0F, accent, 0.42F);
                 g.drawRoundedRect(nx, ny, inw, 2, 1, accent);
             }
         }
@@ -236,13 +228,21 @@ public final class SharedAnimationEngine {
                 return target;
             }
             float s = animSpeed();
-            if (isMinimal()) {
-                pv[0] += (target - pv[0]) * Math.min(1.0F, dt * 22.0F * s);
+            String tMode = ClientConfig.get().cachedToggleAnim;
+            if (isMinimal() || "snappy".equalsIgnoreCase(tMode)) {
+                pv[0] += (target - pv[0]) * Math.min(1.0F, dt * 26.0F * s);
                 if (Math.abs(target - pv[0]) < 0.002F) pv[0] = target;
                 pv[1] = 0.0F;
                 return pv[0];
             }
-            return springStep(pv, target, dt, 380.0F * s, 21.0F * (float) Math.sqrt(s));
+            if ("spring".equalsIgnoreCase(tMode)) {
+                return springStep(pv, target, dt, 340.0F * s, 27.5F * (float) Math.sqrt(s));
+            }
+            // Default "glide": clean, refined smooth interpolation without exaggeration
+            pv[0] += (target - pv[0]) * Math.min(1.0F, dt * 15.5F * s);
+            if (Math.abs(target - pv[0]) < 0.002F) pv[0] = target;
+            pv[1] = 0.0F;
+            return pv[0];
         }
 
         public void triggerIconMorph(String key) {
@@ -257,7 +257,7 @@ public final class SharedAnimationEngine {
             while (it.hasNext()) {
                 Map.Entry<String, float[]> e = it.next();
                 float[] st = e.getValue();
-                st[0] += dt * (isSmooth() ? 2.6F : 4.2F) * s;
+                st[0] += dt * (isSmooth() ? 2.8F : 4.2F) * s;
                 if (st[0] >= 1.0F) it.remove();
             }
         }
@@ -269,22 +269,13 @@ public final class SharedAnimationEngine {
                 return;
             }
             float t = clamp01(st[0]);
-            if (isMinimal()) {
-                float sc = 1.0F + 0.07F * (float) Math.sin(t * Math.PI);
-                float cx = x + 8.0F * baseScale, cy = y + 8.0F * baseScale;
-                g.pushTransformMatrix(cx, cy, 0.0F, sc, sc);
-                try { g.drawModIcon(modId, x, y, baseScale, color); }
-                finally { g.popTransform(); }
-                return;
-            }
-            float dampEnv = (float) Math.exp(-4.2 * t);
-            float bounce = 1.0F - 0.28F * dampEnv * (float) Math.cos(t * Math.PI * 2.5);
-            float rot = 0.26F * dampEnv * (float) Math.sin(t * Math.PI * 2.0);
+            float ease = easeOutCubic(t);
+            float rot = ease * (float) (Math.PI * 2.0);
+            float sc = 1.0F + (isMinimal() ? 0.05F : 0.10F) * (float) Math.sin(t * Math.PI);
             float cx = x + 8.0F * baseScale, cy = y + 8.0F * baseScale;
-            if (t < 0.7F) g.drawGlowOrb(cx, cy, 8.5F * baseScale, accent, (1.0F - t / 0.7F) * 0.55F);
-            g.pushTransformMatrix(cx, cy, rot, bounce, bounce);
+            g.pushTransformMatrix(cx, cy, rot, sc, sc);
             try {
-                int c = ClientState.lerpColor(accent, color, clamp01(t * 1.4F));
+                int c = isSmooth() ? ClientState.lerpColor(accent, color, clamp01(t * 1.25F)) : color;
                 g.drawModIcon(modId, x, y, baseScale, c);
             } finally {
                 g.popTransform();
@@ -294,9 +285,10 @@ public final class SharedAnimationEngine {
         public void drawToggleSwitch(UiBridge.UiDraw g, String id, int x, int y, int w, int h, boolean on, int accent, int accentFg, boolean hovered, float hoverScale, float dt) {
             float springVal = stepToggle(id, on, dt);
             float tCol = clamp01(springVal);
-            float tVisual = Math.max(-0.08F, Math.min(1.08F, springVal));
+            float tVisual = Math.max(-0.02F, Math.min(1.02F, springVal));
             float vel = toggleStates.get(id) != null ? Math.abs(toggleStates.get(id)[1]) : 0.0F;
             String style = ClientConfig.get().getString("ui_switch_style", "pill");
+            boolean doStretch = isSmooth() && "spring".equalsIgnoreCase(ClientConfig.get().cachedToggleAnim);
 
             float cxPivot = x + w * 0.5F, cyPivot = y + h * 0.5F;
             boolean scPushed = HoverScaleHelper.push(g, cxPivot, cyPivot, hoverScale);
@@ -307,7 +299,7 @@ public final class SharedAnimationEngine {
                     int brd = ClientState.lerpColor(hovered ? ClientState.UI_BORDER_HOV : ClientState.UI_BORDER, accent, tCol);
                     g.drawGlassCard(bx, y, h, h, 4, bg, brd);
                     int glyphCol = ClientState.lerpColor(ClientState.UI_TEXT_DIM, accentFg, tCol);
-                    drawMorphXCheck(g, bx + h * 0.5F, y + h * 0.5F, Math.max(3.0F, h * 0.24F), tCol, glyphCol);
+                    drawMorphXCheck(g, bx + h * 0.5F, y + h * 0.5F, Math.max(3.2F, h * 0.25F), tCol, glyphCol);
                     g.text(on ? "ON" : "OFF", x + 2, y + (h - 7) / 2, on ? accent : ClientState.UI_TEXT_DIM, false);
                     return;
                 }
@@ -315,9 +307,6 @@ public final class SharedAnimationEngine {
                 int r = h / 2;
                 int trackBg = ClientState.lerpColor(0xFF181B26, accent, tCol);
                 int trackBrd = ClientState.lerpColor(hovered ? ClientState.UI_BORDER_HOV : ClientState.UI_BORDER, accent, tCol);
-                if (isSmooth() && tCol > 0.15F) {
-                    g.drawGlowOrb(x + w * 0.5F, y + h * 0.5F, h * 0.65F, accent, tCol * 0.22F);
-                }
                 g.drawGlassCard(x, y, w, h, r, trackBg, trackBrd);
 
                 int knobR = Math.max(4, r - 2);
@@ -325,14 +314,14 @@ public final class SharedAnimationEngine {
                 float knobX = minKx + (maxKx - minKx) * tVisual;
                 float knobY = y + r;
 
-                float stretchX = isSmooth() ? Math.min(1.22F, 1.0F + vel * 0.035F) : 1.0F;
-                float stretchY = isSmooth() ? (1.0F / stretchX) : 1.0F;
+                float stretchX = doStretch ? Math.min(1.06F, 1.0F + vel * 0.012F) : 1.0F;
+                float stretchY = doStretch ? (1.0F / stretchX) : 1.0F;
                 g.pushTransformMatrix(knobX, knobY, 0.0F, stretchX, stretchY);
                 try {
                     int ikx = Math.round(knobX), iky = Math.round(knobY);
                     g.drawCircleFilled(ikx, iky, knobR, 0xFFFFFFFF);
                     int glyphCol = ClientState.lerpColor(0xFF52525B, accent, tCol);
-                    drawMorphXCheck(g, knobX, knobY, Math.max(2.6F, knobR * 0.52F), tCol, glyphCol);
+                    drawMorphXCheck(g, knobX, knobY, Math.max(2.6F, knobR * 0.48F), tCol, glyphCol);
                 } finally {
                     g.popTransform();
                 }
@@ -342,77 +331,70 @@ public final class SharedAnimationEngine {
         }
 
         public static void drawMorphXCheck(UiBridge.UiDraw g, float cx, float cy, float sz, float t, int col) {
-            float s = Math.max(2.2F, sz);
-            float bounce = 1.0F + 0.18F * (float) Math.sin(clamp01(t) * Math.PI);
-            float rot = (t > 0.01F && t < 0.99F) ? ((1.0F - t) * 0.35F * (float) Math.sin(t * Math.PI)) : 0.0F;
-
-            float ax0 = lerp(-s * 0.72F, -s * 0.85F, t);
-            float ay0 = lerp(-s * 0.72F,  s * 0.05F, t);
-            float ax1 = lerp( s * 0.72F, -s * 0.18F, t);
-            float ay1 = lerp( s * 0.72F,  s * 0.74F, t);
-
-            float bx0 = lerp(-s * 0.72F, -s * 0.18F, t);
-            float by0 = lerp( s * 0.72F,  s * 0.74F, t);
-            float bx1 = lerp( s * 0.72F,  s * 0.92F, t);
-            float by1 = lerp(-s * 0.72F, -s * 0.65F, t);
-
-            g.pushTransformMatrix(cx, cy, rot, bounce, bounce);
-            try {
-                g.drawLine(Math.round(cx + ax0), Math.round(cy + ay0), Math.round(cx + ax1), Math.round(cy + ay1), 1, col);
-                g.drawLine(Math.round(cx + bx0), Math.round(cy + by0), Math.round(cx + bx1), Math.round(cy + by1), 1, col);
-            } finally {
-                g.popTransform();
+            float u = clamp01(t);
+            float glyphSz = Math.max(6.0F, sz * 2.4F);
+            if (u < 0.99F) {
+                float xAlpha = 1.0F - easeInOutCubic(u);
+                float xScale = 1.0F - 0.30F * u;
+                float xRot = u * 0.55F;
+                if (xAlpha > 0.03F) {
+                    g.drawVectorGlyph("glyph_cross", cx, cy, glyphSz * xScale, xRot, ClientState.scaleAlpha(col, xAlpha));
+                }
+            }
+            if (u > 0.01F) {
+                float cAlpha = easeInOutCubic(u);
+                float cScale = 0.70F + 0.30F * easeOutCubic(u);
+                float cRot = -(1.0F - u) * 0.40F;
+                if (cAlpha > 0.03F) {
+                    g.drawVectorGlyph("glyph_check", cx, cy, glyphSz * cScale, cRot, ClientState.scaleAlpha(col, cAlpha));
+                }
             }
         }
-
-        private static float lerp(float a, float b, float t) { return a + (b - a) * t; }
     }
 
     public static final class FoldDownController {
         private long startNs = System.nanoTime();
-        private int expectedCount = 10;
+        private int expectedCount = 12;
 
-        public void trigger() { trigger(10); }
+        public void trigger() { trigger(12); }
         public void trigger(int visibleCount) {
             startNs = System.nanoTime();
-            expectedCount = Math.max(1, Math.min(14, visibleCount));
+            expectedCount = Math.max(1, Math.min(16, visibleCount));
         }
 
         public float rowProgress(int index) {
             if (!animsEnabled()) return 1.0F;
             float elapsed = (System.nanoTime() - startNs) / 1_000_000_000.0F;
             float speed = animSpeed();
-            if (isMinimal()) return easeOutCubic((elapsed * speed) / 0.18F);
-            float staggerBudget = 0.26F / speed;
-            float itemDur = 0.22F / speed;
+            if (isMinimal()) return easeOutCubic((elapsed * speed) / 0.12F);
+            float staggerBudget = 0.16F / speed;
+            float itemDur = 0.14F / speed;
             float step = staggerBudget / Math.max(1, expectedCount);
             float delay = Math.min(staggerBudget, index * step);
-            return easeOutCubic((elapsed - delay) / Math.max(0.03F, itemDur));
+            return easeOutCubic((elapsed - delay) / Math.max(0.025F, itemDur));
         }
 
         public int pushedHeight(int index, int fullH) {
-            float p = rowProgress(index);
-            if (p >= 0.995F || isMinimal()) return fullH;
-            return Math.max(2, Math.round(fullH * (0.20F + 0.80F * p)));
+            return fullH;
         }
 
         public boolean pushFold(UiBridge.UiDraw g, int x, int y, int fullH, int index) {
             float p = rowProgress(index);
             if (p >= 0.995F) return false;
-            if (isMinimal()) {
-                g.pushTransform(0.0F, (1.0F - p) * 5.0F, 1.0F, 1.0F);
-                return true;
-            }
-            float sy = Math.max(0.14F, p);
-            g.pushTransform(0.0F, y * (1.0F - sy), 1.0F, sy);
+            g.pushTransform(0.0F, (1.0F - p) * (isMinimal() ? 4.0F : 7.0F), 1.0F, 1.0F);
+            return true;
+        }
+
+        public boolean pushCardEnter(UiBridge.UiDraw g, int x, int y, int w, int h, int index) {
+            float p = rowProgress(index);
+            if (p >= 0.995F) return false;
+            float sc = isMinimal() ? (0.95F + 0.05F * p) : (0.86F + 0.14F * p);
+            g.pushTransformMatrix(x + w * 0.5F, y + h * 0.5F, 0.0F, sc, sc);
             return true;
         }
 
         public void drawFoldCrease(UiBridge.UiDraw g, int x, int y, int w, int fullH, int index) {
-            float p = rowProgress(index);
-            if (p >= 0.995F || isMinimal()) return;
-            int a = Math.round((1.0F - p) * 95.0F);
-            if (a > 3) g.fill(x, y, x + w, y + Math.max(2, fullH / 3), (a << 24));
+            // Smooth entrance without harsh crease bar
         }
     }
 
@@ -456,7 +438,7 @@ public final class SharedAnimationEngine {
         public void step(float dt) {
             float target = open ? 1.0F : 0.0F;
             if (!animsEnabled()) { t = target; return; }
-            float rate = (isMinimal() ? 22.0F : 13.5F) * animSpeed();
+            float rate = (isMinimal() ? 22.0F : 14.5F) * animSpeed();
             t += (target - t) * Math.min(1.0F, dt * rate);
             if (Math.abs(target - t) < 0.002F) t = target;
         }
@@ -527,7 +509,7 @@ public final class SharedAnimationEngine {
             float e = isSmooth() ? easeOutCubic(bubbleT) : bubbleT;
             int bw = Math.max(24, g.textWidth(valTxt) + 12);
             int bh = 15;
-            float sc = isSmooth() ? (0.78F + 0.22F * e) : 1.0F;
+            float sc = isSmooth() ? (0.80F + 0.20F * e) : 1.0F;
             int bx = thumbX - bw / 2;
             int by = trackY - bh - 7 - Math.round((1.0F - e) * 3.0F);
 

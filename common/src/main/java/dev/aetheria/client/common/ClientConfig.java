@@ -39,6 +39,7 @@ public class ClientConfig {
     public double cachedGlobalOpacity = -1.0, cachedWpScale = 1.0;
     public String cachedWpStyle = "lunar", cachedXhairStyle = "classic";
     public String cachedAnimPreset = "smooth";
+    public String cachedToggleAnim = "glide";
     public boolean cachedHudAnims = true;
 
     public void refreshHotCache() {
@@ -63,6 +64,7 @@ public class ClientConfig {
         cachedAnimPreset = getString("ui_anim_preset", "smooth");
         if (!"minimal".equalsIgnoreCase(cachedAnimPreset)) cachedAnimPreset = "smooth";
         cachedHudAnims = getBool("ui_hud_anims", true);
+        cachedToggleAnim = getString("ui_toggle_anim", "glide");
     }
 
     public static class ServerEntry {
@@ -416,7 +418,7 @@ public class ClientConfig {
         setDefaultOpt("ui_menu_backdrop_dim", Double.valueOf(0.42));
         setDefaultOpt("potions_style", "vanilla_timer");
         setDefaultOpt("armor_style", "hotbar_slots"); setDefaultOpt("armor_show_held", Boolean.FALSE); setDefaultOpt("armor_hide_full", Boolean.FALSE);
-        setDefaultOpt("ui_animations", Boolean.TRUE); setDefaultOpt("ui_anim_preset", "smooth"); setDefaultOpt("ui_anim_speed", Double.valueOf(1.0));
+        setDefaultOpt("ui_animations", Boolean.TRUE); setDefaultOpt("ui_anim_preset", "smooth"); setDefaultOpt("ui_toggle_anim", "glide"); setDefaultOpt("ui_anim_speed", Double.valueOf(1.0));
         setDefaultOpt("ui_click_sound", Boolean.TRUE); setDefaultOpt("ui_tooltips", Boolean.TRUE);
         setDefaultOpt("perf_unfocused_fps", Boolean.TRUE); setDefaultOpt("perf_mute_unfocused", Boolean.FALSE); setDefaultOpt("perf_hud_throttle", Boolean.TRUE); setDefaultOpt("perf_cull_particles", Boolean.TRUE);
         setDefaultOpt("hud_snap_grid", Boolean.TRUE); setDefaultOpt("hud_align_guides", Boolean.TRUE); setDefaultOpt("hud_shadow", Boolean.TRUE);

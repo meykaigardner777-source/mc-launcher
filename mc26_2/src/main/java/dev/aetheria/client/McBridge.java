@@ -570,6 +570,7 @@ public final class McBridge {
             }
             @Override public boolean supportsItemIcons() { return true; }
             @Override public boolean supportsModIcons() { return true; }
+            @Override public void drawVectorGlyph(String kind, float cx, float cy, float size, float rotRad, int col) { AetheriaIcons.drawGlyph(curDrawG, mc, kind, cx, cy, size, rotRad, col); }
             @Override public void drawModIcon(String modId, int x, int y, float scale, int col) { AetheriaIcons.draw(curDrawG, mc, modId, x, y, scale, col); }
             @Override public void enableScissor(int x1, int y1, int x2, int y2) { if (curDrawG != null && x2 > x1 && y2 > y1) curDrawG.enableScissor(x1, y1, x2, y2); }
             @Override public void disableScissor() { if (curDrawG != null) curDrawG.disableScissor(); }

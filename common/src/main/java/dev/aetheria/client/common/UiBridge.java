@@ -59,6 +59,21 @@ public final class UiBridge {
         default void drawPotionIcon(int effectIndex, int x, int y, int size) {}
         default boolean supportsModIcons() { return true; }
 
+        default void drawVectorGlyph(String kind, float cx, float cy, float size, float rotRad, int col) {
+            int ix = Math.round(cx), iy = Math.round(cy);
+            int r = Math.max(2, Math.round(size * 0.32F));
+            if ("glyph_check".equals(kind)) {
+                drawLine(ix - r, iy, ix - r / 3, iy + r, 1, col);
+                drawLine(ix - r / 3, iy + r, ix + r, iy - r, 1, col);
+            } else if ("glyph_cross".equals(kind)) {
+                drawLine(ix - r, iy - r, ix + r, iy + r, 1, col);
+                drawLine(ix - r, iy + r, ix + r, iy - r, 1, col);
+            } else {
+                drawLine(ix - r, iy - r / 2, ix, iy + r / 2, 1, col);
+                drawLine(ix, iy + r / 2, ix + r, iy - r / 2, 1, col);
+            }
+        }
+
         default void drawModIcon(String modId, int x, int y, float scale, int col) {
             pushTransform(x, y, scale);
             try {
@@ -126,6 +141,22 @@ public final class UiBridge {
                 } else if ("scoreboard".equals(id) || "inv_space".equals(id) || "mini_inventory".equals(id) || "hotbar".equals(id)) {
                     drawRoundedOutline(2, 2, 12, 12, 2, 1, "solid", col, col);
                     fill(4, 5, 12, 6, col); fill(4, 8, 12, 9, col); fill(4, 11, 9, 12, col);
+                } else if ("all".equals(id)) {
+                    drawRoundedOutline(2, 2, 5, 5, 1, 1, "solid", col, col);
+                    drawRoundedOutline(9, 2, 5, 5, 1, 1, "solid", col, col);
+                    drawRoundedOutline(2, 9, 5, 5, 1, 1, "solid", col, col);
+                    drawRoundedOutline(9, 9, 5, 5, 1, 1, "solid", col, col);
+                } else if ("favorites".equals(id)) {
+                    drawCircle(8, 8, 5, 1, col);
+                    drawCircleFilled(8, 8, 2, col);
+                } else if ("home".equals(id)) {
+                    drawLine(2, 7, 8, 2, 1, col); drawLine(8, 2, 14, 7, 1, col);
+                    drawRoundedOutline(4, 7, 8, 7, 1, 1, "solid", col, col);
+                } else if ("pause".equals(id)) {
+                    fill(4, 3, 7, 13, col); fill(9, 3, 12, 13, col);
+                } else if ("themes".equals(id) || "settings".equals(id)) {
+                    drawCircle(8, 8, 5, 1, col);
+                    drawCircleFilled(8, 8, 2, col);
                 } else {
                     drawRoundedOutline(2, 2, 12, 12, 3, 1, "solid", col, col);
                     drawCircleFilled(8, 8, 2, col);

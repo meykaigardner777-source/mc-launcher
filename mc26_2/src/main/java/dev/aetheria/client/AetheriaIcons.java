@@ -12,7 +12,7 @@ import java.awt.geom.*;
 import java.awt.image.BufferedImage;
 
 public final class AetheriaIcons {
-    private static final Identifier ATLAS_TEX = Identifier.fromNamespaceAndPath("aetheria", "mod_icons_128");
+    private static final Identifier ATLAS_TEX = Identifier.fromNamespaceAndPath("aetheria", "mod_icons_128_v2");
     private static final int CELL = 128, COLS = 8, ROWS = 4;
     private static final int ATLAS_W = CELL * COLS, ATLAS_H = CELL * ROWS;
 
@@ -38,6 +38,15 @@ public final class AetheriaIcons {
     private static final int ICON_PIN         = 19;
     private static final int ICON_BOARD       = 20;
     private static final int ICON_SPARKLE     = 21;
+    private static final int ICON_GRID        = 22;
+    private static final int ICON_STAR        = 23;
+    private static final int ICON_HOME        = 24;
+    private static final int ICON_PAUSE       = 25;
+    private static final int ICON_THEMES      = 26;
+    private static final int ICON_GEAR        = 27;
+    private static final int ICON_CHECK       = 28;
+    private static final int ICON_CROSS       = 29;
+    private static final int ICON_CHEVRON     = 30;
 
     private static boolean init = false, failed = false;
 
@@ -54,7 +63,7 @@ public final class AetheriaIcons {
             g.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
             g.setColor(Color.WHITE);
 
-            for (int idx = 0; idx <= ICON_SPARKLE; idx++) {
+            for (int idx = 0; idx <= ICON_CHEVRON; idx++) {
                 int ox = (idx % COLS) * CELL;
                 int oy = (idx / COLS) * CELL;
                 Graphics2D ig = (Graphics2D) g.create(ox, oy, CELL, CELL);
@@ -68,7 +77,7 @@ public final class AetheriaIcons {
             for (int y = 0; y < ATLAS_H; y++) {
                 for (int x = 0; x < ATLAS_W; x++) ni.setPixel(x, y, bi.getRGB(x, y));
             }
-            DynamicTexture dyn = new DynamicTexture(() -> "aetheria_mod_icons_128", ni);
+            DynamicTexture dyn = new DynamicTexture(() -> "aetheria_mod_icons_128_v2", ni);
             AetheriaCleanFont.enableLinearFilter(dyn);
             mc.getTextureManager().register(ATLAS_TEX, dyn);
         } catch (Throwable t) {
@@ -242,6 +251,66 @@ public final class AetheriaIcons {
                 g.drawLine(38, 64, 90, 64);
                 g.drawLine(38, 86, 74, 86);
             }
+            case ICON_GRID -> {
+                g.draw(new RoundRectangle2D.Double(18, 18, 38, 38, 10, 10));
+                g.draw(new RoundRectangle2D.Double(72, 18, 38, 38, 10, 10));
+                g.draw(new RoundRectangle2D.Double(18, 72, 38, 38, 10, 10));
+                g.draw(new RoundRectangle2D.Double(72, 72, 38, 38, 10, 10));
+            }
+            case ICON_STAR -> {
+                Path2D p = new Path2D.Double();
+                for (int i = 0; i < 10; i++) {
+                    double a = -Math.PI * 0.5 + i * Math.PI * 0.2;
+                    double r = (i % 2 == 0) ? 46.0 : 20.0;
+                    double px = 64.0 + Math.cos(a) * r, py = 66.0 + Math.sin(a) * r;
+                    if (i == 0) p.moveTo(px, py); else p.lineTo(px, py);
+                }
+                p.closePath();
+                g.draw(p);
+            }
+            case ICON_HOME -> {
+                Path2D roof = new Path2D.Double();
+                roof.moveTo(16, 62); roof.lineTo(64, 20); roof.lineTo(112, 62);
+                g.draw(roof);
+                g.draw(new RoundRectangle2D.Double(30, 56, 68, 52, 10, 10));
+                g.fill(new RoundRectangle2D.Double(54, 78, 20, 30, 4, 4));
+            }
+            case ICON_PAUSE -> {
+                g.fill(new RoundRectangle2D.Double(30, 24, 24, 80, 10, 10));
+                g.fill(new RoundRectangle2D.Double(74, 24, 24, 80, 10, 10));
+            }
+            case ICON_THEMES -> {
+                g.draw(new Ellipse2D.Double(18, 18, 92, 92));
+                g.fill(new Ellipse2D.Double(40, 42, 16, 16));
+                g.fill(new Ellipse2D.Double(72, 42, 16, 16));
+                g.fill(new Ellipse2D.Double(56, 72, 18, 18));
+            }
+            case ICON_GEAR -> {
+                g.draw(new Ellipse2D.Double(36, 36, 56, 56));
+                g.fill(new Ellipse2D.Double(52, 52, 24, 24));
+                g.setStroke(new BasicStroke(12.0F, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+                for (int i = 0; i < 8; i++) {
+                    double a = i * Math.PI * 0.25;
+                    g.draw(new Line2D.Double(64 + Math.cos(a) * 34, 64 + Math.sin(a) * 34, 64 + Math.cos(a) * 48, 64 + Math.sin(a) * 48));
+                }
+            }
+            case ICON_CHECK -> {
+                g.setStroke(new BasicStroke(16.0F, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+                Path2D p = new Path2D.Double();
+                p.moveTo(24, 68); p.lineTo(52, 96); p.lineTo(104, 34);
+                g.draw(p);
+            }
+            case ICON_CROSS -> {
+                g.setStroke(new BasicStroke(16.0F, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+                g.drawLine(30, 30, 98, 98);
+                g.drawLine(98, 30, 30, 98);
+            }
+            case ICON_CHEVRON -> {
+                g.setStroke(new BasicStroke(15.0F, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+                Path2D p = new Path2D.Double();
+                p.moveTo(24, 46); p.lineTo(64, 86); p.lineTo(104, 46);
+                g.draw(p);
+            }
             default -> {
                 Path2D p = new Path2D.Double();
                 p.moveTo(64, 16); p.lineTo(108, 64); p.lineTo(64, 112); p.lineTo(20, 64); p.closePath();
@@ -253,10 +322,19 @@ public final class AetheriaIcons {
 
     private static int resolveIndex(String modId) {
         String id = modId == null ? "" : modId;
+        if ("glyph_check".equals(id)) return ICON_CHECK;
+        if ("glyph_cross".equals(id)) return ICON_CROSS;
+        if ("glyph_chevron".equals(id)) return ICON_CHEVRON;
+        if ("all".equals(id)) return ICON_GRID;
+        if ("favorites".equals(id)) return ICON_STAR;
+        if ("home".equals(id)) return ICON_HOME;
+        if ("pause".equals(id)) return ICON_PAUSE;
+        if ("themes".equals(id)) return ICON_THEMES;
+        if ("settings".equals(id)) return ICON_GEAR;
         if ("crosshair".equals(id)) return ICON_CROSSHAIR;
         if ("zoom".equals(id) || "zoom_indicator".equals(id) || "fov_mod".equals(id) || "fov_indicator".equals(id)) return ICON_ZOOM;
         if ("freelook".equals(id) || "waila_entity".equals(id)) return ICON_EYE;
-        if ("fullbright".equals(id) || "gamma_level".equals(id) || "world_env".equals(id)) return ICON_SUN;
+        if ("fullbright".equals(id) || "gamma_level".equals(id) || "world_env".equals(id) || "skybox".equals(id)) return ICON_SUN;
         if ("hurtcam".equals(id) || "view_bobbing".equals(id) || "low_hp_vignette".equals(id)) return ICON_PULSE;
         if ("low_fire".equals(id) || "particles".equals(id)) return ICON_FLAME;
         if ("low_shield".equals(id) || "shield_cd".equals(id) || "armor".equals(id)) return ICON_SHIELD;
@@ -288,6 +366,22 @@ public final class AetheriaIcons {
         g.pose().translate(x, y);
         g.pose().scale(scale, scale);
         g.blit(RenderPipelines.GUI_TEXTURED, ATLAS_TEX, 0, 0, u, v, 16, 16, CELL, CELL, ATLAS_W, ATLAS_H, col);
+        g.pose().popMatrix();
+    }
+
+    public static void drawGlyph(GuiGraphicsExtractor g, Minecraft mc, String glyphId, float cx, float cy, float size, float rotRad, int col) {
+        if (g == null || mc == null || ((col >>> 24) & 0xFF) == 0) return;
+        ensureInit(mc);
+        if (failed) return;
+        int idx = resolveIndex(glyphId);
+        float u = (idx % COLS) * CELL;
+        float v = (idx / COLS) * CELL;
+        float sc = size / 16.0F;
+        g.pose().pushMatrix();
+        g.pose().translate(cx, cy);
+        if (Math.abs(rotRad) > 0.0001F) g.pose().rotate(rotRad);
+        g.pose().scale(sc, sc);
+        g.blit(RenderPipelines.GUI_TEXTURED, ATLAS_TEX, -8, -8, u, v, 16, 16, CELL, CELL, ATLAS_W, ATLAS_H, col);
         g.pose().popMatrix();
     }
 }
