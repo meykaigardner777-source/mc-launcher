@@ -2,6 +2,6 @@
   "id": "aetheria-client",
   "name": "Aetheria Client",
   "version": "1.2.0",
-  "description": "In-game HUD, 3D Diorama, Ambient FX & mod menu for Minecraft 26.2 (ARM64 optimized).",
+  "description": "In-game HUD, 3D Diorama, Ambient FX & mod menu for Minecraft 26.4 (ARM64 optimized).",
   "main": "index.js"
 }

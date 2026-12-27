@@ -9,7 +9,7 @@ const DEFAULT_MOD_JAR_URL = '';
 
 const SUPPORTED_MOD_TARGETS = [
   { key: '26.3',    label: 'MC 26.3 (Fabric, Java 25, SDL3)' },
-  { key: '26.2',    label: 'MC 26.2 (Fabric, Java 25)' },
+  { key: '26.4',    label: 'MC 26.4 (Fabric, Java 25)' },
   { key: '26.1',    label: 'MC 26.1 - 26.1.3 (Fabric, Java 25)' },
   { key: '1.21.11', label: 'MC 1.21.11 (Fabric, Java 21)' },
   { key: '1.21.1',  label: 'MC 1.21 - 1.21.1 (Fabric, Java 21)' },
@@ -205,7 +205,7 @@ function resolveTargetKeyForMcVersion(mcVer, jars = {}) {
   if (c === '1.21' || c === '1.21.1') return '1.21.1';
   if (c === '1.21.11') return '1.21.11';
   if (c.startsWith('26.1')) return '26.1';
-  if (c.startsWith('26.2')) return '26.2';
+  if (c.startsWith('26.4')) return '26.4';
   if (c.startsWith('26.3')) return '26.3';
   return null;
 }
@@ -235,7 +235,7 @@ function deployModJarForProfile(api, prof, profileDir, meta) {
   if (!isFabric) return { deployed: false, reason: 'Active profile is not Fabric.' };
   const jars = findAvailableBundledJars(api);
   const targetKey = resolveTargetKeyForMcVersion(prof?.version || '', jars);
-  const srcJar = (targetKey && jars[targetKey]) || (targetKey === '26.2' && jars.generic) || null;
+  const srcJar = (targetKey && jars[targetKey]) || (targetKey === '26.4' && jars.generic) || null;
   if (!srcJar || !fs.existsSync(srcJar)) return { deployed: false, targetKey, reason: targetKey ? `No prebuilt JAR found for MC ${targetKey}.` : `Unsupported MC version for mod: ${apiExtractVer(prof?.version)}` };
 
   try {

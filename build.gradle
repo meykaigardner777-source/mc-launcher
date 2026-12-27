@@ -14,10 +14,10 @@ subprojects {
 }
 
 tasks.register('buildAllModern') {
-    dependsOn ':mc26_2:build'
+    dependsOn ':mc26_4:build'
     doLast {
         outModsDir.mkdirs()
-        def libsDir = file("${rootDir}/mc26_2/build/libs")
+        def libsDir = file("${rootDir}/mc26_4/build/libs")
         def candidates = libsDir.listFiles()?.findAll {
             it.name.endsWith('.jar') && !it.name.endsWith('-sources.jar') && !it.name.endsWith('-dev.jar')
         } ?: []

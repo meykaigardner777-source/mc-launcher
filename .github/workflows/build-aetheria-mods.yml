@@ -1,4 +1,4 @@
-name: Build Aetheria Client Mod (26.2)
+name: Build Aetheria Client Mod (26.4)
 
 on:
   push:
@@ -10,7 +10,7 @@ permissions:
   contents: write
 
 jobs:
-  build-mc26_2:
+  build-mc26_4:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -26,21 +26,21 @@ jobs:
         with:
           gradle-version: '9.8.2'
 
-      - name: Build mc26_2 (MC 26.2)
+      - name: Build mc26_4 (MC 26.4)
         run: |
-          gradle :mc26_2:build --no-daemon --stacktrace
+          gradle :mc26_4:build --no-daemon --stacktrace
           mkdir -p out-mod
-          for f in mc26_2/build/libs/*.jar; do
+          for f in mc26_4/build/libs/*.jar; do
             case "$f" in
               *-sources.jar|*-dev.jar) continue ;;
               *) cp "$f" "out-mod/aetheria-client-mod-26.4.jar"; break ;;
             esac
           done
 
-      - name: Upload 26.2 Artifact
+      - name: Upload 26.4 Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: aetheria-client-mod-26.2
+          name: aetheria-client-mod-26.4
           path: out-mod/*.jar
           if-no-files-found: error
 
@@ -48,6 +48,6 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: "${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('v1.2.0-b{0}', github.run_number) }}"
-          name: "Aetheria Client Mod 26.2 ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('Build {0}', github.run_number) }}"
+          name: "Aetheria Client Mod 26.4 ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('Build {0}', github.run_number) }}"
           files: out-mod/*.jar
           generate_release_notes: true
