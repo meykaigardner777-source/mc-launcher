@@ -154,7 +154,6 @@ public final class SkyboxEngine {
             .withCull(false)
             .build();
     }
-    }
 
     private static synchronized void ensureAtlasAndPipelines(Minecraft mc) {
         if (initFailed || mc == null) return;

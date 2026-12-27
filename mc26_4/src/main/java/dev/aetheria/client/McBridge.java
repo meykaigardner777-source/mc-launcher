@@ -71,9 +71,6 @@ public final class McBridge {
     }
     public static Holder<SoundEvent> soundHolder(SoundEvent se) { return BuiltInRegistries.SOUND_EVENT.wrapAsHolder(se); }
     public static Holder<SoundEvent> soundHolder(Holder<SoundEvent> h) { return h; }
-    }
-    public static Holder<SoundEvent> soundHolder(SoundEvent se) { return BuiltInRegistries.SOUND_EVENT.wrapAsHolder(se); }
-    public static Holder<SoundEvent> soundHolder(Holder<SoundEvent> h) { return h; }
 
     private static void ensureTextures(Minecraft mc) {
         if (texturesInit || mc == null) return;
