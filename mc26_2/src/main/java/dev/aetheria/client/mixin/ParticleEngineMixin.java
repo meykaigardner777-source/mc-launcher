@@ -1,5 +1,6 @@
 package dev.aetheria.client.mixin;
 
+import dev.aetheria.client.AmbientEffectsEngine;
 import dev.aetheria.client.common.ClientConfig;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
@@ -41,6 +42,13 @@ public class ParticleEngineMixin {
         if (cfg.getBool("part_hide_rain", false) && path.contains("rain")) { cir.setReturnValue(null); return; }
         if (cfg.getBool("part_hide_portal", false) && path.contains("portal")) { cir.setReturnValue(null); return; }
         if (cfg.getBool("part_hide_dust", false) && (path.equals("block") || path.contains("block_crumble") || path.contains("dust"))) { cir.setReturnValue(null); return; }
+
+        if ("rain".equals(path)) {
+            Minecraft mc = Minecraft.getInstance();
+            if (mc != null && mc.player != null && mc.player.distanceToSqr(x, y, z) <= 24.0 * 24.0) {
+                AmbientEffectsEngine.onRealRainImpact(mc, x, y, z);
+            }
+        }
 
         if (cfg.getBool("perf_cull_particles", true)) {
             if (path.contains("explosion") || path.contains("totem") || path.contains("sonic") || path.contains("flash")) return;

@@ -39,6 +39,7 @@
     "SkyRendererMixin",
     "LevelRendererMixin",
     "ParticleEngineMixin",
+    "WeatherEffectRendererMixin",
     "ChatComponentMixin",
     "ChatComponentAccessor",
     "ChatScreenMixin"

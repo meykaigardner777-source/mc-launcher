@@ -152,6 +152,7 @@ public final class MapEngine {
         if (miniDyn != null || mc == null) return;
         NativeImage ni = new NativeImage(NativeImage.Format.RGBA, MINI_SZ, MINI_SZ, true);
         miniDyn = new DynamicTexture(() -> "aetheria_minimap_terrain_hq", ni);
+        AetheriaCleanFont.enableLinearFilter(miniDyn);
         mc.getTextureManager().register(MINI_TEX, miniDyn);
     }
 
@@ -304,7 +305,7 @@ public final class MapEngine {
                 boolean isWater = false;
                 int waterDepth = 0;
                 int waterSurfY = Short.MIN_VALUE;
-                int floorLimit = (y <= minY + 1) ? minY : Math.max(minY, y - 64);
+                int floorLimit = minY;
 
                 int curSpanTop = Short.MIN_VALUE, curSpanBot = Short.MIN_VALUE;
                 short curSpanMat = 0;
@@ -314,6 +315,7 @@ public final class MapEngine {
                 int airGap = 0;
 
                 for (int yy = y; yy >= floorLimit; yy--) {
+                    if (firstSolidY != Short.MIN_VALUE && yy < firstSolidY - 24) break;
                     pos.set(wx, yy, wz);
                     BlockState st = chunk.getBlockState(pos);
                     if (st.isAir()) {
@@ -325,7 +327,7 @@ public final class MapEngine {
                         continue;
                     }
                     String path = blockPath(st.getBlock());
-                    if (isTinyPlant(path)) {
+                    if (isTinyPlant(path) || "barrier".equals(path) || "light".equals(path) || "structure_void".equals(path)) {
                         airGap++;
                         if (curSpanMat > 0 && (curSpanFoliage || airGap >= 2)) {
                             c3d.addLayer(idx, curSpanTop, curSpanBot, curSpanMat, curSpanLight);
@@ -1168,15 +1170,37 @@ public final class MapEngine {
     public static void drawMinimap(GuiGraphicsExtractor g, Minecraft mc, int x, int y, int size, boolean circle, double zoom) {
         if (g == null || mc == null || mc.player == null || mc.level == null) return;
         ensureContext(mc); ensureMiniTex(mc);
-        long now = System.currentTimeMillis();
         double px = mc.player.getX(), pz = mc.player.getZ(); float yaw = mc.player.getYRot();
+        int pcx = ((int) Math.floor(px)) >> 4, pcz = ((int) Math.floor(pz)) >> 4;
+        String dim = mc.level.dimension().identifier().toString();
+        boolean isNether = "minecraft:the_nether".equals(dim);
+        int pyPl = mc.player.blockPosition().getY();
+        int quickSampled = 0;
+        for (int r = 0; r <= 8 && quickSampled < 8; r++) {
+            for (int dx = -r; dx <= r && quickSampled < 8; dx++) {
+                for (int dz = -r; dz <= r && quickSampled < 8; dz++) {
+                    if (Math.abs(dx) != r && Math.abs(dz) != r) continue;
+                    int cx = pcx + dx, cz = pcz + dz;
+                    long ck = chunkKey(cx, cz);
+                    if (CHUNK_PIXELS.containsKey(ck)) continue;
+                    LevelChunk chunk = mc.level.getChunkSource().getChunkNow(cx, cz);
+                    if (chunk != null) {
+                        sampleChunk(mc, chunk, cx, cz, isNether, pyPl);
+                        quickSampled++;
+                    }
+                }
+            }
+        }
+
+        long now = System.currentTimeMillis();
         boolean moved = Math.abs(px - lastMiniX) > 0.35 || Math.abs(pz - lastMiniZ) > 0.35 || Math.abs(yaw - lastMiniYaw) > 1.5F || Math.abs(zoom - lastMiniZoom) > 0.02 || circle != lastMiniCircle;
-        if (miniTerrainDirty || (moved && now - lastMiniUploadMs >= 45L) || now - lastMiniUploadMs >= 300L) {
+        if (miniTerrainDirty || (moved && now - lastMiniUploadMs >= 45L) || now - lastMiniUploadMs >= 250L) {
             miniTerrainDirty = false; lastMiniUploadMs = now; lastMiniX = px; lastMiniZ = pz; lastMiniYaw = yaw; lastMiniZoom = zoom; lastMiniCircle = circle;
             NativeImage ni = miniDyn.getPixels();
             if (ni != null) {
                 double blocksPerPx = (128.0 / Math.max(0.5, zoom)) / MINI_SZ;
                 double yRad = Math.toRadians(yaw), cosY = Math.cos(yRad), sinY = Math.sin(yRad), half = MINI_SZ * 0.5, rad = half - 1.2;
+                double sqCornerR = 16.0;
                 for (int py = 0; py < MINI_SZ; py++) {
                     double dy = (py + 0.5 - half) * blocksPerPx;
                     for (int ppx = 0; ppx < MINI_SZ; ppx++) {
@@ -1185,6 +1209,14 @@ public final class MapEngine {
                             double dist = Math.hypot(ppx + 0.5 - half, py + 0.5 - half);
                             if (dist >= rad + 0.8) { ni.setPixel(ppx, py, 0); continue; }
                             if (dist > rad - 0.8) alpha = Math.max(0, Math.min(255, (int) Math.round((rad + 0.8 - dist) / 1.6 * 255.0)));
+                        } else {
+                            double cxDist = Math.max(0.0, Math.abs(ppx + 0.5 - half) - (half - sqCornerR));
+                            double cyDist = Math.max(0.0, Math.abs(py + 0.5 - half) - (half - sqCornerR));
+                            if (cxDist > 0.0 && cyDist > 0.0) {
+                                double cDist = Math.hypot(cxDist, cyDist);
+                                if (cDist >= sqCornerR + 0.6) { ni.setPixel(ppx, py, 0); continue; }
+                                if (cDist > sqCornerR - 0.8) alpha = Math.max(0, Math.min(255, (int) Math.round((sqCornerR + 0.6 - cDist) / 1.4 * 255.0)));
+                            }
                         }
                         int wx = (int) Math.floor(px - dx * cosY + dy * sinY), wz = (int) Math.floor(pz - dx * sinY - dy * cosY);
                         int pix = sampleShadedPixel(wx, wz, false, false, 0L, true);

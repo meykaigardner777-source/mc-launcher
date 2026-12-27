@@ -410,13 +410,20 @@ public final class McBridge {
         cDimId = mc.level.dimension().identifier().toString();
         if (mc.getSingleplayerServer() != null) {
             String lvlName = "";
-            try { lvlName = mc.getSingleplayerServer().getWorldData().getLevelName(); } catch (Throwable ignored) {}
+            try {
+                var wp = mc.getSingleplayerServer().getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT).toAbsolutePath().normalize();
+                if (wp.getFileName() != null) lvlName = wp.getFileName().toString();
+            } catch (Throwable ignored) {}
+            if (lvlName == null || lvlName.isEmpty() || ".".equals(lvlName)) {
+                try { lvlName = mc.getSingleplayerServer().getWorldData().getLevelName(); } catch (Throwable ignored) {}
+            }
             cWorldKey = (lvlName != null && !lvlName.isEmpty()) ? ("sp:" + lvlName.toLowerCase()) : "sp:local";
         } else if (mc.getCurrentServer() != null && mc.getCurrentServer().ip != null && !mc.getCurrentServer().ip.isEmpty()) {
             cWorldKey = "srv:" + mc.getCurrentServer().ip.trim().toLowerCase();
         } else {
             cWorldKey = "global";
         }
+        ClientState.setCurrentWorldKey(cWorldKey);
         cServerIp = mc.getCurrentServer() != null ? mc.getCurrentServer().ip : "Singleplayer";
 
         BlockPos pPos = mc.player.blockPosition();

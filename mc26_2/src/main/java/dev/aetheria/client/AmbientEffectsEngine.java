@@ -6,6 +6,7 @@ import net.minecraft.client.color.block.BlockTintSource;
 import net.minecraft.client.particle.Particle;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.particles.ItemParticleOption;
 import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.particles.ParticleType;
@@ -24,6 +25,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.material.MapColor;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.VoxelShape;
 
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;
@@ -47,15 +49,6 @@ public final class AmbientEffectsEngine {
             this.dirX = dirX; this.dirZ = dirZ;
             this.tangentX = -dirZ; this.tangentZ = dirX;
             this.maxAge = 1.6F;
-        }
-    }
-
-    private static final class RainStreak {
-        double x, y, z, speed;
-        float len;
-        int lastBx = Integer.MIN_VALUE, lastBz = Integer.MIN_VALUE, cachedTopY = 64;
-        RainStreak(double x, double y, double z, double speed, float len) {
-            this.x = x; this.y = y; this.z = z; this.speed = speed; this.len = len;
         }
     }
 
@@ -90,26 +83,31 @@ public final class AmbientEffectsEngine {
     private static final class Footprint {
         final double x, y, z, fwdX, fwdZ, rightX, rightZ;
         float age, maxAge;
-        final int rgb;
-        Footprint(double x, double y, double z, double fwdX, double fwdZ, int rgb) {
+        final int rgb, innerRgb;
+        Footprint(double x, double y, double z, double fwdX, double fwdZ, int rgb, int innerRgb) {
             this.x = x; this.y = y; this.z = z;
             this.fwdX = fwdX; this.fwdZ = fwdZ;
             this.rightX = -fwdZ; this.rightZ = fwdX;
             this.maxAge = 11.0F;
             this.rgb = rgb;
+            this.innerRgb = innerRgb;
         }
+    }
+
+    private static final class FootSurface {
+        final BlockState state;
+        final double topY;
+        FootSurface(BlockState state, double topY) { this.state = state; this.topY = topY; }
     }
 
     private static final List<Ripple> RIPPLES = new ArrayList<Ripple>();
     private static final List<ShoreWave> SHORE_WAVES = new ArrayList<ShoreWave>();
-    private static final List<RainStreak> RAIN_STREAKS = new ArrayList<RainStreak>();
     private static final List<WakePoint> BOAT_WAKES = new ArrayList<WakePoint>();
     private static final List<WindRibbon> WIND_RIBBONS = new ArrayList<WindRibbon>();
     private static final List<AmbientBird> BIRDS = new ArrayList<AmbientBird>();
     private static final List<Footprint> FOOTPRINTS = new ArrayList<Footprint>();
     private static final Map<Integer, Vec3> PREV_BOAT_POS = new HashMap<Integer, Vec3>();
 
-    // Incremental nearby feature block cache (makes dripstone/sculk/waterfalls/lava/shoreline 100% reliable!)
     private static final List<BlockPos> CACHED_DRIPSTONES = new ArrayList<BlockPos>();
     private static final List<BlockPos> CACHED_SCULKS = new ArrayList<BlockPos>();
     private static final List<BlockPos> CACHED_LAVAS = new ArrayList<BlockPos>();
@@ -134,6 +132,36 @@ public final class AmbientEffectsEngine {
 
     public static float currentWindX() { return windX; }
     public static float currentWindZ() { return windZ; }
+
+    public static void onRealRainImpact(Minecraft mc, double x, double y, double z) {
+        if (mc == null || mc.level == null || mc.player == null || mc.isPaused()) return;
+        ClientConfig cfg = ClientConfig.get();
+        if (!cfg.getBool("amb_enabled", true) || !cfg.getBool("amb_rain_splashes", true)) return;
+        double rate = Math.max(0.1, cfg.getDouble("amb_splash_density", 1.0) * cfg.getDouble("amb_intensity", 1.0));
+        if (rate < 1.0 && RNG.nextDouble() > rate) return;
+
+        BlockPos below = BlockPos.containing(x, y - 0.15, z);
+        boolean onWater = !mc.level.getFluidState(below).isEmpty();
+        TextureAtlasSprite wsp = waterSprite(mc);
+        if (wsp != null) {
+            int drops = Math.min(3, Math.max(1, (int) Math.round(rate)));
+            for (int i = 0; i < drops; i++) {
+                mc.particleEngine.add(new AmbientParticles.SplashDropletParticle(
+                    mc.level, x, y + 0.03, z,
+                    (RNG.nextDouble() - 0.5) * 0.07 + windX * 0.035,
+                    0.07 + RNG.nextDouble() * 0.05,
+                    (RNG.nextDouble() - 0.5) * 0.07 + windZ * 0.035,
+                    wsp, 0.038F
+                ));
+            }
+        }
+        synchronized (RIPPLES) {
+            int maxRipples = Math.min(48, Math.max(14, (int) Math.round(28 * rate)));
+            if (RIPPLES.size() < maxRipples && (onWater || RNG.nextInt(3) == 0)) {
+                RIPPLES.add(new Ripple(x, y + 0.025, z, onWater ? 0.48F : 0.28F, 0.40F, onWater ? 0xBBE0F2FE : 0x88BAE6FD));
+            }
+        }
+    }
 
     private static TextureAtlasSprite waterSprite(Minecraft mc) {
         if (cachedWaterSprite == null && mc != null) {
@@ -243,7 +271,7 @@ public final class AmbientEffectsEngine {
         }
         BlockPos.MutableBlockPos bp = new BlockPos.MutableBlockPos();
         int bx = px + scanSliceX;
-        for (int dz = -10; dz <= 10; dz += 2) {
+        for (int dz = -10; dz <= 10; dz++) {
             int bz = pz + dz;
             for (int dy = -5; dy <= 6; dy++) {
                 int by = py + dy;
@@ -251,17 +279,17 @@ public final class AmbientEffectsEngine {
                 BlockState st = mc.level.getBlockState(bp);
                 if (st.isAir()) continue;
                 if (st.is(Blocks.POINTED_DRIPSTONE) && mc.level.getBlockState(bp.below()).isAir()) {
-                    if (CACHED_DRIPSTONES.size() < 24) CACHED_DRIPSTONES.add(bp.immutable());
+                    if (CACHED_DRIPSTONES.size() < 32) CACHED_DRIPSTONES.add(bp.immutable());
                 } else if (st.is(Blocks.SCULK_SENSOR) || st.is(Blocks.SCULK_SHRIEKER)) {
-                    if (CACHED_SCULKS.size() < 16) CACHED_SCULKS.add(bp.immutable());
+                    if (CACHED_SCULKS.size() < 24) CACHED_SCULKS.add(bp.immutable());
                 } else if (st.is(Blocks.LAVA) && mc.level.getBlockState(bp.above()).isAir()) {
-                    if (CACHED_LAVAS.size() < 24) CACHED_LAVAS.add(bp.immutable());
+                    if (CACHED_LAVAS.size() < 32) CACHED_LAVAS.add(bp.immutable());
                 } else if (st.is(Blocks.LILY_PAD)) {
-                    if (CACHED_LILIES.size() < 16) CACHED_LILIES.add(bp.immutable());
+                    if (CACHED_LILIES.size() < 24) CACHED_LILIES.add(bp.immutable());
                 } else if (st.is(Blocks.WATER)) {
                     if (!mc.level.getFluidState(bp.above()).isEmpty() && mc.level.getFluidState(bp.below()).isEmpty() && !mc.level.getBlockState(bp.below()).isAir()) {
-                        if (CACHED_WATERFALLS.size() < 16) CACHED_WATERFALLS.add(bp.immutable());
-                    } else if (mc.level.getBlockState(bp.above()).isAir() && CACHED_SHORES.size() < 20) {
+                        if (CACHED_WATERFALLS.size() < 24) CACHED_WATERFALLS.add(bp.immutable());
+                    } else if (mc.level.getBlockState(bp.above()).isAir() && CACHED_SHORES.size() < 28) {
                         if ((!mc.level.getBlockState(bp.north()).isAir() && mc.level.getFluidState(bp.north()).isEmpty())
                                 || (!mc.level.getBlockState(bp.south()).isAir() && mc.level.getFluidState(bp.south()).isEmpty())
                                 || (!mc.level.getBlockState(bp.west()).isAir() && mc.level.getFluidState(bp.west()).isEmpty())
@@ -272,7 +300,7 @@ public final class AmbientEffectsEngine {
                 }
             }
         }
-        scanSliceX += 2;
+        scanSliceX++;
         if (scanSliceX > 10) scanSliceX = -10;
     }
 
@@ -286,12 +314,61 @@ public final class AmbientEffectsEngine {
         return mc.level.getOverworldClockTime() % 24000L;
     }
 
+    private static FootSurface findFootSurface(Minecraft mc, double px, double py, double pz) {
+        BlockPos[] candidates = {
+            BlockPos.containing(px, py + 0.08, pz),
+            BlockPos.containing(px, py - 0.08, pz),
+            BlockPos.containing(px, py - 0.35, pz)
+        };
+        for (int i = 0; i < candidates.length; i++) {
+            BlockPos bp = candidates[i];
+            BlockState st = mc.level.getBlockState(bp);
+            if (st.isAir() || !mc.level.getFluidState(bp).isEmpty()) continue;
+            VoxelShape shape = st.is(Blocks.SNOW) ? st.getShape(mc.level, bp) : st.getCollisionShape(mc.level, bp);
+            if (shape.isEmpty()) continue;
+            double topY = bp.getY() + shape.max(Direction.Axis.Y);
+            if (Math.abs(topY - py) <= 0.45) {
+                return new FootSurface(st, topY);
+            }
+        }
+        return null;
+    }
+
+    private static boolean isFootprintMaterial(BlockState surf) {
+        return surf.is(Blocks.SNOW) || surf.is(Blocks.SNOW_BLOCK) || surf.is(Blocks.POWDER_SNOW)
+            || surf.is(Blocks.SAND) || surf.is(Blocks.RED_SAND)
+            || surf.is(Blocks.MUD) || surf.is(Blocks.DIRT) || surf.is(Blocks.COARSE_DIRT) || surf.is(Blocks.PODZOL)
+            || surf.is(Blocks.GRASS_BLOCK) || surf.is(Blocks.MOSS_BLOCK) || surf.is(Blocks.GRAVEL)
+            || surf.is(Blocks.SOUL_SAND) || surf.is(Blocks.FARMLAND);
+    }
+
+    private static void addSquareFootprint(BlockState surf, double x, double topY, double z, double fwdX, double fwdZ) {
+        boolean isSnow = surf.is(Blocks.SNOW) || surf.is(Blocks.SNOW_BLOCK) || surf.is(Blocks.POWDER_SNOW);
+        boolean isSand = surf.is(Blocks.SAND) || surf.is(Blocks.RED_SAND);
+        int fCol = isSnow ? 0xAA94A3B8 : (isSand ? 0xAA8A6B3F : (surf.is(Blocks.GRASS_BLOCK) ? 0x88324D24 : 0xAA262220));
+        int iCol = isSnow ? 0xCC64748B : (isSand ? 0xCC6B522E : (surf.is(Blocks.GRASS_BLOCK) ? 0xAA1E3315 : 0xCC161311));
+        if (FOOTPRINTS.size() >= 22) FOOTPRINTS.remove(0);
+        FOOTPRINTS.add(new Footprint(x, topY + 0.014, z, fwdX, fwdZ, fCol, iCol));
+    }
+
+    private static double findWaterSurfaceY(Minecraft mc, double px, double py, double pz) {
+        int bx = (int) Math.floor(px), by = (int) Math.floor(py), bz = (int) Math.floor(pz);
+        for (int dy = 2; dy >= -1; dy--) {
+            BlockPos bp = new BlockPos(bx, by + dy, bz);
+            if (!mc.level.getFluidState(bp).isEmpty() && mc.level.getFluidState(bp.above()).isEmpty()) {
+                return bp.getY() + 0.88;
+            }
+        }
+        return Math.floor(py) + 0.88;
+    }
+
     public static void tick(Minecraft mc) {
         if (mc == null || mc.player == null || mc.level == null || mc.isPaused()) return;
         ClientConfig cfg = ClientConfig.get();
         if (!mc.isWindowActive() && cfg.getBool("perf_unfocused_fps", true)) return;
         if (!cfg.getBool("amb_enabled", true)) {
-            RIPPLES.clear(); SHORE_WAVES.clear(); RAIN_STREAKS.clear(); BOAT_WAKES.clear(); WIND_RIBBONS.clear(); BIRDS.clear(); FOOTPRINTS.clear();
+            synchronized (RIPPLES) { RIPPLES.clear(); }
+            SHORE_WAVES.clear(); BOAT_WAKES.clear(); WIND_RIBBONS.clear(); BIRDS.clear(); FOOTPRINTS.clear();
             return;
         }
 
@@ -307,7 +384,9 @@ public final class AmbientEffectsEngine {
         String dim = mc.level.dimension().identifier().toString();
         if (!dim.equals(lastAmbientDim)) {
             lastAmbientDim = dim; scanSliceX = -10;
-            PREV_BOAT_POS.clear(); FOOTPRINTS.clear(); SHORE_WAVES.clear(); RIPPLES.clear(); WIND_RIBBONS.clear(); BIRDS.clear();
+            PREV_BOAT_POS.clear(); FOOTPRINTS.clear(); SHORE_WAVES.clear();
+            synchronized (RIPPLES) { RIPPLES.clear(); }
+            WIND_RIBBONS.clear(); BIRDS.clear();
             CACHED_DRIPSTONES.clear(); CACHED_SCULKS.clear(); CACHED_LAVAS.clear(); CACHED_WATERFALLS.clear(); CACHED_SHORES.clear(); CACHED_LILIES.clear();
         }
         boolean overworld = "minecraft:overworld".equals(dim);
@@ -317,14 +396,14 @@ public final class AmbientEffectsEngine {
             try { cachedBiome = mc.level.getBiome(mc.player.blockPosition()).unwrapKey().map(k -> k.identifier().getPath()).orElse(""); } catch (Throwable ignored) {}
         }
 
-        // Incremental 1-slice/tick environmental scanner
         scanFeatureSlice(mc, (int) Math.floor(px), (int) Math.floor(py), (int) Math.floor(pz));
 
         // 1. Falling Leaves & Twigs
         if (overworld && (cfg.getBool("amb_leaves", true) || cfg.getBool("amb_twigs", true))) {
             boolean doLeaves = cfg.getBool("amb_leaves", true);
             boolean doTwigs = cfg.getBool("amb_twigs", true);
-            int attempts = Math.max(1, (int) Math.round(2.5 * cfg.getDouble("amb_leaf_density", 1.2) * intensity));
+            double rate = 2.5 * cfg.getDouble("amb_leaf_density", 1.2) * intensity;
+            int attempts = (int) rate + (RNG.nextDouble() < (rate - (int) rate) ? 1 : 0);
             float lSize = (float) cfg.getDouble("amb_leaf_size", 1.0);
             float lFlut = (float) cfg.getDouble("amb_leaf_flutter", 1.0);
             float lGround = (float) cfg.getDouble("amb_leaf_ground_time", 1.0);
@@ -332,7 +411,7 @@ public final class AmbientEffectsEngine {
             for (int i = 0; i < attempts; i++) {
                 int bx = (int) Math.floor(px) + RNG.nextInt(29) - 14;
                 int bz = (int) Math.floor(pz) + RNG.nextInt(29) - 14;
-                int by = (int) Math.floor(py) + RNG.nextInt(16) - 1;
+                int by = (int) Math.floor(py) + RNG.nextInt(18) - 2;
                 mpos.set(bx, by, bz);
                 BlockState st = mc.level.getBlockState(mpos);
                 if (!st.is(BlockTags.LEAVES)) continue;
@@ -361,7 +440,7 @@ public final class AmbientEffectsEngine {
                             ));
                         }
                     }
-                    if (doTwigs && i == 0 && RNG.nextInt(10) == 0) {
+                    if (doTwigs && i == 0 && RNG.nextDouble() < (0.10 * intensity)) {
                         TextureAtlasSprite bark = barkSprite(mc, path);
                         if (bark != null) {
                             int tCol = path.contains("spruce") ? 0xFF5A4028 : (path.contains("birch") ? 0xFFD6D3CD : (path.contains("dark_oak") ? 0xFF443120 : 0xFF755739));
@@ -372,32 +451,7 @@ public final class AmbientEffectsEngine {
             }
         }
 
-        // 2. Rain Splashes + Expanding Puddle Ripples
-        if (overworld && raining && cfg.getBool("amb_rain_splashes", true)) {
-            TextureAtlasSprite wsp = waterSprite(mc);
-            double spDens = cfg.getDouble("amb_splash_density", 1.0) * intensity;
-            int splashCount = Math.max(1, (int) Math.round(6 * spDens));
-            for (int i = 0; i < splashCount; i++) {
-                double rx = px + (RNG.nextDouble() - 0.5) * 22.0;
-                double rz = pz + (RNG.nextDouble() - 0.5) * 22.0;
-                int ix = (int) Math.floor(rx), iz = (int) Math.floor(rz);
-                int topY = mc.level.getHeight(Heightmap.Types.MOTION_BLOCKING, ix, iz);
-                if (Math.abs(topY - py) > 16) continue;
-                boolean onWater = !mc.level.getFluidState(new BlockPos(ix, topY - 1, iz)).isEmpty();
-                if (wsp != null && (i % 2 == 0)) {
-                    mc.particleEngine.add(new AmbientParticles.SplashDropletParticle(
-                        mc.level, rx, topY + 0.04, rz,
-                        (RNG.nextDouble() - 0.5) * 0.08 + windX * 0.04, 0.08 + RNG.nextDouble() * 0.05, (RNG.nextDouble() - 0.5) * 0.08 + windZ * 0.04,
-                        wsp, 0.04F
-                    ));
-                }
-                if (RIPPLES.size() < 28 && (onWater || RNG.nextInt(3) == 0)) {
-                    RIPPLES.add(new Ripple(rx, topY + 0.03, rz, onWater ? 0.48F : 0.28F, 0.40F, onWater ? 0xBBE0F2FE : 0x88BAE6FD));
-                }
-            }
-        }
-
-        // 3. Boat Wakes, Curious Mob Gaze (every tick for silky head interpolation!) & Aquatic Bubble Trails
+        // 2. Boat Wakes, Curious Mob Gaze & Aquatic Bubble Trails
         boolean doBoats = cfg.getBool("amb_boat_waves", true);
         boolean doFish = cfg.getBool("amb_fish_bubbles", true);
         boolean doGaze = cfg.getBool("amb_mob_gaze", true);
@@ -444,63 +498,65 @@ public final class AmbientEffectsEngine {
                                     ));
                                 }
                             }
-                            if (RIPPLES.size() < 28) RIPPLES.add(new Ripple(sx, cur.y + 0.06, sz, 1.35F * wakeScale, 0.85F, 0xCCFFFFFF));
+                            synchronized (RIPPLES) {
+                                if (RIPPLES.size() < 36) RIPPLES.add(new Ripple(sx, cur.y + 0.06, sz, 1.35F * wakeScale, 0.85F, 0xCCFFFFFF));
+                            }
                         }
                     } else if (doFish && wsp != null && dSq < 484.0 && e.isInWater() && e instanceof Mob mFish) {
                         MobCategory cat = mFish.getType().getCategory();
-                        if ((cat == MobCategory.WATER_CREATURE || cat == MobCategory.WATER_AMBIENT || cat == MobCategory.UNDERGROUND_WATER_CREATURE || cat == MobCategory.AXOLOTLS) && RNG.nextInt(3) == 0) {
+                        if ((cat == MobCategory.WATER_CREATURE || cat == MobCategory.WATER_AMBIENT || cat == MobCategory.UNDERGROUND_WATER_CREATURE || cat == MobCategory.AXOLOTLS)
+                                && RNG.nextDouble() < Math.min(0.8, 0.33 * intensity)) {
                             mc.particleEngine.add(new AmbientParticles.WaterBubbleParticle(mc.level, e.getX(), e.getY() + 0.12, e.getZ(), wsp));
                         }
                     }
                 }
             }
         }
+
         if (cfg.getBool("amb_water_ripples", true) && mc.player.isInWater()) {
             double pDist = Math.hypot(px - prevPlayerX, pz - prevPlayerZ);
-            if ((pDist > 0.06 || (++playerRippleTick % 12 == 0)) && RIPPLES.size() < 28) {
-                RIPPLES.add(new Ripple(px, Math.floor(py) + 0.88, pz, pDist > 0.06 ? 0.90F : 0.60F, 0.60F, 0xAABAE6FD));
-            }
-        }
-
-        // 4. Player Locomotion: Real 3D Bootprints, Step Dust, Cold Breath & Eating Crumbs
-        BlockPos feetPos = BlockPos.containing(px, py - 0.05, pz);
-        BlockPos belowPos = BlockPos.containing(px, py - 0.25, pz);
-        BlockState feetSt = mc.level.getBlockState(feetPos);
-        BlockState belowSt = mc.level.getBlockState(belowPos);
-        boolean grounded = !feetSt.isAir() || !belowSt.isAir();
-        double movedDist = Math.hypot(px - prevPlayerX, pz - prevPlayerZ);
-
-        if (cfg.getBool("amb_footprints", true) && grounded && !mc.player.isInWater()) {
-            double stepDist = Math.hypot(px - lastFootX, pz - lastFootZ);
-            if (stepDist >= 0.70) {
-                BlockState surf = feetSt.is(Blocks.SNOW) ? feetSt : belowSt;
-                boolean isSnow = surf.is(Blocks.SNOW) || surf.is(Blocks.SNOW_BLOCK) || surf.is(Blocks.POWDER_SNOW);
-                boolean isSand = surf.is(Blocks.SAND) || surf.is(Blocks.RED_SAND);
-                boolean isSoil = surf.is(Blocks.MUD) || surf.is(Blocks.DIRT) || surf.is(Blocks.COARSE_DIRT) || surf.is(Blocks.PODZOL)
-                              || surf.is(Blocks.GRASS_BLOCK) || surf.is(Blocks.MOSS_BLOCK) || surf.is(Blocks.GRAVEL) || surf.is(Blocks.SOUL_SAND) || surf.is(Blocks.FARMLAND);
-                if (isSnow || isSand || isSoil) {
-                    double yr = Math.toRadians(mc.player.getYRot());
-                    double fwdX = -Math.sin(yr), fwdZ = Math.cos(yr);
-                    double rightX = -fwdZ, rightZ = fwdX;
-                    double lat = (footSideLeft ? -0.14 : 0.14);
-                    footSideLeft = !footSideLeft;
-                    int fCol = isSnow ? 0xAA94A3B8 : (isSand ? 0xAA8A6B3F : (surf.is(Blocks.GRASS_BLOCK) ? 0x88324D24 : 0xAA262220));
-                    double printY = py + 0.015; // Sits directly on top of snow layers & uneven ground!
-                    if (FOOTPRINTS.size() >= 18) FOOTPRINTS.remove(0);
-                    FOOTPRINTS.add(new Footprint(px + rightX * lat, printY, pz + rightZ * lat, fwdX, fwdZ, fCol));
-                    lastFootX = px; lastFootZ = pz;
+            if (pDist > 0.06 || (++playerRippleTick % 12 == 0)) {
+                double wy = findWaterSurfaceY(mc, px, py, pz);
+                synchronized (RIPPLES) {
+                    if (RIPPLES.size() < 36) RIPPLES.add(new Ripple(px, wy, pz, pDist > 0.06 ? 0.90F : 0.60F, 0.60F, 0xAABAE6FD));
                 }
             }
         }
+
+        // 3. Player Locomotion: Grounded Square Bootprints (exact snow/block height), Step Dust, Cold Breath & Eating Crumbs
+        boolean onGround = mc.player.onGround();
+        boolean landing = wasInAir && onGround;
+        double movedDist = Math.hypot(px - prevPlayerX, pz - prevPlayerZ);
+        FootSurface footSurf = onGround ? findFootSurface(mc, px, py, pz) : null;
+
+        if (cfg.getBool("amb_footprints", true) && onGround && !mc.player.isInWater() && footSurf != null && isFootprintMaterial(footSurf.state)) {
+            double stepDist = Math.hypot(px - lastFootX, pz - lastFootZ);
+            if (landing || stepDist >= 0.70) {
+                double yr = Math.toRadians(mc.player.getYRot());
+                double fwdX = -Math.sin(yr), fwdZ = Math.cos(yr);
+                double rightX = -fwdZ, rightZ = fwdX;
+                if (landing) {
+                    addSquareFootprint(footSurf.state, px - rightX * 0.14, footSurf.topY, pz - rightZ * 0.14, fwdX, fwdZ);
+                    addSquareFootprint(footSurf.state, px + rightX * 0.14, footSurf.topY, pz + rightZ * 0.14, fwdX, fwdZ);
+                } else {
+                    double lat = (footSideLeft ? -0.14 : 0.14);
+                    footSideLeft = !footSideLeft;
+                    addSquareFootprint(footSurf.state, px + rightX * lat, footSurf.topY, pz + rightZ * lat, fwdX, fwdZ);
+                }
+                lastFootX = px; lastFootZ = pz;
+            }
+        }
+
         if (cfg.getBool("amb_step_puffs", true)) {
-            boolean landing = wasInAir && grounded;
-            if ((landing || (grounded && mc.player.isSprinting() && tickCounter % 4 == 0 && movedDist > 0.15)) && !mc.player.isInWater()) {
+            if ((landing || (onGround && mc.player.isSprinting() && tickCounter % 4 == 0 && movedDist > 0.15)) && !mc.player.isInWater()) {
+                BlockPos belowPos = BlockPos.containing(px, py - 0.25, pz);
+                BlockState belowSt = mc.level.getBlockState(belowPos);
                 MapColor mcCol = belowSt.getMapColor(mc.level, belowPos);
                 int rgb = (mcCol != null && mcCol.col != 0) ? mcCol.col : 0xA8A29E;
                 float r = Math.min(1.0F, (((rgb >> 16) & 0xFF) / 255.0F) * 1.15F);
                 float g = Math.min(1.0F, (((rgb >> 8) & 0xFF) / 255.0F) * 1.15F);
                 float b = Math.min(1.0F, ((rgb & 0xFF) / 255.0F) * 1.15F);
-                int cnt = landing ? 3 : 1;
+                int cnt = Math.max(1, (int) Math.round((landing ? 3 : 1) * Math.min(1.6, intensity)));
                 for (int i = 0; i < cnt; i++) {
                     spawnSoftVapor(mc, ParticleTypes.CLOUD,
                         px + (RNG.nextDouble() - 0.5) * 0.35, py + 0.08, pz + (RNG.nextDouble() - 0.5) * 0.35,
@@ -509,7 +565,7 @@ public final class AmbientEffectsEngine {
                 }
             }
         }
-        wasInAir = !grounded && !mc.player.isInWater();
+        wasInAir = !onGround && !mc.player.isInWater();
 
         if (cfg.getBool("amb_cold_breath", true) && (cachedBiome.contains("snow") || cachedBiome.contains("frozen") || cachedBiome.contains("ice") || cachedBiome.contains("peaks") || cachedBiome.contains("grove"))) {
             if (++breathTick % 34 == 0) {
@@ -521,24 +577,29 @@ public final class AmbientEffectsEngine {
                     0.94F, 0.97F, 1.0F, 0.30F, 20);
             }
         }
+
         if (cfg.getBool("amb_eating_fx", true) && mc.player.isUsingItem() && tickCounter % 3 == 0) {
-            ItemStack used = !mc.player.getMainHandItem().isEmpty() ? mc.player.getMainHandItem() : mc.player.getOffhandItem();
+            ItemStack used = mc.player.getUseItem();
             if (!used.isEmpty()) {
-                double yr = Math.toRadians(mc.player.getYRot());
-                spawnItemCrumbs(mc, used,
-                    px - Math.sin(yr) * 0.38 + (RNG.nextDouble() - 0.5) * 0.14, py + 1.40, pz + Math.cos(yr) * 0.38 + (RNG.nextDouble() - 0.5) * 0.14,
-                    (RNG.nextDouble() - 0.5) * 0.05, 0.04, (RNG.nextDouble() - 0.5) * 0.05);
+                String animName = used.getUseAnimation() != null ? used.getUseAnimation().name() : "";
+                if ("EAT".equals(animName) || "DRINK".equals(animName)) {
+                    double yr = Math.toRadians(mc.player.getYRot());
+                    spawnItemCrumbs(mc, used,
+                        px - Math.sin(yr) * 0.38 + (RNG.nextDouble() - 0.5) * 0.14, py + 1.40, pz + Math.cos(yr) * 0.38 + (RNG.nextDouble() - 0.5) * 0.14,
+                        (RNG.nextDouble() - 0.5) * 0.05, 0.04, (RNG.nextDouble() - 0.5) * 0.05);
+                }
             }
         }
 
         prevPlayerX = px; prevPlayerZ = pz;
 
-        // 5. Nighttime Glowing Fireflies
+        // 4. Nighttime Glowing Fireflies
         boolean isNight = tod >= 12300L && tod <= 23500L;
         if (overworld && isNight && !raining && cfg.getBool("amb_fireflies", true)) {
             TextureAtlasSprite dsp = dotSprite(mc);
             if (dsp != null) {
-                int ffCount = Math.max(1, (int) Math.round(2 * cfg.getDouble("amb_firefly_density", 1.0) * intensity));
+                double fRate = 2.0 * cfg.getDouble("amb_firefly_density", 1.0) * intensity;
+                int ffCount = (int) fRate + (RNG.nextDouble() < (fRate - (int) fRate) ? 1 : 0);
                 float ffGlow = (float) cfg.getDouble("amb_firefly_glow", 1.0);
                 for (int i = 0; i < ffCount; i++) {
                     double fx = px + (RNG.nextDouble() - 0.5) * 28.0;
@@ -551,32 +612,35 @@ public final class AmbientEffectsEngine {
             }
         }
 
-        // 6. Valley & Swamp Mist, Wind Ribbons & Pollen Specks
+        // 5. Valley & Swamp Mist, Wind Ribbons & Pollen Specks
         boolean dampBiome = cachedBiome.contains("swamp") || cachedBiome.contains("river") || cachedBiome.contains("jungle") || cachedBiome.contains("mangrove");
-        if (overworld && cfg.getBool("amb_ground_mist", true) && (tod >= 21500L || tod <= 2800L || (tod >= 12000L && tod <= 13800L) || dampBiome) && RNG.nextInt(3) == 0) {
+        if (overworld && cfg.getBool("amb_ground_mist", true) && (tod >= 21500L || tod <= 2800L || (tod >= 12000L && tod <= 13800L) || dampBiome) && RNG.nextDouble() < (0.33 * intensity)) {
             double mx = px + (RNG.nextDouble() - 0.5) * 24.0, mz = pz + (RNG.nextDouble() - 0.5) * 24.0;
             int ty = mc.level.getHeight(Heightmap.Types.MOTION_BLOCKING, (int) Math.floor(mx), (int) Math.floor(mz));
             if (Math.abs(ty - py) <= 14) {
                 spawnSoftVapor(mc, ParticleTypes.CAMPFIRE_COSY_SMOKE, mx, ty + 0.35, mz, windX * 0.015, 0.004, windZ * 0.015, 0.86F, 0.92F, 0.98F, 1.35F, 52);
             }
         }
-        int maxRibbons = Math.max(2, Math.round((float) (5 * cfg.getDouble("amb_wind_ribbon_density", 1.0) * intensity)));
-        if (overworld && cfg.getBool("amb_wind_ribbons", true) && Math.hypot(windX, windZ) > 0.14 && WIND_RIBBONS.size() < maxRibbons && RNG.nextInt(5) == 0) {
+
+        double ribDens = cfg.getDouble("amb_wind_ribbon_density", 1.0) * intensity;
+        int maxRibbons = Math.max(1, Math.round((float) (5.0 * ribDens)));
+        if (overworld && cfg.getBool("amb_wind_ribbons", true) && Math.hypot(windX, windZ) > 0.05 && WIND_RIBBONS.size() < maxRibbons && RNG.nextDouble() < Math.min(0.8, 0.18 * ribDens)) {
             double sx = px + (RNG.nextDouble() - 0.5) * 32.0 - windX * 12.0;
             double sz = pz + (RNG.nextDouble() - 0.5) * 32.0 - windZ * 12.0;
             int topY = mc.level.getHeight(Heightmap.Types.MOTION_BLOCKING, (int) Math.floor(sx), (int) Math.floor(sz));
             double sy = Math.max(py - 2.0, topY + 1.5 + RNG.nextDouble() * 4.5);
             WIND_RIBBONS.add(new WindRibbon(sx, sy, sz, windX * 18.0, (RNG.nextDouble() - 0.5) * 0.35, windZ * 18.0, 1.25F));
         }
-        if (overworld && !raining && cfg.getBool("amb_dust_motes", true) && (tickCounter % 4 == 0) && dotSprite(mc) != null) {
+
+        if (overworld && !raining && cfg.getBool("amb_dust_motes", true) && RNG.nextDouble() < Math.min(0.95, 0.25 * intensity) && dotSprite(mc) != null) {
             mc.particleEngine.add(new AmbientParticles.FloatingMoteParticle(
                 mc.level, px + (RNG.nextDouble() - 0.5) * 16.0, py + 0.5 + RNG.nextDouble() * 3.5, pz + (RNG.nextDouble() - 0.5) * 16.0,
                 dotSprite(mc), 0xFFFEF3C7, 0.014F, false, false
             ));
         }
 
-        // 7. Reliable Cached Feature Block Effects (Dripstone, Sculk, Lava, Waterfalls, Lilies, Shores)
-        if (tickCounter % 4 == 0) {
+        // 6. Cached Feature Block Effects
+        if (tickCounter % 3 == 0 && RNG.nextDouble() < Math.min(1.0, 0.75 * intensity)) {
             TextureAtlasSprite wsp = waterSprite(mc);
             if (cfg.getBool("amb_dripstone", true) && !CACHED_DRIPSTONES.isEmpty()) {
                 BlockPos bp = CACHED_DRIPSTONES.get(RNG.nextInt(CACHED_DRIPSTONES.size()));
@@ -586,15 +650,19 @@ public final class AmbientEffectsEngine {
             if (cfg.getBool("amb_sculk_waves", true) && !CACHED_SCULKS.isEmpty()) {
                 BlockPos bp = CACHED_SCULKS.get(RNG.nextInt(CACHED_SCULKS.size()));
                 mc.particleEngine.createParticle(ParticleTypes.SCULK_CHARGE_POP, bp.getX() + 0.5, bp.getY() + 0.6, bp.getZ() + 0.5, 0.0, 0.03, 0.0);
-                if (RIPPLES.size() < 28) RIPPLES.add(new Ripple(bp.getX() + 0.5, bp.getY() + 0.55, bp.getZ() + 0.5, 1.3F, 0.8F, 0xCC22D3EE));
+                synchronized (RIPPLES) {
+                    if (RIPPLES.size() < 36) RIPPLES.add(new Ripple(bp.getX() + 0.5, bp.getY() + 0.55, bp.getZ() + 0.5, 1.3F, 0.8F, 0xCC22D3EE));
+                }
             }
             if (cfg.getBool("amb_lava_bubbles", true) && !CACHED_LAVAS.isEmpty()) {
                 BlockPos bp = CACHED_LAVAS.get(RNG.nextInt(CACHED_LAVAS.size()));
                 mc.particleEngine.createParticle(ParticleTypes.LAVA, bp.getX() + RNG.nextDouble(), bp.getY() + 0.92, bp.getZ() + RNG.nextDouble(), 0.0, 0.08, 0.0);
             }
-            if (cfg.getBool("amb_lily_drift", true) && !CACHED_LILIES.isEmpty() && RIPPLES.size() < 28) {
+            if (cfg.getBool("amb_lily_drift", true) && !CACHED_LILIES.isEmpty()) {
                 BlockPos bp = CACHED_LILIES.get(RNG.nextInt(CACHED_LILIES.size()));
-                RIPPLES.add(new Ripple(bp.getX() + 0.5, bp.getY() + 0.05, bp.getZ() + 0.5, 0.55F, 0.85F, 0x66A7F3D0));
+                synchronized (RIPPLES) {
+                    if (RIPPLES.size() < 36) RIPPLES.add(new Ripple(bp.getX() + 0.5, bp.getY() + 0.05, bp.getZ() + 0.5, 0.55F, 0.85F, 0x66A7F3D0));
+                }
             }
             if (cfg.getBool("amb_waterfalls", true) && !CACHED_WATERFALLS.isEmpty()) {
                 BlockPos bp = CACHED_WATERFALLS.get(RNG.nextInt(CACHED_WATERFALLS.size()));
@@ -608,14 +676,14 @@ public final class AmbientEffectsEngine {
                 else if (!mc.level.getBlockState(bp.south()).isAir() && mc.level.getFluidState(bp.south()).isEmpty()) dz = 1;
                 else if (!mc.level.getBlockState(bp.west()).isAir() && mc.level.getFluidState(bp.west()).isEmpty()) dx = -1;
                 else if (!mc.level.getBlockState(bp.east()).isAir() && mc.level.getFluidState(bp.east()).isEmpty()) dx = 1;
-                if (dx != 0 || dz != 0) SHORE_WAVES.add(new ShoreWave(bp.getX() + 0.5 - dx * 0.45, bp.getY() + 0.90, bp.getZ() + 0.5 - dz * 0.45, dx, dz));
+                if (dx != 0 || dz != 0) SHORE_WAVES.add(new ShoreWave(bp.getX() + 0.5 - dx * 0.45, bp.getY() + 0.89, bp.getZ() + 0.5 - dz * 0.45, dx, dz));
             }
         }
 
-        // 8. Authentic Dimensional & Cave Spores
+        // 7. Dimensional & Cave Spores
         if ("minecraft:the_nether".equals(dim) && cfg.getBool("amb_nether_embers", true)) {
             TextureAtlasSprite dsp = dotSprite(mc);
-            if (dsp != null && (tickCounter % 2 == 0)) {
+            if (dsp != null && RNG.nextDouble() < Math.min(1.0, 0.50 * intensity)) {
                 mc.particleEngine.add(new AmbientParticles.FloatingMoteParticle(
                     mc.level, px + (RNG.nextDouble() - 0.5) * 22.0, py - 2.0 + RNG.nextDouble() * 6.0, pz + (RNG.nextDouble() - 0.5) * 22.0,
                     dsp, RNG.nextBoolean() ? 0xFFF97316 : 0xFFFACC15, 0.025F, true, true
@@ -624,22 +692,22 @@ public final class AmbientEffectsEngine {
             if (cachedBiome.contains("crimson")) mc.particleEngine.createParticle(ParticleTypes.CRIMSON_SPORE, px + (RNG.nextDouble() - 0.5) * 16.0, py + RNG.nextDouble() * 5.0, pz + (RNG.nextDouble() - 0.5) * 16.0, 0.0, 0.01, 0.0);
             else if (cachedBiome.contains("warped")) mc.particleEngine.createParticle(ParticleTypes.WARPED_SPORE, px + (RNG.nextDouble() - 0.5) * 16.0, py + RNG.nextDouble() * 5.0, pz + (RNG.nextDouble() - 0.5) * 16.0, 0.0, 0.01, 0.0);
             else if (cachedBiome.contains("basalt")) mc.particleEngine.createParticle(ParticleTypes.WHITE_ASH, px + (RNG.nextDouble() - 0.5) * 16.0, py + RNG.nextDouble() * 5.0, pz + (RNG.nextDouble() - 0.5) * 16.0, windX * 0.02, -0.01, windZ * 0.02);
-        } else if ("minecraft:the_end".equals(dim) && cfg.getBool("amb_biome_spores", true) && (tickCounter % 2 == 0) && dotSprite(mc) != null) {
+        } else if ("minecraft:the_end".equals(dim) && cfg.getBool("amb_biome_spores", true) && RNG.nextDouble() < Math.min(1.0, 0.50 * intensity) && dotSprite(mc) != null) {
             mc.particleEngine.add(new AmbientParticles.FloatingMoteParticle(
                 mc.level, px + (RNG.nextDouble() - 0.5) * 20.0, py + (RNG.nextDouble() - 0.5) * 8.0, pz + (RNG.nextDouble() - 0.5) * 20.0,
                 dotSprite(mc), RNG.nextBoolean() ? 0xFFD946EF : 0xFF38BDF8, 0.024F, false, true
             ));
-        } else if (overworld && cfg.getBool("amb_biome_spores", true) && cachedBiome.contains("lush") && RNG.nextInt(4) == 0) {
+        } else if (overworld && cfg.getBool("amb_biome_spores", true) && cachedBiome.contains("lush") && RNG.nextDouble() < (0.25 * intensity)) {
             mc.particleEngine.createParticle(ParticleTypes.SPORE_BLOSSOM_AIR, px + (RNG.nextDouble() - 0.5) * 16.0, py + 1.0 + RNG.nextDouble() * 5.0, pz + (RNG.nextDouble() - 0.5) * 16.0, 0.0, -0.01, 0.0);
-        } else if (overworld && py < 0 && cfg.getBool("amb_cave_motes", true) && (tickCounter % 3 == 0) && dotSprite(mc) != null) {
+        } else if (overworld && py < 0 && cfg.getBool("amb_cave_motes", true) && RNG.nextDouble() < Math.min(1.0, 0.33 * intensity) && dotSprite(mc) != null) {
             mc.particleEngine.add(new AmbientParticles.FloatingMoteParticle(
                 mc.level, px + (RNG.nextDouble() - 0.5) * 18.0, py + (RNG.nextDouble() - 0.5) * 6.0, pz + (RNG.nextDouble() - 0.5) * 18.0,
                 dotSprite(mc), 0xFF22D3EE, 0.020F, false, true
             ));
         }
 
-        // 9. Soaring 3D Birds
-        int wantBirds = Math.max(2, Math.min(20, (int) Math.round(cfg.getDouble("amb_bird_count", 10.0) * Math.min(1.2, intensity))));
+        // 8. Soaring 3D Birds
+        int wantBirds = Math.max(2, Math.min(28, (int) Math.round(cfg.getDouble("amb_bird_count", 14.0) * Math.min(1.2, intensity))));
         if (overworld && !raining && cfg.getBool("amb_birds", true)) {
             while (BIRDS.size() > wantBirds) BIRDS.remove(BIRDS.size() - 1);
             while (BIRDS.size() < wantBirds) {
@@ -678,50 +746,19 @@ public final class AmbientEffectsEngine {
         boolean overworld = "minecraft:overworld".equals(mc.level.dimension().identifier().toString());
         long tod = effectiveTimeOfDay(mc);
 
-        // 1. Directional Slanted Rain Streaks
-        if (overworld && mc.level.isRaining() && cfg.getBool("amb_rain_dir", true)) {
-            int want = Math.max(18, Math.min(90, (int) Math.round(64 * cfg.getDouble("amb_rain_density", 1.0) * intensity)));
-            while (RAIN_STREAKS.size() > want) RAIN_STREAKS.remove(RAIN_STREAKS.size() - 1);
-            while (RAIN_STREAKS.size() < want) {
-                RAIN_STREAKS.add(new RainStreak(
-                    px + (RNG.nextDouble() - 0.5) * 24.0, py + 8.0 + RNG.nextDouble() * 12.0, pz + (RNG.nextDouble() - 0.5) * 24.0,
-                    22.0 + RNG.nextDouble() * 8.0, 0.65F + RNG.nextFloat() * 0.45F
-                ));
-            }
-            double slant = cfg.getDouble("amb_rain_slant", 1.0);
-            double vx = windX * 14.0 * slant, vz = windZ * 14.0 * slant;
-            for (int i = 0; i < RAIN_STREAKS.size(); i++) {
-                RainStreak r = RAIN_STREAKS.get(i);
-                r.x += vx * dt; r.y -= r.speed * dt; r.z += vz * dt;
-                int bx = (int) Math.floor(r.x), bz = (int) Math.floor(r.z);
-                if (bx != r.lastBx || bz != r.lastBz) { r.lastBx = bx; r.lastBz = bz; r.cachedTopY = mc.level.getHeight(Heightmap.Types.MOTION_BLOCKING, bx, bz); }
-                int topY = r.cachedTopY;
-                if (r.y < topY || Math.hypot(r.x - px, r.z - pz) > 17.0) {
-                    r.x = px + (RNG.nextDouble() - 0.5) * 24.0 - windX * 4.0;
-                    r.y = Math.max(py + 10.0, topY + 12.0 + RNG.nextDouble() * 8.0);
-                    r.z = pz + (RNG.nextDouble() - 0.5) * 24.0 - windZ * 4.0;
-                    r.lastBx = Integer.MIN_VALUE;
-                }
-                if (r.y >= topY) {
-                    double dx = (vx / r.speed) * r.len, dz = (vz / r.speed) * r.len;
-                    Gizmos.line(new Vec3(r.x, r.y, r.z), new Vec3(r.x + dx, r.y - r.len, r.z + dz), 0x8893C5FD, 1.35F);
-                }
-            }
-        } else if (!RAIN_STREAKS.isEmpty()) {
-            RAIN_STREAKS.clear();
-        }
-
-        // 2. Volumetric 3D Tapered Sunbeam Quads (works on ALL GPUs regardless of glLineWidth!)
+        // 1. Volumetric 3D Tapered Sunbeam Quads
         if (overworld && !mc.level.isRaining() && cfg.getBool("amb_god_rays", true)) {
             double theta = ((tod / 24000.0) - 0.25) * Math.PI * 2.0;
             double sunX = -Math.sin(theta), sunY = Math.cos(theta), sunZ = -0.18;
-            if (sunY > 0.02 && sunY < 0.48) {
+            if (sunY > 0.02 && sunY < 0.62) {
                 double invL = 1.0 / Math.sqrt(sunX * sunX + sunY * sunY + sunZ * sunZ);
                 sunX *= invL; sunY *= invL; sunZ *= invL;
                 int playerSkyTop = mc.level.getHeight(Heightmap.Types.MOTION_BLOCKING, (int) Math.floor(px), (int) Math.floor(pz));
                 if (py >= playerSkyTop - 5) {
-                    int rayColOuter = sunX > 0 ? 0x1DFDE047 : 0x1DFB923C;
-                    int rayColCore  = sunX > 0 ? 0x2AFEF08A : 0x2AFDBA74;
+                    int aOut = Math.max(10, Math.min(64, (int) Math.round(29 * intensity)));
+                    int aCore = Math.max(14, Math.min(84, (int) Math.round(42 * intensity)));
+                    int rayColOuter = (aOut << 24) | (sunX > 0 ? 0xFDE047 : 0xFB923C);
+                    int rayColCore  = (aCore << 24) | (sunX > 0 ? 0xFEF08A : 0xFDBA74);
                     double perpX = -sunZ, perpZ = sunX;
                     double pLen = Math.max(0.01, Math.hypot(perpX, perpZ));
                     perpX /= pLen; perpZ /= pLen;
@@ -754,19 +791,21 @@ public final class AmbientEffectsEngine {
             }
         }
 
-        // 3. Expanding Ripples
-        for (int i = RIPPLES.size() - 1; i >= 0; i--) {
-            Ripple rp = RIPPLES.get(i);
-            rp.age += dt;
-            if (rp.age >= rp.maxAge) { RIPPLES.remove(i); continue; }
-            float t = rp.age / rp.maxAge;
-            rp.radius = 0.08F + rp.maxRadius * t;
-            int baseA = (rp.rgb >>> 24) & 0xFF;
-            int a = Math.max(8, Math.round(baseA * (1.0F - t)));
-            Gizmos.circle(new Vec3(rp.x, rp.y, rp.z), rp.radius, GizmoStyle.stroke((a << 24) | (rp.rgb & 0x00FFFFFF), 1.4F));
+        // 2. Expanding Ripples
+        synchronized (RIPPLES) {
+            for (int i = RIPPLES.size() - 1; i >= 0; i--) {
+                Ripple rp = RIPPLES.get(i);
+                rp.age += dt;
+                if (rp.age >= rp.maxAge) { RIPPLES.remove(i); continue; }
+                float t = rp.age / rp.maxAge;
+                rp.radius = 0.08F + rp.maxRadius * t;
+                int baseA = (rp.rgb >>> 24) & 0xFF;
+                int a = Math.max(8, Math.round(baseA * (1.0F - t)));
+                Gizmos.circle(new Vec3(rp.x, rp.y, rp.z), rp.radius, GizmoStyle.stroke((a << 24) | (rp.rgb & 0x00FFFFFF), 1.4F));
+            }
         }
 
-        // 4. Filled 3D Shoreline Foam Wash Quads
+        // 3. Filled 3D Shoreline Foam Wash Quads
         for (int i = SHORE_WAVES.size() - 1; i >= 0; i--) {
             ShoreWave sw = SHORE_WAVES.get(i);
             sw.age += dt;
@@ -786,7 +825,7 @@ public final class AmbientEffectsEngine {
             );
         }
 
-        // 5. Real 3D Filled Sole + Toe + Heel Bootprints (NOT 2 lines!)
+        // 4. Square Minecraft Footsteps (anchored flush to snow/ground surface)
         for (int i = FOOTPRINTS.size() - 1; i >= 0; i--) {
             Footprint fp = FOOTPRINTS.get(i);
             fp.age += dt;
@@ -796,37 +835,30 @@ public final class AmbientEffectsEngine {
             float fade = 1.0F - (fp.age / fp.maxAge);
             int baseA = (fp.rgb >>> 24) & 0xFF;
             int col = (Math.max(8, Math.round(baseA * fade)) << 24) | (fp.rgb & 0x00FFFFFF);
+            int inA = (fp.innerRgb >>> 24) & 0xFF;
+            int inCol = (Math.max(8, Math.round(inA * fade)) << 24) | (fp.innerRgb & 0x00FFFFFF);
 
             double fx = fp.fwdX, fz = fp.fwdZ, rx = fp.rightX, rz = fp.rightZ;
             double y = fp.y;
-            // Tapered Toe Tip (front +0.11 .. +0.16)
+            double hw = 0.11, hl = 0.11;
             doubleSidedQuad(
-                new Vec3(fp.x + fx * 0.11 - rx * 0.062, y, fp.z + fz * 0.11 - rz * 0.062),
-                new Vec3(fp.x + fx * 0.11 + rx * 0.062, y, fp.z + fz * 0.11 + rz * 0.062),
-                new Vec3(fp.x + fx * 0.165 + rx * 0.042, y, fp.z + fz * 0.165 + rz * 0.042),
-                new Vec3(fp.x + fx * 0.165 - rx * 0.042, y, fp.z + fz * 0.165 - rz * 0.042),
+                new Vec3(fp.x - fx * hl - rx * hw, y, fp.z - fz * hl - rz * hw),
+                new Vec3(fp.x - fx * hl + rx * hw, y, fp.z - fz * hl + rz * hw),
+                new Vec3(fp.x + fx * hl + rx * hw, y, fp.z + fz * hl + rz * hw),
+                new Vec3(fp.x + fx * hl - rx * hw, y, fp.z + fz * hl - rz * hw),
                 col
             );
-            // Wide Forefoot Ball-of-Foot Sole (+0.015 .. +0.11)
+            double ihw = 0.068, ihl = 0.068;
             doubleSidedQuad(
-                new Vec3(fp.x + fx * 0.015 - rx * 0.056, y, fp.z + fz * 0.015 - rz * 0.056),
-                new Vec3(fp.x + fx * 0.015 + rx * 0.056, y, fp.z + fz * 0.015 + rz * 0.056),
-                new Vec3(fp.x + fx * 0.11 + rx * 0.064, y, fp.z + fz * 0.11 + rz * 0.064),
-                new Vec3(fp.x + fx * 0.11 - rx * 0.064, y, fp.z + fz * 0.11 - rz * 0.064),
-                col
-            );
-            // Arch Gap (-0.01 .. +0.015) -> clean ground!
-            // Heel Pad (-0.115 .. -0.025)
-            doubleSidedQuad(
-                new Vec3(fp.x - fx * 0.115 - rx * 0.046, y, fp.z - fz * 0.115 - rz * 0.046),
-                new Vec3(fp.x - fx * 0.115 + rx * 0.046, y, fp.z - fz * 0.115 + rz * 0.046),
-                new Vec3(fp.x - fx * 0.025 + rx * 0.052, y, fp.z - fz * 0.025 + rz * 0.052),
-                new Vec3(fp.x - fx * 0.025 - rx * 0.052, y, fp.z - fz * 0.025 - rz * 0.052),
-                col
+                new Vec3(fp.x - fx * ihl - rx * ihw, y + 0.002, fp.z - fz * ihl - rz * ihw),
+                new Vec3(fp.x - fx * ihl + rx * ihw, y + 0.002, fp.z - fz * ihl + rz * ihw),
+                new Vec3(fp.x + fx * ihl + rx * ihw, y + 0.002, fp.z + fz * ihl + rz * ihw),
+                new Vec3(fp.x + fx * ihl - rx * ihw, y + 0.002, fp.z + fz * ihl - rz * ihw),
+                inCol
             );
         }
 
-        // 6. Filled 3D Boat V-Wake Foam Quads
+        // 5. Filled 3D Boat V-Wake Foam Quads
         for (int i = BOAT_WAKES.size() - 1; i >= 0; i--) {
             WakePoint wp = BOAT_WAKES.get(i);
             wp.age += dt;
@@ -846,7 +878,7 @@ public final class AmbientEffectsEngine {
             doubleSidedQuad(mid, midB, rightB, right, col);
         }
 
-        // 7. Filled Tapered 3D Wind Stream Ribbons
+        // 6. Filled Tapered 3D Wind Stream Ribbons
         for (int i = WIND_RIBBONS.size() - 1; i >= 0; i--) {
             WindRibbon wr = WIND_RIBBONS.get(i);
             wr.age += dt;
@@ -873,7 +905,7 @@ public final class AmbientEffectsEngine {
             }
         }
 
-        // 8. Real 3D Filled-Quad Soaring Sky Birds
+        // 7. Real 3D Filled-Quad Soaring Sky Birds
         for (int i = 0; i < BIRDS.size(); i++) {
             AmbientBird b = BIRDS.get(i);
             double turnRate = Math.sin(System.currentTimeMillis() / 1700.0 + i * 1.3) * 0.42;
@@ -919,11 +951,13 @@ public final class AmbientEffectsEngine {
             doubleSidedQuad(rMidF, rMidB, rTipB, rTipF, b.wingTipColor);
         }
 
-        // 9. Cave Bat Echo Shimmer
+        // 8. Cave Bat Echo Shimmer
         if (cfg.getBool("amb_cave_bats", true) && py < 45 && (tickCounter % 10 == 0)) {
             for (Entity e : mc.level.entitiesForRendering()) {
-                if (e.getClass().getSimpleName().contains("Bat") && RIPPLES.size() < 28) {
-                    RIPPLES.add(new Ripple(e.getX(), e.getY() + 0.3, e.getZ(), 1.1F, 0.65F, 0x55A855F7));
+                if (e.getClass().getSimpleName().contains("Bat")) {
+                    synchronized (RIPPLES) {
+                        if (RIPPLES.size() < 36) RIPPLES.add(new Ripple(e.getX(), e.getY() + 0.3, e.getZ(), 1.1F, 0.65F, 0x55A855F7));
+                    }
                 }
             }
         }

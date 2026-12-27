@@ -389,8 +389,8 @@ public final class SharedHudRenderer {
 
             if ("scoreboard".equals(m.id)) renderScoreboard(g, d, px, py, boxW, textCol, shadow);
             else if ("keystrokes".equals(m.id)) renderKeystrokes(g, d, px, py, boxW, textCol, shadow, rad);
-            else if ("armor".equals(m.id) && g.supportsItemIcons() && !"text".equalsIgnoreCase(ClientConfig.get().getString("armor_style", "hotbar_slots")) && !ClientConfig.get().getBool("armor_text_mode", false)) renderArmorIcons(g, d, px, py, textCol, shadow, editorPreview);
-            else if ("potions".equals(m.id)) renderPotionHud(g, d, px, py, boxW, textCol, shadow);
+            else if ("armor".equals(m.id) && g.supportsItemIcons() && !"text".equalsIgnoreCase(ClientConfig.get().getString("armor_style", "hotbar_slots")) && !ClientConfig.get().getBool("armor_text_mode", false)) renderArmorIcons(g, d, m, px, py, textCol, shadow, editorPreview, rad);
+            else if ("potions".equals(m.id)) renderPotionHud(g, d, m, px, py, boxW, textCol, shadow, rad);
             else if ("ping".equals(m.id)) renderPingHud(g, d, m, px, py, textCol, shadow);
             else if ("saturation".equals(m.id) && editorPreview && "appleskin".equalsIgnoreCase(ClientConfig.get().getString("saturation_style", "appleskin"))) g.text("Hunger Overlay", px, py, 0xFFFFD166, shadow);
             else if ("paperdoll".equals(m.id)) { /* screen-space 3D model drawn after popTransform */ }
@@ -459,7 +459,7 @@ public final class SharedHudRenderer {
         return p >= 0.0F ? (Math.round(p * 100.0F) + "%") : raw;
     }
 
-    private static void renderArmorIcons(UiBridge.UiDraw g, UiBridge.HudData d, int px, int py, int textCol, boolean shadow, boolean editorPreview) {
+    private static void renderArmorIcons(UiBridge.UiDraw g, UiBridge.HudData d, ClientConfig.HudModule m, int px, int py, int textCol, boolean shadow, boolean editorPreview, int rad) {
         ClientConfig cfg = ClientConfig.get();
         String[] slots = resolveArmorAndHeldReadouts(d, cfg.getBool("armor_show_held", false));
         String aStyle = cfg.getString("armor_style", "hotbar_slots");
@@ -481,14 +481,22 @@ public final class SharedHudRenderer {
         int idx = 0;
         if (hotbarSlots) {
             int cellW = showTxt && maxTxtW > 0 ? Math.max(20, maxTxtW + 4) : 20;
-            g.drawGlassCard(px - 1, py - 1, count * cellW + 4, 22, 3, 0xCC09090D, 0xFF3F3F46);
+            int slotRad = Math.min(rad, 4);
+            int baseBg = ClientState.parseHexColor(m.bgColor, 0xFF09090B);
+            double gOp = cfg.cachedGlobalOpacity;
+            double effOp = gOp >= 0.0 ? gOp : m.opacity;
+            int outerBg = m.bg ? ClientState.scaleAlpha(baseBg, effOp) : 0;
+            int outerBrd = m.border ? ClientState.parseHexColor(m.borderColor, 0xFF3F3F46) : 0;
+            if ((outerBg >>> 24) > 2 || outerBrd != 0) g.drawGlassCard(px - 1, py - 1, count * cellW + 4, 22, slotRad, outerBg, outerBrd);
             for (int i = 0; i < slots.length; i++) {
                 if (slots[i] == null || (hideFull && "100%".equals(slots[i]))) continue;
                 int slotX = px + 1 + idx * cellW + (cellW - 20) / 2;
                 float pct = parseArmorPct(slots[i]);
                 boolean low = lowAlert && pct >= 0.0F && pct < 0.15F;
                 boolean flash = low && ((System.currentTimeMillis() / 280) % 2 == 0);
-                g.drawGlassCard(slotX, py, 20, 20, 2, 0xB014141C, flash ? 0xFFEF4444 : 0xFF27272A);
+                int cellBg = m.bg ? ClientState.scaleAlpha(baseBg, Math.max(0.25, effOp)) : 0x4409090B;
+                int cellBrd = (m.border || flash) ? (flash ? 0xFFEF4444 : ClientState.parseHexColor(m.borderColor, 0xFF27272A)) : 0;
+                g.drawGlassCard(slotX, py, 20, 20, slotRad, cellBg, cellBrd);
                 g.drawArmorSlot(i, slotX + 2, py + 2);
                 if (pct >= 0.0F) {
                     int barCol = pct > 0.5F ? 0xFF10B981 : (pct > 0.2F ? 0xFFF59E0B : 0xFFEF4444);
@@ -545,7 +553,7 @@ public final class SharedHudRenderer {
         return Math.max(0.0F, Math.min(1.0F, d.attackCooldownPct()));
     }
 
-    private static void renderPotionHud(UiBridge.UiDraw g, UiBridge.HudData d, int px, int py, int boxW, int textCol, boolean shadow) {
+    private static void renderPotionHud(UiBridge.UiDraw g, UiBridge.HudData d, ClientConfig.HudModule m, int px, int py, int boxW, int textCol, boolean shadow, int rad) {
         String[] pots = d.activePotions();
         boolean empty = (pots == null || pots.length == 0 || "No Potions".equals(pots[0]));
         ClientConfig cfg = ClientConfig.get();
@@ -555,11 +563,17 @@ public final class SharedHudRenderer {
 
         if (vanTimer) {
             if (empty) pots = new String[]{"Speed 1:24", "Strength II 0:45"};
+            int potRad = Math.min(rad, 4);
+            int baseBg = ClientState.parseHexColor(m.bgColor, 0xFF09090B);
+            double gOp = cfg.cachedGlobalOpacity;
+            double effOp = gOp >= 0.0 ? gOp : m.opacity;
+            int potBg = m.bg ? ClientState.scaleAlpha(baseBg, Math.max(0.35, effOp)) : 0x5509090B;
             for (int i = 0; i < pots.length; i++) {
                 String pot = pots[i];
                 int tx = px + i * 25;
                 boolean flash = blink && (pot.contains(" 0:0") || pot.contains(" 0:00")) && ((System.currentTimeMillis() / 250) % 2 == 0);
-                g.drawGlassCard(tx, py, 24, 24, 3, 0xCC1E1E24, flash ? 0xFFEF4444 : 0xFF52525B);
+                int potBrd = (m.border || flash) ? (flash ? 0xFFEF4444 : ClientState.parseHexColor(m.borderColor, 0xFF27272A)) : 0;
+                g.drawGlassCard(tx, py, 24, 24, potRad, potBg, potBrd);
                 if (g.supportsPotionIcons() && !empty) {
                     g.drawPotionIcon(i, tx + 3, py + 3, 18);
                 } else {
@@ -673,6 +687,10 @@ public final class SharedHudRenderer {
         boolean circle = !"square".equalsIgnoreCase(cfg.getString("minimap_shape", "circle"));
         double zoom = Math.max(0.5, Math.min(3.0, cfg.getDouble("minimap_zoom", 1.0)));
 
+        if (circle) g.drawCircleFilled(cx, cy, r, 0xFF0A0D14);
+        else g.drawRoundedRect(mx0, my0, mapSz, mapSz, 8, 0xFF0A0D14);
+        if (circle) g.drawCircleFilled(cx, cy, r, 0xFF0A0D14);
+        else g.drawRoundedRect(mx0, my0, mapSz, mapSz, 8, 0xFF0A0D14);
         g.drawMinimapTerrain(mx0, my0, mapSz, circle, zoom);
         if (circle) {
             g.drawCircle(cx, cy, r, 2, 0xCC18181E);

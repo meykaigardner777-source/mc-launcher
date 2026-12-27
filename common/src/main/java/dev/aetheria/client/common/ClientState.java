@@ -237,7 +237,7 @@ public final class ClientState {
         if (worldKey != null && !worldKey.isEmpty()) currentWorldKey = worldKey;
     }
     public static int getPlayerX() { return playerX; } public static int getPlayerY() { return playerY; } public static int getPlayerZ() { return playerZ; }
-    public static String getPlayerDim() { return playerDim; } public static String getCurrentWorldKey() { return currentWorldKey; }
+    public static String getPlayerDim() { return playerDim; } public static String getCurrentWorldKey() { return currentWorldKey; } public static void setCurrentWorldKey(String worldKey) { if (worldKey != null && !worldKey.isEmpty()) currentWorldKey = worldKey; } public static void setCurrentWorldKey(String worldKey) { if (worldKey != null && !worldKey.isEmpty()) currentWorldKey = worldKey; }
 
     public static void setBlockBreak(boolean active, int x, int y, int z, float progress) {
         breakingActive = active; breakX = x; breakY = y; breakZ = z; breakProgress = Math.max(0.0F, Math.min(1.0F, progress));

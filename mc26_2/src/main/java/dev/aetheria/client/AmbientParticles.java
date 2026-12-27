@@ -4,9 +4,21 @@ import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.particle.SingleQuadParticle;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.shapes.VoxelShape;
 
 public final class AmbientParticles {
     private AmbientParticles() {}
+
+    static double resolveSettleY(ClientLevel level, BlockPos bp) {
+        BlockState st = level.getBlockState(bp);
+        if (st.isAir() || !level.getFluidState(bp).isEmpty()) return Double.NaN;
+        VoxelShape shape = st.is(Blocks.SNOW) ? st.getShape(level, bp) : st.getCollisionShape(level, bp);
+        if (shape.isEmpty()) return Double.NaN;
+        return bp.getY() + shape.max(Direction.Axis.Y);
+    }
 
     public static final class LeafParticle extends SingleQuadParticle {
         private final float subU0, subU1, subV0, subV1;
@@ -21,7 +33,7 @@ public final class AmbientParticles {
             super(level, x, y, z, windX * 0.07, -0.028, windZ * 0.07, sprite);
             this.gravity = 0.0F;
             this.friction = 0.96F;
-            this.hasPhysics = false; // Avoid 20k AABB collision sweeps/sec
+            this.hasPhysics = false;
             this.lifetime = 80 + this.random.nextInt(55);
             this.quadSize = (0.070F + this.random.nextFloat() * 0.045F) * sizeScale;
 
@@ -80,13 +92,16 @@ public final class AmbientParticles {
             this.z += this.zd;
 
             if ((this.age & 1) == 0) {
-                BlockPos bp = BlockPos.containing(this.x, this.y - 0.04, this.z);
+                BlockPos bp = BlockPos.containing(this.x, this.y - 0.03, this.z);
                 if (!this.level.getFluidState(bp).isEmpty()) {
                     this.yd = 0.002; this.xd *= 0.6; this.zd *= 0.6;
-                } else if (!this.level.getBlockState(bp).isAir()) {
-                    this.settled = true;
-                    this.y = Math.floor(this.y) + 0.03;
-                    this.xd = 0; this.yd = 0; this.zd = 0;
+                } else {
+                    double sy = resolveSettleY(this.level, bp);
+                    if (!Double.isNaN(sy) && this.y <= sy + 0.05) {
+                        this.settled = true;
+                        this.y = sy + 0.025;
+                        this.xd = 0; this.yd = 0; this.zd = 0;
+                    }
                 }
             }
         }
@@ -141,10 +156,13 @@ public final class AmbientParticles {
             this.roll += this.spin;
             this.yd = Math.max(-0.14, this.yd - 0.015);
             this.x += this.xd; this.y += this.yd; this.z += this.zd;
-            if ((this.age & 1) == 0 && !this.level.getBlockState(BlockPos.containing(this.x, this.y - 0.04, this.z)).isAir()) {
-                this.settled = true;
-                this.y = Math.floor(this.y) + 0.02;
-                this.xd = 0; this.yd = 0; this.zd = 0;
+            if ((this.age & 1) == 0) {
+                double sy = resolveSettleY(this.level, BlockPos.containing(this.x, this.y - 0.03, this.z));
+                if (!Double.isNaN(sy) && this.y <= sy + 0.05) {
+                    this.settled = true;
+                    this.y = sy + 0.02;
+                    this.xd = 0; this.yd = 0; this.zd = 0;
+                }
             }
         }
     }
@@ -260,6 +278,7 @@ public final class AmbientParticles {
             this.x += this.xd; this.y += this.yd; this.z += this.zd;
         }
     }
+
     public static final class WaterBubbleParticle extends SingleQuadParticle {
         private final float subU0, subU1, subV0, subV1, phase;
         public WaterBubbleParticle(ClientLevel level, double x, double y, double z, TextureAtlasSprite sprite) {

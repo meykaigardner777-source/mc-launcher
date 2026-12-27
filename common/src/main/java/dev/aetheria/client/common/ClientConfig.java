@@ -14,7 +14,7 @@ public class ClientConfig {
 
     private Path configPath;
     private long lastPollMs = 0L, lastFileMtimeMs = 0L;
-    public String menuKey = "RSHIFT", activeProfile = "PvP", activeAccountId = "";
+    public String menuKey = "RSHIFT", activeProfile = "Minimal", activeAccountId = "";
     public long updatedAt = 0L;
     public final Map<String, HudModule> hudModules = new LinkedHashMap<String, HudModule>();
     public final Map<String, TitleWidget> titleWidgets = new LinkedHashMap<String, TitleWidget>();
@@ -90,11 +90,11 @@ public class ClientConfig {
     }
     public static class HudModule {
         public String id, label, category = "system", optId, desc = "", anchor = "top-left";
-        public String color = "#ffffff", bgColor = "#09090b", borderColor = "#27272a", borderColor2 = "#ffffff";
+        public String color = "#ffffff", bgColor = "#09090b", borderColor = "#09090b", borderColor2 = "#09090b";
         public String borderStyle = "solid", fontWeight = "normal", prefix = "", suffix = "", bracketStyle = "none", customText = "Aetheria Client";
         public boolean enabled, favorite = false, bg = true, border = false, chroma = false, shadow = true, hideInF1 = true, hideInChat = false, hideInInventory = false, hideInF3 = true;
-        public double x, y, scale = 1.0, opacity = 0.35, textOpacity = 1.0, chromaSpeed = 1.0, chromaSat = 0.85, chromaAngle = 45.0;
-        public int width = 0, height = 0, borderRadius = 5, borderWidth = 1, paddingX = 6, paddingY = 4, margin = 0, blurRadius = 8, letterSpacing = 0, dropShadowX = 0, dropShadowY = 2;
+        public double x, y, scale = 1.0, opacity = 0.85, textOpacity = 1.0, chromaSpeed = 1.0, chromaSat = 0.85, chromaAngle = 45.0;
+        public int width = 0, height = 0, borderRadius = 2, borderWidth = 1, paddingX = 6, paddingY = 4, margin = 0, blurRadius = 8, letterSpacing = 0, dropShadowX = 0, dropShadowY = 2;
     }
 
     public static ClientConfig get() { return INSTANCE; }
@@ -289,19 +289,19 @@ public class ClientConfig {
         if (pauseWidgets.isEmpty()) resetPauseLayout();
         if (savedServers.isEmpty()) ensureDefaultServers();
         hudModules.clear();
-        add("fps", "FPS Counter", "system", "hud_fps", true, 0.015, 0.025, "top-left", "Current, Min & 1% Low FPS");
-        add("ping", "Ping / Latency", "system", "pvp_ping_hud", true, 0.015, 0.075, "top-left", "Live ms latency");
-        add("coords", "Coordinates XYZ", "world", "hud_coords", true, 0.015, 0.125, "top-left", "Overworld + Nether 8:1 coords");
-        add("compass", "Compass", "world", "hud_compass", true, 0.500, 0.020, "top-center", "Facing direction & degrees");
-        add("session", "Session Timer", "system", "hud_session", true, 0.985, 0.025, "top-right", "Current play session duration");
-        add("potions", "Potion Effects", "pvp", "pvp_potion_hud", true, 0.015, 0.450, "mid-left", "Active effects (auto-hides when empty)");
-        add("keystrokes", "Keystrokes", "pvp", "pvp_keystrokes", true, 0.015, 0.870, "bottom-left", "WASD, Space & Mouse buttons");
-        add("cps", "CPS Counter", "pvp", "pvp_cps", true, 0.015, 0.975, "bottom-left", "LMB & RMB clicks per second");
-        add("togglesprint", "ToggleSprint", "pvp", "pvp_togglesprint", true, 0.500, 0.770, "bottom-center", "Sprint & sneak state badge");
-        add("armor", "Armor Status", "pvp", "pvp_armor_hud", true, 0.985, 0.975, "bottom-right", "Equipped armor durability");
-        add("durability", "Held Durability", "pvp", "hud_durability", true, 0.985, 0.915, "bottom-right", "Main-hand & off-hand durability");
+        add("fps", "FPS Counter", "system", "hud_fps", true, 0.025, 0.955, "top-left", "Current, Min & 1% Low FPS");
+        add("ping", "Ping / Latency", "system", "pvp_ping_hud", true, 0.100, 0.955, "top-left", "Live ms latency");
+        add("coords", "Coordinates XYZ", "world", "hud_coords", true, 0.000, 0.000, "top-left", "Overworld + Nether 8:1 coords");
+        add("compass", "Compass", "world", "hud_compass", false, 0.340, 0.020, "top-center", "Facing direction & degrees");
+        add("session", "Session Timer", "system", "hud_session", false, 0.835, 0.080, "top-right", "Current play session duration");
+        add("potions", "Potion Effects", "pvp", "pvp_potion_hud", true, 1.000, 0.000, "top-right", "Active effects (auto-hides when empty)");
+        add("keystrokes", "Keystrokes", "pvp", "pvp_keystrokes", false, 0.015, 0.345, "top-left", "WASD, Space & Mouse buttons");
+        add("cps", "CPS Counter", "pvp", "pvp_cps", false, 0.015, 0.285, "top-left", "LMB & RMB clicks per second");
+        add("togglesprint", "ToggleSprint", "pvp", "pvp_togglesprint", false, 0.015, 0.545, "top-left", "Sprint & sneak state badge");
+        add("armor", "Armor Status", "pvp", "pvp_armor_hud", true, 0.733, 1.000, "bottom-right", "Equipped armor durability");
+        add("durability", "Held Durability", "pvp", "hud_durability", false, 0.825, 0.650, "bottom-right", "Main-hand & off-hand durability");
         add("hotbar", "Hotbar HUD", "visuals", "hud_hotbar", true, 0.500, 1.000, "bottom-center", "Reposition & resize your hotbar + bars");
-        add("scoreboard", "Scoreboard", "server", "hud_scoreboard", true, 0.985, 0.500, "mid-right", "Movable & scalable custom Scoreboard");
+        add("scoreboard", "Scoreboard", "server", "hud_scoreboard", true, 1.000, 0.500, "mid-right", "Movable & scalable custom Scoreboard");
         add("frametime_graph", "Frametime Graph", "system", "hud_ft_graph", false, 0.015, 0.185, "top-left", "Rolling frame ms spike chart");
         add("ram_usage", "RAM / Memory", "system", "hud_ram", false, 0.015, 0.255, "top-left", "JVM heap MB used & % bar");
         add("cpu_load", "CPU / Threads", "system", "hud_cpu", false, 0.015, 0.315, "top-left", "Cores & active threads");
@@ -309,7 +309,7 @@ public class ClientConfig {
         add("server_tps", "Server TPS", "system", "hud_tps", false, 0.015, 0.435, "top-left", "Estimated server TPS & tick ms");
         add("packet_counter", "Packet Counter", "system", "hud_packets", false, 0.015, 0.485, "top-left", "World tick rate");
         add("total_playtime", "Total Playtime", "system", "hud_total_time", false, 0.985, 0.075, "top-right", "Session duration");
-        add("clock", "Real-World Clock", "system", "hud_clock", false, 0.985, 0.125, "top-right", "12h/24h local time");
+        add("clock", "Real-World Clock", "system", "hud_clock", false, 0.855, 0.025, "top-right", "12h/24h local time");
         add("stopwatch", "Stopwatch Timer", "system", "hud_stopwatch", false, 0.985, 0.175, "top-right", "Start/Pause/Reset stopwatch");
         add("countdown", "Countdown Timer", "system", "hud_countdown", false, 0.985, 0.225, "top-right", "Event/pearl alert timer");
         add("gc_monitor", "Java / GC Monitor", "system", "hud_gc", false, 0.985, 0.275, "top-right", "Garbage collection pauses");
@@ -317,8 +317,8 @@ public class ClientConfig {
         add("entity_counter", "Entity Counter", "system", "hud_entities", false, 0.985, 0.375, "top-right", "Rendered entity count");
         add("cps_graph", "CPS Graph", "pvp", "pvp_cps_graph", false, 0.140, 0.975, "bottom-left", "Live click-speed waveform");
         add("mouse_visualizer", "Mouse Visualizer", "pvp", "pvp_mouse_viz", false, 0.140, 0.870, "bottom-left", "Live cursor velocity pad");
-        add("combo", "Combo Counter", "pvp", "pvp_combo_hud", false, 0.500, 0.620, "center", "Consecutive melee hits");
-        add("reach", "Reach Display", "pvp", "pvp_reach_hud", false, 0.500, 0.670, "center", "Last melee hit distance");
+        add("combo", "Combo Counter", "pvp", "pvp_combo_hud", false, 0.435, 0.600, "center", "Consecutive melee hits");
+        add("reach", "Reach Display", "pvp", "pvp_reach_hud", false, 0.435, 0.660, "center", "Last melee hit distance");
         add("hit_accuracy", "Hit Accuracy %", "pvp", "pvp_accuracy", false, 0.500, 0.720, "center", "Swings landed ratio");
         add("sprint_reset", "Sprint Reset", "pvp", "pvp_sprint_reset", false, 0.500, 0.815, "bottom-center", "Sprint-reset status");
         add("target_hud", "Target HUD", "pvp", "pvp_target_hud", false, 0.580, 0.560, "top-left", "Target HP bar & distance");
@@ -332,10 +332,10 @@ public class ClientConfig {
         add("attack_charge", "Attack / Bow Bar", "pvp", "pvp_atk_bar", false, 0.500, 0.545, "center", "1.9+ attack recharge bar");
         add("speedometer", "Speedometer", "pvp", "pvp_speed", false, 0.015, 0.720, "bottom-left", "Blocks/sec, km/h or mph");
         add("chunk_coords", "Chunk Coords", "world", "hud_chunk_xyz", false, 0.015, 0.180, "top-left", "Chunk X/Y/Z");
-        add("biome", "Biome Display", "world", "hud_biome", false, 0.015, 0.230, "top-left", "Current world biome");
+        add("biome", "Biome Display", "world", "hud_biome", false, 0.015, 0.175, "top-left", "Current world biome");
         add("light_level", "Light Level", "world", "hud_light", false, 0.180, 0.075, "top-left", "Block & sky light level");
         add("slime_chunk", "Slime Chunk", "world", "hud_slime", false, 0.180, 0.125, "top-left", "Slime chunk detector");
-        add("day_count", "Day & Time", "world", "hud_day_count", false, 0.985, 0.425, "top-right", "World day count & time");
+        add("day_count", "Day & Time", "world", "hud_day_count", false, 0.875, 0.190, "top-right", "World day count & time");
         add("moon_phase", "Moon Phase", "world", "hud_moon", false, 0.985, 0.475, "top-right", "Current moon phase");
         add("weather", "Weather", "world", "hud_weather", false, 0.985, 0.525, "top-right", "Clear / Rain / Thunder");
         add("minimap", "Terrain Minimap", "world", "hud_minimap", false, 0.985, 0.620, "mid-right", "High-quality terrain, waypoints & structures minimap");
@@ -343,7 +343,7 @@ public class ClientConfig {
         add("spawn_dist", "Spawn Distance", "world", "hud_spawn_dist", false, 0.720, 0.075, "top-left", "Distance to spawn");
         add("death_loc", "Death Tracker", "world", "hud_death_loc", false, 0.720, 0.125, "top-left", "Last death coordinates");
         add("y_alert", "Y-Level Alert", "world", "hud_y_alert", false, 0.180, 0.175, "top-left", "Diamond / Debris Y alert");
-        add("saturation", "Saturation Bar", "world", "hud_saturation", false, 0.500, 0.730, "bottom-center", "Hunger & saturation overlay");
+        add("saturation", "Saturation Bar", "world", "hud_saturation", true, 0.500, 0.730, "bottom-center", "Hunger & saturation overlay");
         add("oxygen", "Oxygen Timer", "world", "hud_oxygen", false, 0.500, 0.690, "bottom-center", "Air remaining underwater");
         add("elytra_guide", "Elytra Pitch", "world", "hud_elytra", false, 0.500, 0.415, "center", "Optimal glide pitch readout");
         add("villager_timer", "Villager Restock", "world", "hud_villager", false, 0.720, 0.225, "top-left", "Day-cycle restock window");
@@ -351,7 +351,7 @@ public class ClientConfig {
         add("waila_entity", "Looking-At Entity", "world", "hud_waila_ent", false, 0.500, 0.125, "top-center", "Targeted entity name");
         add("inv_space", "Inventory Space", "world", "hud_inv_space", false, 0.985, 0.855, "bottom-right", "Used vs free slots");
         add("mini_inventory", "Mini Inventory", "world", "hud_mini_inv", false, 0.985, 0.805, "bottom-right", "Compact backpack summary");
-        add("server_ip", "Server IP", "server", "hud_srv_ip", false, 0.985, 0.575, "top-right", "Connected server IP");
+        add("server_ip", "Server IP", "server", "hud_srv_ip", false, 0.840, 0.135, "top-right", "Connected server IP");
         add("player_count", "Online Players", "server", "hud_players", false, 0.985, 0.625, "top-right", "Connected player count");
         add("bw_resources", "BW Resources", "server", "hud_bw_res", false, 0.160, 0.820, "top-left", "Iron, Gold, Diamond & Emerald count");
         add("uhc_border", "0,0 Distance", "server", "hud_uhc_border", false, 0.380, 0.310, "top-left", "Distance from 0,0");
@@ -364,15 +364,20 @@ public class ClientConfig {
         add("speedrun_splits", "Speedrun Splits", "world", "hud_splits", false, 0.985, 0.300, "top-right", "Phase timer & speedrun split tracker");
         add("pickup_feed", "Pickup Feed", "world", "hud_pickups", false, 0.985, 0.720, "bottom-right", "Recent picked-up items feed");
         add("chat_mentions", "Chat Mentions", "server", "hud_mentions", false, 0.015, 0.340, "mid-left", "Recent messages mentioning your name");
-        add("chat_box", "Chat Box", "server", "hud_chat_box", true, 0.008, 0.915, "bottom-left", "Movable & scalable in-game chat box");
+        add("chat_box", "Chat Box", "server", "hud_chat_box", true, 0.003, 0.780, "bottom-left", "Movable & scalable in-game chat box");
 
-        HudModule hb = hudModules.get("hotbar"); if (hb != null) { hb.bg = false; hb.border = false; }
-        HudModule cb = hudModules.get("chat_box"); if (cb != null) { cb.bg = false; cb.border = false; }
+        for (HudModule m : hudModules.values()) {
+            m.borderRadius = 2;
+            m.border = false;
+            m.borderColor = "#09090b";
+            m.borderColor2 = "#09090b";
+        }
+        applyMinimalDefaults();
         for (HudModule m : hudModules.values()) if (m.optId != null) setDefaultOpt(m.optId, Boolean.valueOf(m.enabled));
 
         setDefaultOpt("global_hud_rounding", Integer.valueOf(-1)); setDefaultOpt("global_hud_opacity", Double.valueOf(-1.0));
         setDefaultOpt("ui_menu_layout", "oneclient"); setDefaultOpt("ui_clean_font", Boolean.TRUE);
-        setDefaultOpt("ui_theme", "midnight"); setDefaultOpt("ui_menu_scale", Double.valueOf(1.0));
+        setDefaultOpt("ui_theme", "obsidian"); setDefaultOpt("ui_menu_scale", Double.valueOf(1.0));
         setDefaultOpt("ui_menu_blur", Boolean.TRUE);
         setDefaultOpt("server_safe_mode", Boolean.FALSE);
         setDefaultOpt("amb_enabled", Boolean.TRUE);
@@ -413,7 +418,7 @@ public class ClientConfig {
         setDefaultOpt("last_direct_ip", "");
         setDefaultOpt("ui_switch_style", "pill"); setDefaultOpt("ui_card_width", Integer.valueOf(138));
         setDefaultOpt("ui_menu_rounding", Integer.valueOf(6)); setDefaultOpt("ui_menu_opacity", Double.valueOf(0.94));
-        setDefaultOpt("ui_accent", "cyan"); setDefaultOpt("ui_accent_custom", "#ff3333");
+        setDefaultOpt("ui_accent", "custom"); setDefaultOpt("ui_accent_custom", "#a1a1aa");
         setDefaultOpt("ui_scroll_blur", Boolean.TRUE);
         setDefaultOpt("ui_menu_bg_tint", "#101626"); setDefaultOpt("ui_menu_tint_strength", Double.valueOf(0.0));
         setDefaultOpt("ui_menu_backdrop_dim", Double.valueOf(0.42));
@@ -663,19 +668,20 @@ public class ClientConfig {
     }
 
     public synchronized String getWorldSeed(String worldKey) {
-        if (worldKey != null && !worldKey.isEmpty()) {
+        if (worldKey != null && !worldKey.isEmpty() && !"global".equalsIgnoreCase(worldKey)) {
             String s = worldSeeds.get(worldKey);
-            if (s != null && !s.trim().isEmpty()) return s.trim();
+            return s != null ? s.trim() : "";
         }
         return getString("minimap_seed", "").trim();
     }
     public synchronized void setWorldSeed(String worldKey, String seed) {
         String clean = seed == null ? "" : seed.trim();
-        if (worldKey != null && !worldKey.isEmpty()) {
+        if (worldKey != null && !worldKey.isEmpty() && !"global".equalsIgnoreCase(worldKey)) {
             if (clean.isEmpty()) worldSeeds.remove(worldKey);
             else worldSeeds.put(worldKey, clean);
+        } else {
+            options.put("minimap_seed", new JsonPrimitive(clean));
         }
-        options.put("minimap_seed", new JsonPrimitive(clean));
         ClientState.markSeedDirty();
         if (getBool("profile_auto_world", true) && ClientState.getCurrentWorldKey() != null && !"global".equals(ClientState.getCurrentWorldKey())) { worldProfiles.put(ClientState.getCurrentWorldKey(), activeProfile); }
         save();
@@ -935,12 +941,72 @@ public class ClientConfig {
         }
     }
 
+    private void applyMinimalDefaults() {
+        HudModule fps = hudModules.get("fps");
+        if (fps != null) { fps.x = 0.025; fps.y = 0.955; fps.scale = 1.0; fps.opacity = 0.85; fps.borderRadius = 2; fps.bg = true; fps.border = false; fps.anchor = "top-left"; fps.color = "#ffffff"; fps.bgColor = "#09090b"; fps.borderColor = "#09090b"; fps.borderColor2 = "#09090b"; }
+        HudModule ping = hudModules.get("ping");
+        if (ping != null) { ping.x = 0.100; ping.y = 0.955; ping.scale = 1.0; ping.opacity = 0.85; ping.borderRadius = 2; ping.bg = true; ping.border = false; ping.anchor = "top-left"; ping.color = "#ffffff"; ping.bgColor = "#09090b"; ping.borderColor = "#09090b"; ping.borderColor2 = "#09090b"; }
+        HudModule coords = hudModules.get("coords");
+        if (coords != null) { coords.x = 0.0; coords.y = 0.0; coords.scale = 1.0; coords.opacity = 0.85; coords.borderRadius = 2; coords.bg = true; coords.border = false; coords.anchor = "top-left"; coords.color = "#ffffff"; coords.bgColor = "#09090b"; coords.borderColor = "#09090b"; coords.borderColor2 = "#09090b"; }
+        HudModule pot = hudModules.get("potions");
+        if (pot != null) { pot.x = 1.0; pot.y = 0.0; pot.scale = 0.85; pot.opacity = 0.0; pot.borderRadius = 2; pot.bg = true; pot.border = false; pot.anchor = "top-right"; pot.color = "#c4b5fd"; pot.bgColor = "#09090b"; pot.borderColor = "#09090b"; pot.borderColor2 = "#09090b"; }
+        HudModule arm = hudModules.get("armor");
+        if (arm != null) { arm.x = 0.733; arm.y = 1.0; arm.scale = 0.75; arm.opacity = 0.0; arm.borderRadius = 2; arm.bg = false; arm.border = false; arm.anchor = "bottom-right"; arm.color = "#ffffff"; arm.bgColor = "#09090b"; arm.borderColor = "#09090b"; arm.borderColor2 = "#09090b"; }
+        HudModule hb = hudModules.get("hotbar");
+        if (hb != null) { hb.x = 0.5; hb.y = 1.0; hb.scale = 0.85; hb.opacity = 0.35; hb.borderRadius = 2; hb.bg = false; hb.border = false; hb.anchor = "bottom-center"; hb.color = "#ffffff"; hb.bgColor = "#09090b"; hb.borderColor = "#09090b"; hb.borderColor2 = "#09090b"; }
+        HudModule sb = hudModules.get("scoreboard");
+        if (sb != null) { sb.x = 1.0; sb.y = 0.5; sb.scale = 0.80; sb.opacity = 0.35; sb.borderRadius = 2; sb.bg = false; sb.border = false; sb.anchor = "mid-right"; sb.color = "#ffffff"; sb.bgColor = "#09090b"; sb.borderColor = "#09090b"; sb.borderColor2 = "#09090b"; }
+        HudModule sat = hudModules.get("saturation");
+        if (sat != null) { sat.x = 0.5; sat.y = 0.73; sat.scale = 1.0; sat.opacity = 0.35; sat.borderRadius = 2; sat.bg = true; sat.border = false; sat.anchor = "bottom-center"; sat.color = "#ffffff"; sat.bgColor = "#09090b"; sat.borderColor = "#09090b"; sat.borderColor2 = "#09090b"; }
+        HudModule cb = hudModules.get("chat_box");
+        if (cb != null) { cb.x = 0.003; cb.y = 0.78; cb.scale = 1.0; cb.opacity = 0.35; cb.borderRadius = 2; cb.bg = false; cb.border = false; cb.anchor = "bottom-left"; cb.color = "#ffffff"; cb.bgColor = "#09090b"; cb.borderColor = "#09090b"; cb.borderColor2 = "#09090b"; }
+        HudModule ts = hudModules.get("togglesprint"); if (ts != null) ts.color = "#fde68a";
+        HudModule cmb = hudModules.get("combo"); if (cmb != null) cmb.color = "#fca5a5";
+        HudModule rch = hudModules.get("reach"); if (rch != null) rch.color = "#fca5a5";
+        HudModule bio = hudModules.get("biome"); if (bio != null) bio.color = "#a5f3fc";
+        HudModule dc = hudModules.get("day_count"); if (dc != null) dc.color = "#fde047";
+        HudModule sip = hudModules.get("server_ip"); if (sip != null) sip.color = "#93c5fd";
+    }
+
+    private void applyMinimalDefaults() {
+        HudModule fps = hudModules.get("fps");
+        if (fps != null) { fps.x = 0.025; fps.y = 0.955; fps.scale = 1.0; fps.opacity = 0.85; fps.borderRadius = 2; fps.bg = true; fps.border = false; fps.anchor = "top-left"; fps.color = "#ffffff"; fps.bgColor = "#09090b"; fps.borderColor = "#09090b"; fps.borderColor2 = "#09090b"; }
+        HudModule ping = hudModules.get("ping");
+        if (ping != null) { ping.x = 0.100; ping.y = 0.955; ping.scale = 1.0; ping.opacity = 0.85; ping.borderRadius = 2; ping.bg = true; ping.border = false; ping.anchor = "top-left"; ping.color = "#ffffff"; ping.bgColor = "#09090b"; ping.borderColor = "#09090b"; ping.borderColor2 = "#09090b"; }
+        HudModule coords = hudModules.get("coords");
+        if (coords != null) { coords.x = 0.0; coords.y = 0.0; coords.scale = 1.0; coords.opacity = 0.85; coords.borderRadius = 2; coords.bg = true; coords.border = false; coords.anchor = "top-left"; coords.color = "#ffffff"; coords.bgColor = "#09090b"; coords.borderColor = "#09090b"; coords.borderColor2 = "#09090b"; }
+        HudModule pot = hudModules.get("potions");
+        if (pot != null) { pot.x = 1.0; pot.y = 0.0; pot.scale = 0.85; pot.opacity = 0.0; pot.borderRadius = 2; pot.bg = true; pot.border = false; pot.anchor = "top-right"; pot.color = "#c4b5fd"; pot.bgColor = "#09090b"; pot.borderColor = "#09090b"; pot.borderColor2 = "#09090b"; }
+        HudModule arm = hudModules.get("armor");
+        if (arm != null) { arm.x = 0.733; arm.y = 1.0; arm.scale = 0.75; arm.opacity = 0.0; arm.borderRadius = 2; arm.bg = false; arm.border = false; arm.anchor = "bottom-right"; arm.color = "#ffffff"; arm.bgColor = "#09090b"; arm.borderColor = "#09090b"; arm.borderColor2 = "#09090b"; }
+        HudModule hb = hudModules.get("hotbar");
+        if (hb != null) { hb.x = 0.5; hb.y = 1.0; hb.scale = 0.85; hb.opacity = 0.35; hb.borderRadius = 2; hb.bg = false; hb.border = false; hb.anchor = "bottom-center"; hb.color = "#ffffff"; hb.bgColor = "#09090b"; hb.borderColor = "#09090b"; hb.borderColor2 = "#09090b"; }
+        HudModule sb = hudModules.get("scoreboard");
+        if (sb != null) { sb.x = 1.0; sb.y = 0.5; sb.scale = 0.80; sb.opacity = 0.35; sb.borderRadius = 2; sb.bg = false; sb.border = false; sb.anchor = "mid-right"; sb.color = "#ffffff"; sb.bgColor = "#09090b"; sb.borderColor = "#09090b"; sb.borderColor2 = "#09090b"; }
+        HudModule sat = hudModules.get("saturation");
+        if (sat != null) { sat.x = 0.5; sat.y = 0.73; sat.scale = 1.0; sat.opacity = 0.35; sat.borderRadius = 2; sat.bg = true; sat.border = false; sat.anchor = "bottom-center"; sat.color = "#ffffff"; sat.bgColor = "#09090b"; sat.borderColor = "#09090b"; sat.borderColor2 = "#09090b"; }
+        HudModule cb = hudModules.get("chat_box");
+        if (cb != null) { cb.x = 0.003; cb.y = 0.78; cb.scale = 1.0; cb.opacity = 0.35; cb.borderRadius = 2; cb.bg = false; cb.border = false; cb.anchor = "bottom-left"; cb.color = "#ffffff"; cb.bgColor = "#09090b"; cb.borderColor = "#09090b"; cb.borderColor2 = "#09090b"; }
+        HudModule ts = hudModules.get("togglesprint"); if (ts != null) ts.color = "#fde68a";
+        HudModule cmb = hudModules.get("combo"); if (cmb != null) cmb.color = "#fca5a5";
+        HudModule rch = hudModules.get("reach"); if (rch != null) rch.color = "#fca5a5";
+        HudModule bio = hudModules.get("biome"); if (bio != null) bio.color = "#a5f3fc";
+        HudModule dc = hudModules.get("day_count"); if (dc != null) dc.color = "#fde047";
+        HudModule sip = hudModules.get("server_ip"); if (sip != null) sip.color = "#93c5fd";
+    }
+
     private void applyFactoryPreset(String name) {
         for (HudModule m : hudModules.values()) if (!"hotbar".equals(m.id)) setModuleEnabledSilent(m, false);
         if ("PvP".equalsIgnoreCase(name)) enableOnly(new String[]{"fps","ping","cps","keystrokes","togglesprint","potions","armor","durability","combo","reach","hit_accuracy","target_hud","compass","session","pearl_cd","shield_cd","hotbar","scoreboard"});
         else if ("Survival".equalsIgnoreCase(name)) enableOnly(new String[]{"fps","coords","biome","light_level","day_count","weather","durability","armor","saturation","inv_space","y_alert","waila_block","compass","waypoints","minimap","hotbar","scoreboard"});
         else if ("SMP".equalsIgnoreCase(name)) enableOnly(new String[]{"fps","coords","ping","server_tps","server_ip","player_count","waypoints","death_loc","totem_count","armor","potions","session","minimap","hotbar","scoreboard"});
-        else if ("Minimal".equalsIgnoreCase(name)) enableOnly(new String[]{"fps","coords","ping","hotbar"});
+        else if ("Minimal".equalsIgnoreCase(name)) {
+            enableOnly(new String[]{"fps","ping","coords","potions","armor","hotbar","scoreboard","saturation","chat_box"});
+            applyMinimalDefaults();
+            options.put("ui_theme", new JsonPrimitive("obsidian"));
+            options.put("ui_accent", new JsonPrimitive("custom"));
+            options.put("ui_accent_custom", new JsonPrimitive("#a1a1aa"));
+        }
         else if ("Cinematic".equalsIgnoreCase(name)) enableOnly(new String[]{"zoom_indicator"});
     }
 
