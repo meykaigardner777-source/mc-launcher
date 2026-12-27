@@ -85,11 +85,12 @@ public final class SharedHudRenderer {
         }
     }
 
-    private static void renderHotbarAnimations(UiBridge.UiDraw g, UiBridge.HudData d, ClientConfig cfg, int sw, int sh, boolean hudAnims) {
-        if (!d.hasWorld() || !hudAnims) return;
+        private static void renderHotbarAnimations(UiBridge.UiDraw g, UiBridge.HudData d, ClientConfig cfg, int sw, int sh, boolean hudAnims) {
+        if (!d.hasWorld()) return;
         int slot = Math.max(0, Math.min(8, d.selectedHotbarSlot()));
         ClientConfig.HudModule hb = cfg.hudModules.get("hotbar");
-        boolean customHb = hb != null && hb.enabled && (Math.abs(hb.x - 0.5) > 0.002 || Math.abs(hb.y - 1.0) > 0.002 || Math.abs(hb.scale - 1.0) > 0.01);
+        boolean hbEnabled = hb != null && hb.enabled;
+        boolean customHb = hbEnabled && (Math.abs(hb.x - 0.5) > 0.002 || Math.abs(hb.y - 1.0) > 0.002 || Math.abs(hb.scale - 1.0) > 0.01);
         int hbX = sw / 2 - 91, hbY = sh - 22;
         float sc = 1.0F;
         if (customHb) {
@@ -97,13 +98,59 @@ public final class SharedHudRenderer {
             hbX = b[0]; hbY = b[1]; sc = (float) Math.max(0.25, Math.min(4.0, hb.scale));
         }
         int accent = ClientState.getAccentColor();
+
+        if (hbEnabled && cfg.getBool("hotbar_custom_bg", false)) {
+            int bgCol = ClientState.scaleAlpha(ClientState.parseHexColor(hb.bgColor, 0xFF09090B), cfg.cachedGlobalOpacity >= 0 ? cfg.cachedGlobalOpacity : hb.opacity);
+            int brdCol = hb.border ? ClientState.parseHexColor(hb.borderColor, accent) : ClientState.withAlpha(accent, 90);
+            int rad = cfg.cachedGlobalRound >= 0 ? cfg.cachedGlobalRound : Math.max(2, Math.min(10, hb.borderRadius));
+            g.drawGlassCard(hbX - 2, hbY - 2, Math.round(182 * sc) + 4, Math.round(22 * sc) + 4, rad, bgCol, brdCol);
+        }
+
+        String selStyle = hbEnabled ? cfg.getString("hotbar_sel_style", "pill") : (hudAnims ? "pill" : "off");
         float slotX = hbX + (1.0F + slot * 20.0F) * sc;
         float slotW = 20.0F * sc;
-        float slotCenterX = slotX + slotW * 0.5F;
-        float barTopY = hbY - 2.0F;
-        hotbarPill.updateTarget("slot_" + slot, slotX, hbY, slotW, 20.0F * sc, 0.016F);
-        if (prevHotbarSlot != slot) prevHotbarSlot = slot;
-        hotbarPill.renderPillAndNotch(g, accent, Math.round(4.0F * sc));
+        float slotH = 20.0F * sc;
+        if ("pill".equalsIgnoreCase(selStyle) && hudAnims) {
+            hotbarPill.updateTarget("slot_" + slot, slotX, hbY, slotW, slotH, 0.016F);
+            if (prevHotbarSlot != slot) prevHotbarSlot = slot;
+            hotbarPill.renderPillAndNotch(g, accent, Math.round(4.0F * sc));
+        } else if ("underline".equalsIgnoreCase(selStyle)) {
+            g.drawRoundedRect(Math.round(slotX + 2 * sc), Math.round(hbY + slotH - 2), Math.max(4, Math.round(slotW - 4 * sc)), 2, 1, accent);
+        } else if ("box".equalsIgnoreCase(selStyle)) {
+            g.drawRoundedOutline(Math.round(slotX), hbY, Math.round(slotW), Math.round(slotH), Math.round(3.0F * sc), 1, "solid", accent, accent);
+        }
+
+        if (hbEnabled && cfg.getBool("hotbar_slot_numbers", false)) {
+            float nSc = Math.max(0.45F, sc * 0.62F);
+            for (int i = 0; i < 9; i++) {
+                float sx = hbX + (2.5F + i * 20.0F) * sc;
+                g.pushTransform(sx, hbY + 2.0F * sc, nSc);
+                try { g.text(String.valueOf(i + 1), 0, 0, i == slot ? accent : 0xAAFFFFFF, true); }
+                finally { g.popTransform(); }
+            }
+        }
+
+        if (hbEnabled && cfg.getBool("hotbar_attack_bar", false)) {
+            float atk = Math.max(0.0F, Math.min(1.0F, d.attackCooldownPct()));
+            if (atk < 0.99F) {
+                g.drawProgressBar(hbX, hbY - 4, Math.round(182 * sc), 2, 1, atk, 0x66000000, accent);
+            }
+        }
+
+        if (hbEnabled && cfg.getBool("hotbar_held_info", false)) {
+            String hName = d.heldItemName();
+            if (hName != null && !hName.isEmpty()) {
+                String dur = d.heldToolDurability();
+                String info = (dur != null && !dur.endsWith("--") && dur.contains(": "))
+                    ? (hName + " (" + dur.substring(dur.lastIndexOf(": ") + 2) + ")")
+                    : hName;
+                int iw = g.textWidth(info) + 12;
+                int ix = hbX + Math.round(91 * sc) - iw / 2;
+                int iy = hbY - (d.showSurvivalBars() ? 38 : 18);
+                g.drawGlassCard(ix, iy, iw, 13, 4, 0xB809090B, ClientState.withAlpha(accent, 110));
+                g.text(info, ix + 6, iy + 3, 0xFFF4F4F5, true);
+            }
+        }
     }
 
     private static void renderWaypointsInWorld(UiBridge.UiDraw g, UiBridge.HudData d, ClientConfig cfg, int sw, int sh) {

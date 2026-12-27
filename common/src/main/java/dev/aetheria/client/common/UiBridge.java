@@ -56,6 +56,9 @@ public final class UiBridge {
         default boolean supportsStructureIcons() { return false; }
         default void drawStructureIcon(String type, int x, int y, float scale, boolean dimmed) {}
         default boolean drawFirstPersonPreview(String kind, int x, int y, int w, int h) { return false; }
+        default boolean drawSkyboxPreview(int x, int y, int w, int h, float yaw, float pitch, int ticks, boolean isEnd) { return false; }
+        default boolean drawBlockBreakPreview(int x, int y, int w, int h, String style, float progress, int col, double fillAlpha) { return false; }
+        default boolean drawHitboxPreview(int x, int y, int w, int h, int mx, int my, boolean testHover, boolean testHit) { return false; }
         default boolean supportsPotionIcons() { return false; }
         default void drawPotionIcon(int effectIndex, int x, int y, int size) {}
         default boolean supportsModIcons() { return true; }
@@ -286,7 +289,8 @@ public final class UiBridge {
         boolean hasWorld(); int fps(); int x(); int y(); int z();
         String facing(); String biome(); int pingMs(); boolean isSprinting();
         String[] activePotions(); float yaw(); String serverIp(); long dayCount();
-        String heldToolDurability(); String armorStatus();
+        String heldToolDurability();
+        default String heldItemName() { return ""; } String armorStatus();
         boolean isMoveW(); boolean isMoveA(); boolean isMoveS(); boolean isMoveD(); boolean isJumpDown();
         boolean targetPlayerInView(double range); boolean targetEntityInView(double range);
 

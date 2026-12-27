@@ -40,6 +40,8 @@
     "FogEnvironmentMixin",
     "SkyRendererMixin",
     "LevelRendererMixin",
+    "DebugRendererMixin",
+    "EntityHitboxDebugRendererMixin",
     "ParticleEngineMixin",
     "WeatherEffectRendererMixin",
     "ChatComponentMixin",

@@ -48,7 +48,7 @@ public final class AmbientEffectsEngine {
             this.x = x; this.y = y; this.z = z;
             this.dirX = dirX; this.dirZ = dirZ;
             this.tangentX = -dirZ; this.tangentZ = dirX;
-            this.maxAge = 1.6F;
+            this.maxAge = 2.0F;
         }
     }
 
@@ -61,11 +61,13 @@ public final class AmbientEffectsEngine {
     }
 
     private static final class WindRibbon {
-        double x, y, z, vx, vy, vz;
+        double x, y, z, vx, vy, vz, phase;
         float age, maxAge;
+        final int rgb;
         final List<Vec3> trail = new ArrayList<Vec3>();
-        WindRibbon(double x, double y, double z, double vx, double vy, double vz, float maxAge) {
-            this.x = x; this.y = y; this.z = z; this.vx = vx; this.vy = vy; this.vz = vz; this.maxAge = maxAge;
+        WindRibbon(double x, double y, double z, double vx, double vy, double vz, float maxAge, int rgb) {
+            this.x = x; this.y = y; this.z = z; this.vx = vx; this.vy = vy; this.vz = vz; this.maxAge = maxAge; this.rgb = rgb;
+            this.phase = Math.random() * 6.28;
             trail.add(new Vec3(x, y, z));
         }
     }
@@ -80,6 +82,16 @@ public final class AmbientEffectsEngine {
         }
     }
 
+    private static final class Butterfly {
+        double x, y, z, yaw, bobPhase, flapPhase, speed;
+        final int col1, col2;
+        Butterfly(double x, double y, double z, int col1, int col2) {
+            this.x = x; this.y = y; this.z = z; this.col1 = col1; this.col2 = col2;
+            this.yaw = Math.random() * 6.28; this.bobPhase = Math.random() * 6.28; this.flapPhase = Math.random() * 6.28;
+            this.speed = 1.4 + Math.random() * 0.9;
+        }
+    }
+
     private static final class Footprint {
         final double x, y, z, fwdX, fwdZ, rightX, rightZ;
         float age, maxAge;
@@ -88,7 +100,7 @@ public final class AmbientEffectsEngine {
             this.x = x; this.y = y; this.z = z;
             this.fwdX = fwdX; this.fwdZ = fwdZ;
             this.rightX = -fwdZ; this.rightZ = fwdX;
-            this.maxAge = 11.0F;
+            this.maxAge = 12.0F;
             this.rgb = rgb;
             this.innerRgb = innerRgb;
         }
@@ -105,6 +117,7 @@ public final class AmbientEffectsEngine {
     private static final List<WakePoint> BOAT_WAKES = new ArrayList<WakePoint>();
     private static final List<WindRibbon> WIND_RIBBONS = new ArrayList<WindRibbon>();
     private static final List<AmbientBird> BIRDS = new ArrayList<AmbientBird>();
+    private static final List<Butterfly> BUTTERFLIES = new ArrayList<Butterfly>();
     private static final List<Footprint> FOOTPRINTS = new ArrayList<Footprint>();
     private static final Map<Integer, Vec3> PREV_BOAT_POS = new HashMap<Integer, Vec3>();
 
@@ -114,11 +127,13 @@ public final class AmbientEffectsEngine {
     private static final List<BlockPos> CACHED_WATERFALLS = new ArrayList<BlockPos>();
     private static final List<BlockPos> CACHED_SHORES = new ArrayList<BlockPos>();
     private static final List<BlockPos> CACHED_LILIES = new ArrayList<BlockPos>();
+    private static final List<BlockPos> CACHED_FIRES = new ArrayList<BlockPos>();
+    private static final List<BlockPos> CACHED_FLOWERS = new ArrayList<BlockPos>();
     private static int scanSliceX = -10;
 
     private static final Random RNG = new Random();
     private static volatile float windX = 0.45F, windZ = 0.25F;
-    private static long lastFrameNs = System.nanoTime();
+    private static long lastFrameNs = System.nanoTime(), lastStormFlashMs = 0L;
     private static double prevPlayerX = 0, prevPlayerZ = 0, lastFootX = 0, lastFootZ = 0;
     private static boolean footSideLeft = true, wasInAir = false;
     private static int playerRippleTick = 0, breathTick = 0, tickCounter = 0;
@@ -148,17 +163,17 @@ public final class AmbientEffectsEngine {
             for (int i = 0; i < drops; i++) {
                 mc.particleEngine.add(new AmbientParticles.SplashDropletParticle(
                     mc.level, x, y + 0.03, z,
-                    (RNG.nextDouble() - 0.5) * 0.07 + windX * 0.035,
-                    0.07 + RNG.nextDouble() * 0.05,
-                    (RNG.nextDouble() - 0.5) * 0.07 + windZ * 0.035,
-                    wsp, 0.038F
+                    (RNG.nextDouble() - 0.5) * 0.08 + windX * 0.04,
+                    0.08 + RNG.nextDouble() * 0.06,
+                    (RNG.nextDouble() - 0.5) * 0.08 + windZ * 0.04,
+                    wsp, 0.042F
                 ));
             }
         }
         synchronized (RIPPLES) {
-            int maxRipples = Math.min(48, Math.max(14, (int) Math.round(28 * rate)));
+            int maxRipples = Math.min(54, Math.max(16, (int) Math.round(32 * rate)));
             if (RIPPLES.size() < maxRipples && (onWater || RNG.nextInt(3) == 0)) {
-                RIPPLES.add(new Ripple(x, y + 0.025, z, onWater ? 0.48F : 0.28F, 0.40F, onWater ? 0xBBE0F2FE : 0x88BAE6FD));
+                RIPPLES.add(new Ripple(x, y + 0.025, z, onWater ? 0.56F : 0.32F, 0.48F, onWater ? 0xCCE0F2FE : 0x99BAE6FD));
             }
         }
     }
@@ -268,6 +283,7 @@ public final class AmbientEffectsEngine {
         if (scanSliceX == -10) {
             CACHED_DRIPSTONES.clear(); CACHED_SCULKS.clear(); CACHED_LAVAS.clear();
             CACHED_WATERFALLS.clear(); CACHED_SHORES.clear(); CACHED_LILIES.clear();
+            CACHED_FIRES.clear(); CACHED_FLOWERS.clear();
         }
         BlockPos.MutableBlockPos bp = new BlockPos.MutableBlockPos();
         int bx = px + scanSliceX;
@@ -278,6 +294,7 @@ public final class AmbientEffectsEngine {
                 bp.set(bx, by, bz);
                 BlockState st = mc.level.getBlockState(bp);
                 if (st.isAir()) continue;
+                String bPath = BuiltInRegistries.BLOCK.getKey(st.getBlock()).getPath();
                 if (st.is(Blocks.POINTED_DRIPSTONE) && mc.level.getBlockState(bp.below()).isAir()) {
                     if (CACHED_DRIPSTONES.size() < 32) CACHED_DRIPSTONES.add(bp.immutable());
                 } else if (st.is(Blocks.SCULK_SENSOR) || st.is(Blocks.SCULK_SHRIEKER)) {
@@ -286,6 +303,12 @@ public final class AmbientEffectsEngine {
                     if (CACHED_LAVAS.size() < 32) CACHED_LAVAS.add(bp.immutable());
                 } else if (st.is(Blocks.LILY_PAD)) {
                     if (CACHED_LILIES.size() < 24) CACHED_LILIES.add(bp.immutable());
+                } else if (bPath.contains("campfire") || bPath.contains("torch") || bPath.contains("lantern")) {
+                    if (CACHED_FIRES.size() < 28) CACHED_FIRES.add(bp.immutable());
+                } else if (bPath.contains("poppy") || bPath.contains("dandelion") || bPath.contains("tulip") || bPath.contains("orchid")
+                        || bPath.contains("daisy") || bPath.contains("cornflower") || bPath.contains("allium") || bPath.contains("bluet")
+                        || bPath.contains("sunflower") || bPath.contains("lilac") || bPath.contains("rose") || bPath.contains("peony") || bPath.contains("petals")) {
+                    if (CACHED_FLOWERS.size() < 24) CACHED_FLOWERS.add(bp.immutable());
                 } else if (st.is(Blocks.WATER)) {
                     if (!mc.level.getFluidState(bp.above()).isEmpty() && mc.level.getFluidState(bp.below()).isEmpty() && !mc.level.getBlockState(bp.below()).isAir()) {
                         if (CACHED_WATERFALLS.size() < 24) CACHED_WATERFALLS.add(bp.immutable());
@@ -327,9 +350,7 @@ public final class AmbientEffectsEngine {
             VoxelShape shape = st.is(Blocks.SNOW) ? st.getShape(mc.level, bp) : st.getCollisionShape(mc.level, bp);
             if (shape.isEmpty()) continue;
             double topY = bp.getY() + shape.max(Direction.Axis.Y);
-            if (Math.abs(topY - py) <= 0.45) {
-                return new FootSurface(st, topY);
-            }
+            if (Math.abs(topY - py) <= 0.45) return new FootSurface(st, topY);
         }
         return null;
     }
@@ -342,22 +363,29 @@ public final class AmbientEffectsEngine {
             || surf.is(Blocks.SOUL_SAND) || surf.is(Blocks.FARMLAND);
     }
 
-    private static void addSquareFootprint(BlockState surf, double x, double topY, double z, double fwdX, double fwdZ) {
+    private static void addSquareFootprint(Minecraft mc, BlockPos bp, BlockState surf, double x, double topY, double z, double fwdX, double fwdZ) {
         boolean isSnow = surf.is(Blocks.SNOW) || surf.is(Blocks.SNOW_BLOCK) || surf.is(Blocks.POWDER_SNOW);
         boolean isSand = surf.is(Blocks.SAND) || surf.is(Blocks.RED_SAND);
-        int fCol = isSnow ? 0xAA94A3B8 : (isSand ? 0xAA8A6B3F : (surf.is(Blocks.GRASS_BLOCK) ? 0x88324D24 : 0xAA262220));
-        int iCol = isSnow ? 0xCC64748B : (isSand ? 0xCC6B522E : (surf.is(Blocks.GRASS_BLOCK) ? 0xAA1E3315 : 0xCC161311));
-        if (FOOTPRINTS.size() >= 22) FOOTPRINTS.remove(0);
+        MapColor mcCol = surf.getMapColor(mc.level, bp);
+        int baseCol = (mcCol != null && mcCol.col != 0) ? mcCol.col : 0x555555;
+        int fCol = isSnow ? 0xB894A3B8 : (isSand ? 0xB88A6B3F : (0x99000000 | darkenRgb(baseCol, 0.52)));
+        int iCol = isSnow ? 0xD464748B : (isSand ? 0xD46B522E : (0xBB000000 | darkenRgb(baseCol, 0.34)));
+        if (FOOTPRINTS.size() >= 28) FOOTPRINTS.remove(0);
         FOOTPRINTS.add(new Footprint(x, topY + 0.014, z, fwdX, fwdZ, fCol, iCol));
+    }
+
+    private static int darkenRgb(int rgb, double mul) {
+        int r = Math.max(0, Math.min(255, (int) Math.round(((rgb >> 16) & 0xFF) * mul)));
+        int g = Math.max(0, Math.min(255, (int) Math.round(((rgb >> 8) & 0xFF) * mul)));
+        int b = Math.max(0, Math.min(255, (int) Math.round((rgb & 0xFF) * mul)));
+        return (r << 16) | (g << 8) | b;
     }
 
     private static double findWaterSurfaceY(Minecraft mc, double px, double py, double pz) {
         int bx = (int) Math.floor(px), by = (int) Math.floor(py), bz = (int) Math.floor(pz);
         for (int dy = 2; dy >= -1; dy--) {
             BlockPos bp = new BlockPos(bx, by + dy, bz);
-            if (!mc.level.getFluidState(bp).isEmpty() && mc.level.getFluidState(bp.above()).isEmpty()) {
-                return bp.getY() + 0.88;
-            }
+            if (!mc.level.getFluidState(bp).isEmpty() && mc.level.getFluidState(bp.above()).isEmpty()) return bp.getY() + 0.88;
         }
         return Math.floor(py) + 0.88;
     }
@@ -368,7 +396,7 @@ public final class AmbientEffectsEngine {
         if (!mc.isWindowActive() && cfg.getBool("perf_unfocused_fps", true)) return;
         if (!cfg.getBool("amb_enabled", true)) {
             synchronized (RIPPLES) { RIPPLES.clear(); }
-            SHORE_WAVES.clear(); BOAT_WAKES.clear(); WIND_RIBBONS.clear(); BIRDS.clear(); FOOTPRINTS.clear();
+            SHORE_WAVES.clear(); BOAT_WAKES.clear(); WIND_RIBBONS.clear(); BIRDS.clear(); BUTTERFLIES.clear(); FOOTPRINTS.clear();
             return;
         }
 
@@ -384,13 +412,15 @@ public final class AmbientEffectsEngine {
         String dim = mc.level.dimension().identifier().toString();
         if (!dim.equals(lastAmbientDim)) {
             lastAmbientDim = dim; scanSliceX = -10;
-            PREV_BOAT_POS.clear(); FOOTPRINTS.clear(); SHORE_WAVES.clear();
+            PREV_BOAT_POS.clear(); FOOTPRINTS.clear(); SHORE_WAVES.clear(); BUTTERFLIES.clear();
             synchronized (RIPPLES) { RIPPLES.clear(); }
             WIND_RIBBONS.clear(); BIRDS.clear();
-            CACHED_DRIPSTONES.clear(); CACHED_SCULKS.clear(); CACHED_LAVAS.clear(); CACHED_WATERFALLS.clear(); CACHED_SHORES.clear(); CACHED_LILIES.clear();
+            CACHED_DRIPSTONES.clear(); CACHED_SCULKS.clear(); CACHED_LAVAS.clear(); CACHED_WATERFALLS.clear();
+            CACHED_SHORES.clear(); CACHED_LILIES.clear(); CACHED_FIRES.clear(); CACHED_FLOWERS.clear();
         }
         boolean overworld = "minecraft:overworld".equals(dim);
         boolean raining = mc.level.isRaining();
+        boolean thundering = mc.level.isThundering();
         long tod = effectiveTimeOfDay(mc);
         if (tickCounter % 15 == 1) {
             try { cachedBiome = mc.level.getBiome(mc.player.blockPosition()).unwrapKey().map(k -> k.identifier().getPath()).orElse(""); } catch (Throwable ignored) {}
@@ -402,7 +432,7 @@ public final class AmbientEffectsEngine {
         if (overworld && (cfg.getBool("amb_leaves", true) || cfg.getBool("amb_twigs", true))) {
             boolean doLeaves = cfg.getBool("amb_leaves", true);
             boolean doTwigs = cfg.getBool("amb_twigs", true);
-            double rate = 2.5 * cfg.getDouble("amb_leaf_density", 1.2) * intensity;
+            double rate = 2.6 * cfg.getDouble("amb_leaf_density", 1.2) * intensity;
             int attempts = (int) rate + (RNG.nextDouble() < (rate - (int) rate) ? 1 : 0);
             float lSize = (float) cfg.getDouble("amb_leaf_size", 1.0);
             float lFlut = (float) cfg.getDouble("amb_leaf_flutter", 1.0);
@@ -486,8 +516,8 @@ public final class AmbientEffectsEngine {
                         if (spd > 0.04 && e.isInWater()) {
                             double nx = dx / spd, nz = dz / spd;
                             double sx = cur.x - nx * 0.9, sz = cur.z - nz * 0.9;
-                            if (BOAT_WAKES.size() < 42) {
-                                BOAT_WAKES.add(new WakePoint(sx, cur.y + 0.08, sz, -nz, nx, (float) Math.min(3.5, (0.65 + spd * 3.5) * wakeScale), 1.2F * wakeScale));
+                            if (BOAT_WAKES.size() < 48) {
+                                BOAT_WAKES.add(new WakePoint(sx, cur.y + 0.08, sz, -nz, nx, (float) Math.min(3.8, (0.72 + spd * 3.8) * wakeScale), 1.35F * wakeScale));
                             }
                             if (wsp != null) {
                                 for (int k = 0; k < 2; k++) {
@@ -499,13 +529,13 @@ public final class AmbientEffectsEngine {
                                 }
                             }
                             synchronized (RIPPLES) {
-                                if (RIPPLES.size() < 36) RIPPLES.add(new Ripple(sx, cur.y + 0.06, sz, 1.35F * wakeScale, 0.85F, 0xCCFFFFFF));
+                                if (RIPPLES.size() < 42) RIPPLES.add(new Ripple(sx, cur.y + 0.06, sz, 1.45F * wakeScale, 0.90F, 0xCCFFFFFF));
                             }
                         }
                     } else if (doFish && wsp != null && dSq < 484.0 && e.isInWater() && e instanceof Mob mFish) {
                         MobCategory cat = mFish.getType().getCategory();
                         if ((cat == MobCategory.WATER_CREATURE || cat == MobCategory.WATER_AMBIENT || cat == MobCategory.UNDERGROUND_WATER_CREATURE || cat == MobCategory.AXOLOTLS)
-                                && RNG.nextDouble() < Math.min(0.8, 0.33 * intensity)) {
+                                && RNG.nextDouble() < Math.min(0.8, 0.35 * intensity)) {
                             mc.particleEngine.add(new AmbientParticles.WaterBubbleParticle(mc.level, e.getX(), e.getY() + 0.12, e.getZ(), wsp));
                         }
                     }
@@ -518,12 +548,12 @@ public final class AmbientEffectsEngine {
             if (pDist > 0.06 || (++playerRippleTick % 12 == 0)) {
                 double wy = findWaterSurfaceY(mc, px, py, pz);
                 synchronized (RIPPLES) {
-                    if (RIPPLES.size() < 36) RIPPLES.add(new Ripple(px, wy, pz, pDist > 0.06 ? 0.90F : 0.60F, 0.60F, 0xAABAE6FD));
+                    if (RIPPLES.size() < 42) RIPPLES.add(new Ripple(px, wy, pz, pDist > 0.06 ? 0.95F : 0.65F, 0.65F, 0xBBBAE6FD));
                 }
             }
         }
 
-        // 3. Player Locomotion: Grounded Square Bootprints (exact snow/block height), Step Dust, Cold Breath & Eating Crumbs
+        // 3. Player Locomotion: Bootprints, Step Dust, Cold Breath & Eating Crumbs
         boolean onGround = mc.player.onGround();
         boolean landing = wasInAir && onGround;
         double movedDist = Math.hypot(px - prevPlayerX, pz - prevPlayerZ);
@@ -535,13 +565,14 @@ public final class AmbientEffectsEngine {
                 double yr = Math.toRadians(mc.player.getYRot());
                 double fwdX = -Math.sin(yr), fwdZ = Math.cos(yr);
                 double rightX = -fwdZ, rightZ = fwdX;
+                BlockPos fbp = BlockPos.containing(px, py - 0.1, pz);
                 if (landing) {
-                    addSquareFootprint(footSurf.state, px - rightX * 0.14, footSurf.topY, pz - rightZ * 0.14, fwdX, fwdZ);
-                    addSquareFootprint(footSurf.state, px + rightX * 0.14, footSurf.topY, pz + rightZ * 0.14, fwdX, fwdZ);
+                    addSquareFootprint(mc, fbp, footSurf.state, px - rightX * 0.14, footSurf.topY, pz - rightZ * 0.14, fwdX, fwdZ);
+                    addSquareFootprint(mc, fbp, footSurf.state, px + rightX * 0.14, footSurf.topY, pz + rightZ * 0.14, fwdX, fwdZ);
                 } else {
                     double lat = (footSideLeft ? -0.14 : 0.14);
                     footSideLeft = !footSideLeft;
-                    addSquareFootprint(footSurf.state, px + rightX * lat, footSurf.topY, pz + rightZ * lat, fwdX, fwdZ);
+                    addSquareFootprint(mc, fbp, footSurf.state, px + rightX * lat, footSurf.topY, pz + rightZ * lat, fwdX, fwdZ);
                 }
                 lastFootX = px; lastFootZ = pz;
             }
@@ -567,7 +598,8 @@ public final class AmbientEffectsEngine {
         }
         wasInAir = !onGround && !mc.player.isInWater();
 
-        if (cfg.getBool("amb_cold_breath", true) && (cachedBiome.contains("snow") || cachedBiome.contains("frozen") || cachedBiome.contains("ice") || cachedBiome.contains("peaks") || cachedBiome.contains("grove"))) {
+        boolean coldBiome = cachedBiome.contains("snow") || cachedBiome.contains("frozen") || cachedBiome.contains("ice") || cachedBiome.contains("peaks") || cachedBiome.contains("grove");
+        if (cfg.getBool("amb_cold_breath", true) && coldBiome) {
             if (++breathTick % 34 == 0) {
                 double yr = Math.toRadians(mc.player.getYRot());
                 double fwdX = -Math.sin(yr), fwdZ = Math.cos(yr);
@@ -575,6 +607,19 @@ public final class AmbientEffectsEngine {
                     px + fwdX * 0.48, py + 1.44, pz + fwdZ * 0.48,
                     fwdX * 0.036 + windX * 0.015, 0.012, fwdZ * 0.036 + windZ * 0.015,
                     0.94F, 0.97F, 1.0F, 0.30F, 20);
+            }
+        }
+
+        // NEW #3: Wind-Blown Snow Drifts in snowy biomes
+        if (overworld && coldBiome && cfg.getBool("amb_snow_drifts", true) && dotSprite(mc) != null && RNG.nextDouble() < Math.min(1.0, 0.65 * intensity)) {
+            double sx = px + (RNG.nextDouble() - 0.5) * 20.0 - windX * 4.0;
+            double sz = pz + (RNG.nextDouble() - 0.5) * 20.0 - windZ * 4.0;
+            int topY = mc.level.getHeight(Heightmap.Types.MOTION_BLOCKING, (int) Math.floor(sx), (int) Math.floor(sz));
+            if (Math.abs(topY - py) <= 12) {
+                mc.particleEngine.add(new AmbientParticles.FloatingMoteParticle(
+                    mc.level, sx, topY + 0.35 + RNG.nextDouble() * 2.5, sz,
+                    dotSprite(mc), 0xFFEFF6FF, 0.024F, false, false
+                ));
             }
         }
 
@@ -593,12 +638,15 @@ public final class AmbientEffectsEngine {
 
         prevPlayerX = px; prevPlayerZ = pz;
 
-        // 4. Nighttime Glowing Fireflies
+        // 4. Fireflies & NEW #4 Twilight Glowing Wisps
         boolean isNight = tod >= 12300L && tod <= 23500L;
+        boolean isTwilight = (tod >= 11600L && tod <= 13600L) || (tod >= 22000L && tod <= 24000L);
+        boolean dampBiome = cachedBiome.contains("swamp") || cachedBiome.contains("river") || cachedBiome.contains("jungle") || cachedBiome.contains("mangrove");
+
         if (overworld && isNight && !raining && cfg.getBool("amb_fireflies", true)) {
             TextureAtlasSprite dsp = dotSprite(mc);
             if (dsp != null) {
-                double fRate = 2.0 * cfg.getDouble("amb_firefly_density", 1.0) * intensity;
+                double fRate = 2.2 * cfg.getDouble("amb_firefly_density", 1.0) * intensity;
                 int ffCount = (int) fRate + (RNG.nextDouble() < (fRate - (int) fRate) ? 1 : 0);
                 float ffGlow = (float) cfg.getDouble("amb_firefly_glow", 1.0);
                 for (int i = 0; i < ffCount; i++) {
@@ -606,15 +654,23 @@ public final class AmbientEffectsEngine {
                     double fz = pz + (RNG.nextDouble() - 0.5) * 28.0;
                     int topY = mc.level.getHeight(Heightmap.Types.MOTION_BLOCKING, (int) Math.floor(fx), (int) Math.floor(fz));
                     if (Math.abs(topY - py) <= 14) {
-                        mc.particleEngine.add(new AmbientParticles.GlowFireflyParticle(mc.level, fx, topY + 0.6 + RNG.nextDouble() * 2.0, fz, dsp, ffGlow));
+                        mc.particleEngine.add(new AmbientParticles.GlowFireflyParticle(mc.level, fx, topY + 0.6 + RNG.nextDouble() * 2.2, fz, dsp, ffGlow));
                     }
                 }
             }
         }
 
-        // 5. Valley & Swamp Mist, Wind Ribbons & Pollen Specks
-        boolean dampBiome = cachedBiome.contains("swamp") || cachedBiome.contains("river") || cachedBiome.contains("jungle") || cachedBiome.contains("mangrove");
-        if (overworld && cfg.getBool("amb_ground_mist", true) && (tod >= 21500L || tod <= 2800L || (tod >= 12000L && tod <= 13800L) || dampBiome) && RNG.nextDouble() < (0.33 * intensity)) {
+        if (overworld && (isTwilight || dampBiome) && !raining && cfg.getBool("amb_twilight_wisps", true) && dotSprite(mc) != null && RNG.nextDouble() < (0.28 * intensity)) {
+            double wx = px + (RNG.nextDouble() - 0.5) * 26.0, wz = pz + (RNG.nextDouble() - 0.5) * 26.0;
+            int topY = mc.level.getHeight(Heightmap.Types.MOTION_BLOCKING, (int) Math.floor(wx), (int) Math.floor(wz));
+            if (Math.abs(topY - py) <= 14) {
+                int wCol = dampBiome ? 0xFF2DD4BF : 0xFFC084FC;
+                mc.particleEngine.add(new AmbientParticles.FloatingMoteParticle(mc.level, wx, topY + 1.0 + RNG.nextDouble() * 2.5, wz, dotSprite(mc), wCol, 0.038F, true, true));
+            }
+        }
+
+        // 5. Valley Mist, Biome-Tinted Wind Ribbons, Pollen Specks & NEW #5 Storm FX
+        if (overworld && cfg.getBool("amb_ground_mist", true) && (tod >= 21500L || tod <= 2800L || (tod >= 12000L && tod <= 13800L) || dampBiome) && RNG.nextDouble() < (0.35 * intensity)) {
             double mx = px + (RNG.nextDouble() - 0.5) * 24.0, mz = pz + (RNG.nextDouble() - 0.5) * 24.0;
             int ty = mc.level.getHeight(Heightmap.Types.MOTION_BLOCKING, (int) Math.floor(mx), (int) Math.floor(mz));
             if (Math.abs(ty - py) <= 14) {
@@ -622,26 +678,50 @@ public final class AmbientEffectsEngine {
             }
         }
 
+        if (overworld && thundering && cfg.getBool("amb_storm_fx", true)) {
+            if (RNG.nextDouble() < (0.45 * intensity)) {
+                double sx = px + (RNG.nextDouble() - 0.5) * 22.0, sz = pz + (RNG.nextDouble() - 0.5) * 22.0;
+                int ty = mc.level.getHeight(Heightmap.Types.MOTION_BLOCKING, (int) Math.floor(sx), (int) Math.floor(sz));
+                if (Math.abs(ty - py) <= 12) {
+                    spawnSoftVapor(mc, ParticleTypes.CLOUD, sx, ty + 0.8, sz, windX * 0.04, 0.008, windZ * 0.04, 0.72F, 0.78F, 0.88F, 1.4F, 26);
+                }
+            }
+            long nowMs = System.currentTimeMillis();
+            if (nowMs - lastStormFlashMs > 7500L && RNG.nextInt(40) == 0) {
+                lastStormFlashMs = nowMs;
+            }
+        }
+
         double ribDens = cfg.getDouble("amb_wind_ribbon_density", 1.0) * intensity;
-        int maxRibbons = Math.max(1, Math.round((float) (5.0 * ribDens)));
-        if (overworld && cfg.getBool("amb_wind_ribbons", true) && Math.hypot(windX, windZ) > 0.05 && WIND_RIBBONS.size() < maxRibbons && RNG.nextDouble() < Math.min(0.8, 0.18 * ribDens)) {
+        int maxRibbons = Math.max(1, Math.round((float) (6.0 * ribDens)));
+        if (overworld && cfg.getBool("amb_wind_ribbons", true) && Math.hypot(windX, windZ) > 0.05 && WIND_RIBBONS.size() < maxRibbons && RNG.nextDouble() < Math.min(0.85, 0.22 * ribDens)) {
             double sx = px + (RNG.nextDouble() - 0.5) * 32.0 - windX * 12.0;
             double sz = pz + (RNG.nextDouble() - 0.5) * 32.0 - windZ * 12.0;
             int topY = mc.level.getHeight(Heightmap.Types.MOTION_BLOCKING, (int) Math.floor(sx), (int) Math.floor(sz));
             double sy = Math.max(py - 2.0, topY + 1.5 + RNG.nextDouble() * 4.5);
-            WIND_RIBBONS.add(new WindRibbon(sx, sy, sz, windX * 18.0, (RNG.nextDouble() - 0.5) * 0.35, windZ * 18.0, 1.25F));
+            int ribRgb = cachedBiome.contains("cherry") ? 0xFBCFE8 : (coldBiome ? 0xDBEAFE : (cachedBiome.contains("desert") ? 0xFEF3C7 : 0xE2E8F0));
+            WIND_RIBBONS.add(new WindRibbon(sx, sy, sz, windX * 18.0, (RNG.nextDouble() - 0.5) * 0.35, windZ * 18.0, 1.35F, ribRgb));
         }
 
-        if (overworld && !raining && cfg.getBool("amb_dust_motes", true) && RNG.nextDouble() < Math.min(0.95, 0.25 * intensity) && dotSprite(mc) != null) {
+        if (overworld && !raining && cfg.getBool("amb_dust_motes", true) && RNG.nextDouble() < Math.min(0.95, 0.28 * intensity) && dotSprite(mc) != null) {
             mc.particleEngine.add(new AmbientParticles.FloatingMoteParticle(
                 mc.level, px + (RNG.nextDouble() - 0.5) * 16.0, py + 0.5 + RNG.nextDouble() * 3.5, pz + (RNG.nextDouble() - 0.5) * 16.0,
-                dotSprite(mc), 0xFFFEF3C7, 0.014F, false, false
+                dotSprite(mc), 0xFFFEF3C7, 0.015F, false, false
             ));
         }
 
-        // 6. Cached Feature Block Effects
-        if (tickCounter % 3 == 0 && RNG.nextDouble() < Math.min(1.0, 0.75 * intensity)) {
+        // 6. Cached Feature Block Effects + NEW #1 Campfire/Torch Sparks
+        if (tickCounter % 3 == 0 && RNG.nextDouble() < Math.min(1.0, 0.78 * intensity)) {
             TextureAtlasSprite wsp = waterSprite(mc);
+            if (cfg.getBool("amb_campfire_sparks", true) && !CACHED_FIRES.isEmpty() && dotSprite(mc) != null) {
+                BlockPos bp = CACHED_FIRES.get(RNG.nextInt(CACHED_FIRES.size()));
+                boolean isSoul = mc.level.getBlockState(bp).getBlock().toString().toLowerCase().contains("soul");
+                int sparkCol = isSoul ? 0xFF22D3EE : (RNG.nextBoolean() ? 0xFFFB923C : 0xFFFACC15);
+                mc.particleEngine.add(new AmbientParticles.FloatingMoteParticle(
+                    mc.level, bp.getX() + 0.3 + RNG.nextDouble() * 0.4, bp.getY() + 0.75, bp.getZ() + 0.3 + RNG.nextDouble() * 0.4,
+                    dotSprite(mc), sparkCol, 0.022F, true, true
+                ));
+            }
             if (cfg.getBool("amb_dripstone", true) && !CACHED_DRIPSTONES.isEmpty()) {
                 BlockPos bp = CACHED_DRIPSTONES.get(RNG.nextInt(CACHED_DRIPSTONES.size()));
                 boolean lavaAbove = mc.level.getBlockState(bp.above(2)).is(Blocks.LAVA);
@@ -651,7 +731,7 @@ public final class AmbientEffectsEngine {
                 BlockPos bp = CACHED_SCULKS.get(RNG.nextInt(CACHED_SCULKS.size()));
                 mc.particleEngine.createParticle(ParticleTypes.SCULK_CHARGE_POP, bp.getX() + 0.5, bp.getY() + 0.6, bp.getZ() + 0.5, 0.0, 0.03, 0.0);
                 synchronized (RIPPLES) {
-                    if (RIPPLES.size() < 36) RIPPLES.add(new Ripple(bp.getX() + 0.5, bp.getY() + 0.55, bp.getZ() + 0.5, 1.3F, 0.8F, 0xCC22D3EE));
+                    if (RIPPLES.size() < 42) RIPPLES.add(new Ripple(bp.getX() + 0.5, bp.getY() + 0.55, bp.getZ() + 0.5, 1.35F, 0.85F, 0xCC22D3EE));
                 }
             }
             if (cfg.getBool("amb_lava_bubbles", true) && !CACHED_LAVAS.isEmpty()) {
@@ -661,7 +741,7 @@ public final class AmbientEffectsEngine {
             if (cfg.getBool("amb_lily_drift", true) && !CACHED_LILIES.isEmpty()) {
                 BlockPos bp = CACHED_LILIES.get(RNG.nextInt(CACHED_LILIES.size()));
                 synchronized (RIPPLES) {
-                    if (RIPPLES.size() < 36) RIPPLES.add(new Ripple(bp.getX() + 0.5, bp.getY() + 0.05, bp.getZ() + 0.5, 0.55F, 0.85F, 0x66A7F3D0));
+                    if (RIPPLES.size() < 42) RIPPLES.add(new Ripple(bp.getX() + 0.5, bp.getY() + 0.05, bp.getZ() + 0.5, 0.60F, 0.90F, 0x77A7F3D0));
                 }
             }
             if (cfg.getBool("amb_waterfalls", true) && !CACHED_WATERFALLS.isEmpty()) {
@@ -669,7 +749,7 @@ public final class AmbientEffectsEngine {
                 if (wsp != null) mc.particleEngine.add(new AmbientParticles.SplashDropletParticle(mc.level, bp.getX() + 0.5, bp.getY() + 0.25, bp.getZ() + 0.5, (RNG.nextDouble() - 0.5) * 0.14, 0.12, (RNG.nextDouble() - 0.5) * 0.14, wsp, 0.065F));
                 spawnSoftVapor(mc, ParticleTypes.CLOUD, bp.getX() + 0.5, bp.getY() + 0.45, bp.getZ() + 0.5, (RNG.nextDouble() - 0.5) * 0.05, 0.035, (RNG.nextDouble() - 0.5) * 0.05, 0.90F, 0.96F, 1.0F, 0.70F, 22);
             }
-            if (cfg.getBool("amb_shoreline_waves", true) && !CACHED_SHORES.isEmpty() && SHORE_WAVES.size() < 12) {
+            if (cfg.getBool("amb_shoreline_waves", true) && !CACHED_SHORES.isEmpty() && SHORE_WAVES.size() < 14) {
                 BlockPos bp = CACHED_SHORES.get(RNG.nextInt(CACHED_SHORES.size()));
                 int dx = 0, dz = 0;
                 if (!mc.level.getBlockState(bp.north()).isAir() && mc.level.getFluidState(bp.north()).isEmpty()) dz = -1;
@@ -683,7 +763,7 @@ public final class AmbientEffectsEngine {
         // 7. Dimensional & Cave Spores
         if ("minecraft:the_nether".equals(dim) && cfg.getBool("amb_nether_embers", true)) {
             TextureAtlasSprite dsp = dotSprite(mc);
-            if (dsp != null && RNG.nextDouble() < Math.min(1.0, 0.50 * intensity)) {
+            if (dsp != null && RNG.nextDouble() < Math.min(1.0, 0.52 * intensity)) {
                 mc.particleEngine.add(new AmbientParticles.FloatingMoteParticle(
                     mc.level, px + (RNG.nextDouble() - 0.5) * 22.0, py - 2.0 + RNG.nextDouble() * 6.0, pz + (RNG.nextDouble() - 0.5) * 22.0,
                     dsp, RNG.nextBoolean() ? 0xFFF97316 : 0xFFFACC15, 0.025F, true, true
@@ -692,21 +772,21 @@ public final class AmbientEffectsEngine {
             if (cachedBiome.contains("crimson")) mc.particleEngine.createParticle(ParticleTypes.CRIMSON_SPORE, px + (RNG.nextDouble() - 0.5) * 16.0, py + RNG.nextDouble() * 5.0, pz + (RNG.nextDouble() - 0.5) * 16.0, 0.0, 0.01, 0.0);
             else if (cachedBiome.contains("warped")) mc.particleEngine.createParticle(ParticleTypes.WARPED_SPORE, px + (RNG.nextDouble() - 0.5) * 16.0, py + RNG.nextDouble() * 5.0, pz + (RNG.nextDouble() - 0.5) * 16.0, 0.0, 0.01, 0.0);
             else if (cachedBiome.contains("basalt")) mc.particleEngine.createParticle(ParticleTypes.WHITE_ASH, px + (RNG.nextDouble() - 0.5) * 16.0, py + RNG.nextDouble() * 5.0, pz + (RNG.nextDouble() - 0.5) * 16.0, windX * 0.02, -0.01, windZ * 0.02);
-        } else if ("minecraft:the_end".equals(dim) && cfg.getBool("amb_biome_spores", true) && RNG.nextDouble() < Math.min(1.0, 0.50 * intensity) && dotSprite(mc) != null) {
+        } else if ("minecraft:the_end".equals(dim) && cfg.getBool("amb_biome_spores", true) && RNG.nextDouble() < Math.min(1.0, 0.52 * intensity) && dotSprite(mc) != null) {
             mc.particleEngine.add(new AmbientParticles.FloatingMoteParticle(
                 mc.level, px + (RNG.nextDouble() - 0.5) * 20.0, py + (RNG.nextDouble() - 0.5) * 8.0, pz + (RNG.nextDouble() - 0.5) * 20.0,
                 dotSprite(mc), RNG.nextBoolean() ? 0xFFD946EF : 0xFF38BDF8, 0.024F, false, true
             ));
         } else if (overworld && cfg.getBool("amb_biome_spores", true) && cachedBiome.contains("lush") && RNG.nextDouble() < (0.25 * intensity)) {
             mc.particleEngine.createParticle(ParticleTypes.SPORE_BLOSSOM_AIR, px + (RNG.nextDouble() - 0.5) * 16.0, py + 1.0 + RNG.nextDouble() * 5.0, pz + (RNG.nextDouble() - 0.5) * 16.0, 0.0, -0.01, 0.0);
-        } else if (overworld && py < 0 && cfg.getBool("amb_cave_motes", true) && RNG.nextDouble() < Math.min(1.0, 0.33 * intensity) && dotSprite(mc) != null) {
+        } else if (overworld && py < 0 && cfg.getBool("amb_cave_motes", true) && RNG.nextDouble() < Math.min(1.0, 0.35 * intensity) && dotSprite(mc) != null) {
             mc.particleEngine.add(new AmbientParticles.FloatingMoteParticle(
                 mc.level, px + (RNG.nextDouble() - 0.5) * 18.0, py + (RNG.nextDouble() - 0.5) * 6.0, pz + (RNG.nextDouble() - 0.5) * 18.0,
                 dotSprite(mc), 0xFF22D3EE, 0.020F, false, true
             ));
         }
 
-        // 8. Soaring 3D Birds
+        // 8. Soaring 3D Birds & NEW #2 Daytime 3D Butterflies
         int wantBirds = Math.max(2, Math.min(28, (int) Math.round(cfg.getDouble("amb_bird_count", 14.0) * Math.min(1.2, intensity))));
         if (overworld && !raining && cfg.getBool("amb_birds", true)) {
             while (BIRDS.size() > wantBirds) BIRDS.remove(BIRDS.size() - 1);
@@ -723,6 +803,29 @@ public final class AmbientEffectsEngine {
             }
         } else {
             BIRDS.clear();
+        }
+
+        if (overworld && !raining && !isNight && cfg.getBool("amb_butterflies", true) && !coldBiome) {
+            int wantBflies = CACHED_FLOWERS.isEmpty() ? 4 : Math.min(10, 4 + CACHED_FLOWERS.size() / 2);
+            while (BUTTERFLIES.size() > wantBflies) BUTTERFLIES.remove(BUTTERFLIES.size() - 1);
+            int[][] bCols = {{0xFFFACC15, 0xFFFB923C}, {0xFF38BDF8, 0xFF1D4ED8}, {0xFFF472B6, 0xFFDB2777}, {0xFFFAF5FF, 0xFFE9D5FF}};
+            while (BUTTERFLIES.size() < wantBflies) {
+                double bx, by, bz;
+                if (!CACHED_FLOWERS.isEmpty()) {
+                    BlockPos fp = CACHED_FLOWERS.get(RNG.nextInt(CACHED_FLOWERS.size()));
+                    bx = fp.getX() + 0.5 + (RNG.nextDouble() - 0.5) * 2.5;
+                    by = fp.getY() + 0.65 + RNG.nextDouble() * 0.9;
+                    bz = fp.getZ() + 0.5 + (RNG.nextDouble() - 0.5) * 2.5;
+                } else {
+                    bx = px + (RNG.nextDouble() - 0.5) * 16.0;
+                    bz = pz + (RNG.nextDouble() - 0.5) * 16.0;
+                    by = mc.level.getHeight(Heightmap.Types.MOTION_BLOCKING, (int) Math.floor(bx), (int) Math.floor(bz)) + 0.8 + RNG.nextDouble() * 1.4;
+                }
+                int[] pal = bCols[RNG.nextInt(bCols.length)];
+                BUTTERFLIES.add(new Butterfly(bx, by, bz, pal[0], pal[1]));
+            }
+        } else {
+            BUTTERFLIES.clear();
         }
     }
 
@@ -746,44 +849,42 @@ public final class AmbientEffectsEngine {
         boolean overworld = "minecraft:overworld".equals(mc.level.dimension().identifier().toString());
         long tod = effectiveTimeOfDay(mc);
 
-        // 1. Volumetric 3D Tapered Sunbeam Quads
+        // 1. Upgraded 9-Ray Volumetric Tapered Sunbeams
         if (overworld && !mc.level.isRaining() && cfg.getBool("amb_god_rays", true)) {
             double theta = ((tod / 24000.0) - 0.25) * Math.PI * 2.0;
             double sunX = -Math.sin(theta), sunY = Math.cos(theta), sunZ = -0.18;
-            if (sunY > 0.02 && sunY < 0.62) {
+            if (sunY > 0.02 && sunY < 0.72) {
                 double invL = 1.0 / Math.sqrt(sunX * sunX + sunY * sunY + sunZ * sunZ);
                 sunX *= invL; sunY *= invL; sunZ *= invL;
                 int playerSkyTop = mc.level.getHeight(Heightmap.Types.MOTION_BLOCKING, (int) Math.floor(px), (int) Math.floor(pz));
-                if (py >= playerSkyTop - 5) {
-                    int aOut = Math.max(10, Math.min(64, (int) Math.round(29 * intensity)));
-                    int aCore = Math.max(14, Math.min(84, (int) Math.round(42 * intensity)));
+                if (py >= playerSkyTop - 6) {
+                    int aOut = Math.max(10, Math.min(68, (int) Math.round(30 * intensity)));
+                    int aCore = Math.max(14, Math.min(88, (int) Math.round(44 * intensity)));
                     int rayColOuter = (aOut << 24) | (sunX > 0 ? 0xFDE047 : 0xFB923C);
                     int rayColCore  = (aCore << 24) | (sunX > 0 ? 0xFEF08A : 0xFDBA74);
                     double perpX = -sunZ, perpZ = sunX;
                     double pLen = Math.max(0.01, Math.hypot(perpX, perpZ));
                     perpX /= pLen; perpZ /= pLen;
                     double sway = Math.sin(System.currentTimeMillis() / 3200.0);
-                    for (int r = 0; r < 5; r++) {
-                        double rx = px + (r - 2.0) * 5.2 + sway * 1.4;
-                        double rz = pz + ((r % 2) - 0.5) * 6.5;
+                    for (int r = 0; r < 9; r++) {
+                        double rx = px + (r - 4.0) * 4.2 + sway * 1.4;
+                        double rz = pz + ((r % 3) - 1.0) * 5.2;
                         int groundY = mc.level.getHeight(Heightmap.Types.MOTION_BLOCKING, (int) Math.floor(rx), (int) Math.floor(rz));
                         if (Math.abs(groundY - py) > 18) continue;
                         double bx = rx, by = groundY + 0.35, bz = rz;
-                        double tx = rx + sunX * 24.0, ty = by + sunY * 24.0, tz = rz + sunZ * 24.0;
-                        double wBot = 1.35, wTop = 0.45;
+                        double tx = rx + sunX * 26.0, ty = by + sunY * 26.0, tz = rz + sunZ * 26.0;
                         doubleSidedQuad(
-                            new Vec3(bx - perpX * wBot, by, bz - perpZ * wBot),
-                            new Vec3(bx + perpX * wBot, by, bz + perpZ * wBot),
-                            new Vec3(tx + perpX * wTop, ty, tz + perpZ * wTop),
-                            new Vec3(tx - perpX * wTop, ty, tz - perpZ * wTop),
+                            new Vec3(bx - perpX * 1.45, by, bz - perpZ * 1.45),
+                            new Vec3(bx + perpX * 1.45, by, bz + perpZ * 1.45),
+                            new Vec3(tx + perpX * 0.45, ty, tz + perpZ * 0.45),
+                            new Vec3(tx - perpX * 0.45, ty, tz - perpZ * 0.45),
                             rayColOuter
                         );
-                        double wcBot = 0.55, wcTop = 0.20;
                         doubleSidedQuad(
-                            new Vec3(bx - perpX * wcBot, by, bz - perpZ * wcBot),
-                            new Vec3(bx + perpX * wcBot, by, bz + perpZ * wcBot),
-                            new Vec3(tx + perpX * wcTop, ty, tz + perpZ * wcTop),
-                            new Vec3(tx - perpX * wcTop, ty, tz - perpZ * wcTop),
+                            new Vec3(bx - perpX * 0.55, by, bz - perpZ * 0.55),
+                            new Vec3(bx + perpX * 0.55, by, bz + perpZ * 0.55),
+                            new Vec3(tx + perpX * 0.20, ty, tz + perpZ * 0.20),
+                            new Vec3(tx - perpX * 0.20, ty, tz - perpZ * 0.20),
                             rayColCore
                         );
                     }
@@ -791,7 +892,20 @@ public final class AmbientEffectsEngine {
             }
         }
 
-        // 2. Expanding Ripples
+        // Storm subtle lightning ambient flash
+        if (overworld && mc.level.isThundering() && cfg.getBool("amb_storm_fx", true)) {
+            long sinceFlash = System.currentTimeMillis() - lastStormFlashMs;
+            if (sinceFlash >= 0 && sinceFlash < 180L) {
+                float fl = 1.0F - (sinceFlash / 180.0F);
+                int fCol = (Math.round(32 * fl) << 24) | 0xE0F2FE;
+                doubleSidedQuad(
+                    new Vec3(px - 24, py + 24, pz - 24), new Vec3(px + 24, py + 24, pz - 24),
+                    new Vec3(px + 24, py + 24, pz + 24), new Vec3(px - 24, py + 24, pz + 24), fCol
+                );
+            }
+        }
+
+        // 2. Concentric Expanding Ripples (outer + faint inner ring)
         synchronized (RIPPLES) {
             for (int i = RIPPLES.size() - 1; i >= 0; i--) {
                 Ripple rp = RIPPLES.get(i);
@@ -801,31 +915,43 @@ public final class AmbientEffectsEngine {
                 rp.radius = 0.08F + rp.maxRadius * t;
                 int baseA = (rp.rgb >>> 24) & 0xFF;
                 int a = Math.max(8, Math.round(baseA * (1.0F - t)));
-                Gizmos.circle(new Vec3(rp.x, rp.y, rp.z), rp.radius, GizmoStyle.stroke((a << 24) | (rp.rgb & 0x00FFFFFF), 1.4F));
+                Gizmos.circle(new Vec3(rp.x, rp.y, rp.z), rp.radius, GizmoStyle.stroke((a << 24) | (rp.rgb & 0x00FFFFFF), 1.5F));
+                if (t > 0.22F && rp.maxRadius > 0.45F) {
+                    int a2 = Math.max(6, Math.round(a * 0.45F));
+                    Gizmos.circle(new Vec3(rp.x, rp.y, rp.z), rp.radius * 0.58F, GizmoStyle.stroke((a2 << 24) | (rp.rgb & 0x00FFFFFF), 1.0F));
+                }
             }
         }
 
-        // 3. Filled 3D Shoreline Foam Wash Quads
+        // 3. Dual-Crest Shoreline Foam Wash
         for (int i = SHORE_WAVES.size() - 1; i >= 0; i--) {
             ShoreWave sw = SHORE_WAVES.get(i);
             sw.age += dt;
             if (sw.age >= sw.maxAge) { SHORE_WAVES.remove(i); continue; }
             float t = sw.age / sw.maxAge;
-            double advance = Math.sin(t * Math.PI * 0.72) * 0.44;
-            int a = Math.max(8, Math.round(145 * (float) Math.sin(t * Math.PI)));
+            double advance = Math.sin(t * Math.PI * 0.72) * 0.46;
+            int a = Math.max(8, Math.round(150 * (float) Math.sin(t * Math.PI)));
             int col = (a << 24) | 0xE0F2FE;
             double cx = sw.x + sw.dirX * advance, cz = sw.z + sw.dirZ * advance;
-            double depth = 0.14;
+            double depth = 0.16;
             doubleSidedQuad(
                 new Vec3(cx - sw.tangentX * 0.48, sw.y, cz - sw.tangentZ * 0.48),
                 new Vec3(cx + sw.tangentX * 0.48, sw.y, cz + sw.tangentZ * 0.48),
-                new Vec3(cx + sw.tangentX * 0.42 + sw.dirX * depth, sw.y + 0.01, cz + sw.tangentZ * 0.42 + sw.dirZ * depth),
-                new Vec3(cx - sw.tangentX * 0.42 + sw.dirX * depth, sw.y + 0.01, cz - sw.tangentZ * 0.42 + sw.dirZ * depth),
+                new Vec3(cx + sw.tangentX * 0.42 + sw.dirX * depth, sw.y + 0.012, cz + sw.tangentZ * 0.42 + sw.dirZ * depth),
+                new Vec3(cx - sw.tangentX * 0.42 + sw.dirX * depth, sw.y + 0.012, cz - sw.tangentZ * 0.42 + sw.dirZ * depth),
                 col
+            );
+            int a2 = Math.max(4, a / 2);
+            doubleSidedQuad(
+                new Vec3(cx - sw.tangentX * 0.45 - sw.dirX * 0.18, sw.y, cz - sw.tangentZ * 0.45 - sw.dirZ * 0.18),
+                new Vec3(cx + sw.tangentX * 0.45 - sw.dirX * 0.18, sw.y, cz + sw.tangentZ * 0.45 - sw.dirZ * 0.18),
+                new Vec3(cx + sw.tangentX * 0.40 - sw.dirX * 0.08, sw.y, cz + sw.tangentZ * 0.40 - sw.dirZ * 0.08),
+                new Vec3(cx - sw.tangentX * 0.40 - sw.dirX * 0.08, sw.y, cz - sw.tangentZ * 0.40 - sw.dirZ * 0.08),
+                (a2 << 24) | 0xBAE6FD
             );
         }
 
-        // 4. Square Minecraft Footsteps (anchored flush to snow/ground surface)
+        // 4. Square Minecraft Footsteps
         for (int i = FOOTPRINTS.size() - 1; i >= 0; i--) {
             Footprint fp = FOOTPRINTS.get(i);
             fp.age += dt;
@@ -838,8 +964,7 @@ public final class AmbientEffectsEngine {
             int inA = (fp.innerRgb >>> 24) & 0xFF;
             int inCol = (Math.max(8, Math.round(inA * fade)) << 24) | (fp.innerRgb & 0x00FFFFFF);
 
-            double fx = fp.fwdX, fz = fp.fwdZ, rx = fp.rightX, rz = fp.rightZ;
-            double y = fp.y;
+            double fx = fp.fwdX, fz = fp.fwdZ, rx = fp.rightX, rz = fp.rightZ, y = fp.y;
             double hw = 0.11, hl = 0.11;
             doubleSidedQuad(
                 new Vec3(fp.x - fx * hl - rx * hw, y, fp.z - fz * hl - rz * hw),
@@ -858,54 +983,51 @@ public final class AmbientEffectsEngine {
             );
         }
 
-        // 5. Filled 3D Boat V-Wake Foam Quads
+        // 5. Boat V-Wake Foam Quads
         for (int i = BOAT_WAKES.size() - 1; i >= 0; i--) {
             WakePoint wp = BOAT_WAKES.get(i);
             wp.age += dt;
             if (wp.age >= wp.maxAge) { BOAT_WAKES.remove(i); continue; }
             float t = wp.age / wp.maxAge;
             double spread = 0.45 + wp.width * t;
-            int a = Math.max(6, Math.round(155 * (1.0F - t)));
+            int a = Math.max(6, Math.round(160 * (1.0F - t)));
             int col = (a << 24) | 0xE0F2FE;
-            double fw = 0.18 * (1.0 - t * 0.4);
+            double fw = 0.20 * (1.0 - t * 0.4);
             Vec3 mid = new Vec3(wp.x, wp.y + 0.02 * (1.0 - t), wp.z);
             Vec3 midB = new Vec3(wp.x - wp.nz * fw, wp.y, wp.z + wp.nx * fw);
             Vec3 left = new Vec3(wp.x + wp.nx * spread, wp.y, wp.z + wp.nz * spread);
-            Vec3 leftB = new Vec3(wp.x + wp.nx * (spread - 0.12), wp.y, wp.z + wp.nz * (spread - 0.12));
+            Vec3 leftB = new Vec3(wp.x + wp.nx * (spread - 0.14), wp.y, wp.z + wp.nz * (spread - 0.14));
             Vec3 right = new Vec3(wp.x - wp.nx * spread, wp.y, wp.z - wp.nz * spread);
-            Vec3 rightB = new Vec3(wp.x - wp.nx * (spread - 0.12), wp.y, wp.z - wp.nz * (spread - 0.12));
+            Vec3 rightB = new Vec3(wp.x - wp.nx * (spread - 0.14), wp.y, wp.z - wp.nz * (spread - 0.14));
             doubleSidedQuad(mid, left, leftB, midB, col);
             doubleSidedQuad(mid, midB, rightB, right, col);
         }
 
-        // 6. Filled Tapered 3D Wind Stream Ribbons
+        // 6. Biome-Tinted Helical Wind Ribbons
         for (int i = WIND_RIBBONS.size() - 1; i >= 0; i--) {
             WindRibbon wr = WIND_RIBBONS.get(i);
             wr.age += dt;
             if (wr.age >= wr.maxAge) { WIND_RIBBONS.remove(i); continue; }
             wr.x += wr.vx * dt;
-            wr.y += (wr.vy + Math.sin(wr.age * 5.0) * 0.45) * dt;
+            wr.y += (wr.vy + Math.sin(wr.age * 5.2 + wr.phase) * 0.55) * dt;
             wr.z += wr.vz * dt;
             wr.trail.add(new Vec3(wr.x, wr.y, wr.z));
-            if (wr.trail.size() > 10) wr.trail.remove(0);
+            if (wr.trail.size() > 12) wr.trail.remove(0);
             float t = wr.age / wr.maxAge;
-            int baseA = Math.round(75 * (float) Math.sin(t * Math.PI));
+            int baseA = Math.round(85 * (float) Math.sin(t * Math.PI));
             for (int k = 1; k < wr.trail.size(); k++) {
                 Vec3 p0 = wr.trail.get(k - 1), p1 = wr.trail.get(k);
-                float hw = 0.045F * (k / (float) wr.trail.size());
+                float hw = 0.052F * (k / (float) wr.trail.size());
                 int segA = Math.max(4, (baseA * k) / wr.trail.size());
-                int col = (segA << 24) | 0xE2E8F0;
+                int col = (segA << 24) | (wr.rgb & 0x00FFFFFF);
                 doubleSidedQuad(
-                    new Vec3(p0.x, p0.y - hw, p0.z),
-                    new Vec3(p1.x, p1.y - hw, p1.z),
-                    new Vec3(p1.x, p1.y + hw, p1.z),
-                    new Vec3(p0.x, p0.y + hw, p0.z),
-                    col
+                    new Vec3(p0.x, p0.y - hw, p0.z), new Vec3(p1.x, p1.y - hw, p1.z),
+                    new Vec3(p1.x, p1.y + hw, p1.z), new Vec3(p0.x, p0.y + hw, p0.z), col
                 );
             }
         }
 
-        // 7. Real 3D Filled-Quad Soaring Sky Birds
+        // 7. Soaring 3D Sky Birds
         for (int i = 0; i < BIRDS.size(); i++) {
             AmbientBird b = BIRDS.get(i);
             double turnRate = Math.sin(System.currentTimeMillis() / 1700.0 + i * 1.3) * 0.42;
@@ -914,24 +1036,23 @@ public final class AmbientEffectsEngine {
             b.x += (fwdX * b.speed + windX * 1.5) * dt;
             b.z += (fwdZ * b.speed + windZ * 1.5) * dt;
             b.wingPhase += dt * 10.5;
-
             double dist = Math.hypot(b.x - px, b.z - pz);
             if (dist > 60.0) b.yaw = Math.atan2(pz - b.z, px - b.x) + (RNG.nextDouble() - 0.5) * 0.5;
 
             double targetBank = Math.max(-0.35, Math.min(0.35, turnRate * 0.8));
             b.bank += (targetBank - b.bank) * Math.min(1.0, dt * 5.0);
-
             double flapCycle = Math.sin(b.wingPhase * 0.25 + i);
             double innerLift = (flapCycle > 0.05) ? Math.sin(b.wingPhase) * 0.22 : 0.07;
             double outerLift = (flapCycle > 0.05) ? Math.sin(b.wingPhase - 0.45) * 0.36 : 0.10;
             double rx = -fwdZ, rz = fwdX;
 
-            Vec3 bHeadL = new Vec3(b.x + fwdX * 0.34 + rx * 0.05, b.y + 0.02, b.z + fwdZ * 0.34 + rz * 0.05);
-            Vec3 bHeadR = new Vec3(b.x + fwdX * 0.34 - rx * 0.05, b.y + 0.02, b.z + fwdZ * 0.34 - rz * 0.05);
-            Vec3 bTailL = new Vec3(b.x - fwdX * 0.42 + rx * 0.14, b.y - 0.02, b.z - fwdZ * 0.42 + rz * 0.14);
-            Vec3 bTailR = new Vec3(b.x - fwdX * 0.42 - rx * 0.14, b.y - 0.02, b.z - fwdZ * 0.42 - rz * 0.14);
-            doubleSidedQuad(bHeadL, bHeadR, bTailR, bTailL, b.bodyColor);
-
+            doubleSidedQuad(
+                new Vec3(b.x + fwdX * 0.34 + rx * 0.05, b.y + 0.02, b.z + fwdZ * 0.34 + rz * 0.05),
+                new Vec3(b.x + fwdX * 0.34 - rx * 0.05, b.y + 0.02, b.z + fwdZ * 0.34 - rz * 0.05),
+                new Vec3(b.x - fwdX * 0.42 - rx * 0.14, b.y - 0.02, b.z - fwdZ * 0.42 - rz * 0.14),
+                new Vec3(b.x - fwdX * 0.42 + rx * 0.14, b.y - 0.02, b.z - fwdZ * 0.42 + rz * 0.14),
+                b.bodyColor
+            );
             Vec3 lRootF = new Vec3(b.x + fwdX * 0.16 + rx * 0.06, b.y, b.z + fwdZ * 0.16 + rz * 0.06);
             Vec3 lRootB = new Vec3(b.x - fwdX * 0.16 + rx * 0.06, b.y, b.z - fwdZ * 0.16 + rz * 0.06);
             Vec3 lMidF  = new Vec3(b.x + fwdX * 0.10 + rx * 0.46, b.y + innerLift + b.bank * 0.35, b.z + fwdZ * 0.10 + rz * 0.46);
@@ -951,12 +1072,43 @@ public final class AmbientEffectsEngine {
             doubleSidedQuad(rMidF, rMidB, rTipB, rTipF, b.wingTipColor);
         }
 
-        // 8. Cave Bat Echo Shimmer
+        // 8. NEW #2: Daytime 3D Flapping Butterflies
+        for (int i = 0; i < BUTTERFLIES.size(); i++) {
+            Butterfly bf = BUTTERFLIES.get(i);
+            bf.yaw += Math.sin(System.currentTimeMillis() / 900.0 + i * 2.1) * 1.4 * dt;
+            bf.bobPhase += dt * 4.5;
+            bf.flapPhase += dt * 16.0;
+            double fwdX = Math.cos(bf.yaw), fwdZ = Math.sin(bf.yaw);
+            bf.x += (fwdX * bf.speed + windX * 0.4) * dt;
+            bf.z += (fwdZ * bf.speed + windZ * 0.4) * dt;
+            bf.y += Math.sin(bf.bobPhase) * 0.45 * dt;
+            if (Math.hypot(bf.x - px, bf.z - pz) > 18.0) bf.yaw = Math.atan2(pz - bf.z, px - bf.x);
+
+            double rx = -fwdZ, rz = fwdX;
+            double flap = Math.sin(bf.flapPhase) * 0.11;
+            double span = 0.11 * Math.max(0.25, Math.abs(Math.cos(bf.flapPhase)));
+            doubleSidedQuad(
+                new Vec3(bf.x + fwdX * 0.08, bf.y, bf.z + fwdZ * 0.08),
+                new Vec3(bf.x + fwdX * 0.09 + rx * span, bf.y + flap, bf.z + fwdZ * 0.09 + rz * span),
+                new Vec3(bf.x - fwdX * 0.08 + rx * span * 0.8, bf.y + flap * 0.9, bf.z - fwdZ * 0.08 + rz * span * 0.8),
+                new Vec3(bf.x - fwdX * 0.08, bf.y, bf.z - fwdZ * 0.08),
+                bf.col1
+            );
+            doubleSidedQuad(
+                new Vec3(bf.x + fwdX * 0.08, bf.y, bf.z + fwdZ * 0.08),
+                new Vec3(bf.x - fwdX * 0.08, bf.y, bf.z - fwdZ * 0.08),
+                new Vec3(bf.x - fwdX * 0.08 - rx * span * 0.8, bf.y + flap * 0.9, bf.z - fwdZ * 0.08 - rz * span * 0.8),
+                new Vec3(bf.x + fwdX * 0.09 - rx * span, bf.y + flap, bf.z + fwdZ * 0.09 - rz * span),
+                bf.col2
+            );
+        }
+
+        // 9. Cave Bat Echo Shimmer
         if (cfg.getBool("amb_cave_bats", true) && py < 45 && (tickCounter % 10 == 0)) {
             for (Entity e : mc.level.entitiesForRendering()) {
                 if (e.getClass().getSimpleName().contains("Bat")) {
                     synchronized (RIPPLES) {
-                        if (RIPPLES.size() < 36) RIPPLES.add(new Ripple(e.getX(), e.getY() + 0.3, e.getZ(), 1.1F, 0.65F, 0x55A855F7));
+                        if (RIPPLES.size() < 42) RIPPLES.add(new Ripple(e.getX(), e.getY() + 0.3, e.getZ(), 1.1F, 0.65F, 0x55A855F7));
                     }
                 }
             }

@@ -749,6 +749,205 @@ public final class SkyboxEngine {
         }
     }
 
+        private static final Identifier PREV_TEX_ID = Identifier.fromNamespaceAndPath("aetheria", "sky_studio_preview_3d");
+    private static TextureResources prevTexRes = null;
+    private static int[] prevPixels = new int[320 * 96];
+    private static long lastPrevRenderMs = 0L;
+    private static int[] sunTexPixels = null, moonTexPixels = null;
+    private static boolean celestialTexLoaded = false;
+
+    private static void ensureCelestialPngs(Minecraft mc) {
+        if (celestialTexLoaded || mc == null) return;
+        celestialTexLoaded = true;
+        sunTexPixels = readSquareTex(mc, "textures/environment/sun.png", 32);
+        moonTexPixels = readSquareTex(mc, "textures/environment/moon_phases.png", 32);
+    }
+
+    private static int[] readSquareTex(Minecraft mc, String path, int size) {
+        try {
+            var res = mc.getResourceManager().getResource(Identifier.withDefaultNamespace(path));
+            if (res.isEmpty()) return null;
+            try (InputStream is = res.get().open(); NativeImage ni = NativeImage.read(is)) {
+                int w = ni.getWidth(), h = ni.getHeight();
+                int[] out = new int[size * size];
+                int sampleW = Math.min(w, h);
+                for (int y = 0; y < size; y++) {
+                    int sy = Math.min(sampleW - 1, (y * sampleW) / size);
+                    for (int x = 0; x < size; x++) {
+                        int sx = Math.min(sampleW - 1, (x * sampleW) / size);
+                        out[y * size + x] = ni.getPixel(sx, sy);
+                    }
+                }
+                return out;
+            }
+        } catch (Throwable ignored) { return null; }
+    }
+
+    public static boolean renderPreviewTexture(net.minecraft.client.gui.GuiGraphicsExtractor g, Minecraft mc, int x, int y, int w, int h, float yawDeg, float pitchDeg, int ticks, boolean isEnd) {
+        if (g == null || mc == null || w <= 8 || h <= 8) return false;
+        ensureCelestialPngs(mc);
+        final int pw = 300, ph = 90;
+        long now = System.currentTimeMillis();
+        if (prevTexRes == null || now - lastPrevRenderMs >= 22L) {
+            lastPrevRenderMs = now;
+            ClientConfig cfg = ClientConfig.get();
+            double sunRad = ((ticks / 24000.0) - 0.25) * Math.PI * 2.0;
+            double sunElev = Math.cos(sunRad);
+            double sunDirX = Math.sin(sunRad), sunDirY = sunElev, sunDirZ = -0.32;
+            double sInv = 1.0 / Math.sqrt(sunDirX * sunDirX + sunDirY * sunDirY + sunDirZ * sunDirZ);
+            sunDirX *= sInv; sunDirY *= sInv; sunDirZ *= sInv;
+
+            double fadeCurve = Math.max(0.25, Math.min(2.5, cfg.getDouble("sky_fade_curve", 1.0)));
+            double dayT = Math.pow(clamp01((sunElev + 0.15) / 0.55), fadeCurve);
+            double sunsetW = Math.pow(Math.max(0.0, 1.0 - Math.abs(sunElev) / 0.38), fadeCurve);
+
+            int zenCol, horCol;
+            if (isEnd) {
+                zenCol = cfg.getBool("sky_end_custom", false) ? ClientState.parseHexColor(cfg.getString("sky_end_tint", "#3b0764"), 0xFF3B0764) : 0xFF070510;
+                horCol = ClientState.lerpColor(zenCol, 0xFF1A1030, 0.55F);
+            } else {
+                int dz = scaleRgb(ClientState.parseHexColor(cfg.getString("sky_day_zenith", "#2563eb"), 0xFF2563EB), cfg.getDouble("sky_day_brightness", 1.0));
+                int dh = scaleRgb(ClientState.parseHexColor(cfg.getString("sky_day_horizon", "#93c5fd"), 0xFF93C5FD), cfg.getDouble("sky_day_brightness", 1.0));
+                int nz = scaleRgb(ClientState.parseHexColor(cfg.getString("sky_night_zenith", "#050816"), 0xFF050816), cfg.getDouble("sky_night_brightness", 1.0));
+                int nh = scaleRgb(ClientState.parseHexColor(cfg.getString("sky_night_horizon", "#172554"), 0xFF172554), cfg.getDouble("sky_night_brightness", 1.0));
+                int ss = ClientState.parseHexColor(cfg.getString("sky_sunset_color", "#fb923c"), 0xFFFB923C);
+                zenCol = ClientState.lerpColor(nz, dz, (float) dayT);
+                horCol = ClientState.lerpColor(nh, dh, (float) dayT);
+                if (cfg.getBool("sky_sunset_show", true) && sunsetW > 0.01) {
+                    float mix = (float) Math.min(0.88, sunsetW * 0.58 * cfg.getDouble("sky_sunset_intensity", 1.15));
+                    horCol = ClientState.lerpColor(horCol, ss, mix);
+                    zenCol = ClientState.lerpColor(zenCol, ss, mix * 0.28F);
+                }
+                if (cfg.getBool("sky_chroma", false)) {
+                    int ch = ClientState.getChromaColor(cfg.getDouble("sky_chroma_speed", 0.8), 0.78, 45.0, 0.5, 0.5);
+                    zenCol = ClientState.lerpColor(zenCol, ch, 0.55F);
+                    horCol = ClientState.lerpColor(horCol, ClientState.brightenArgb(ch, 25), 0.65F);
+                }
+            }
+
+            double yr = Math.toRadians(yawDeg), pr = Math.toRadians(pitchDeg);
+            double fx = Math.sin(yr) * Math.cos(pr), fy = Math.sin(pr), fz = -Math.cos(yr) * Math.cos(pr);
+            double rx = Math.cos(yr), rz = Math.sin(yr);
+            double ux = -Math.sin(yr) * Math.sin(pr), uy = Math.cos(pr), uz = Math.cos(yr) * Math.sin(pr);
+            double tanHalf = Math.tan(Math.toRadians(44.0)), aspect = pw / (double) ph;
+            double nowSec = now / 1000.0;
+            float starVis = isEnd ? 0.95F : (float) Math.max(cfg.getBool("sky_day_stars", false) ? cfg.getDouble("sky_day_star_alpha", 0.35) : 0.0, 1.0 - dayT);
+            boolean doAur = cfg.getBool("sky_aurora_enabled", false) && (isEnd || cfg.getBool("sky_aurora_always", false) || starVis > 0.06F);
+            int ac1 = ClientState.parseHexColor(cfg.getString("sky_aurora_col1", "#10b981"), 0xFF10B981);
+            int ac2 = ClientState.parseHexColor(cfg.getString("sky_aurora_col2", "#a855f7"), 0xFFA855F7);
+            double aurA = cfg.getDouble("sky_aurora_alpha", 0.55) * (cfg.getBool("sky_aurora_always", false) ? 1.0 : starVis);
+            double aurSpd = cfg.getDouble("sky_aurora_speed", 1.0);
+            boolean doGal = cfg.getBool("sky_galaxy_enabled", true) && starVis > 0.04F;
+            int gc1 = ClientState.parseHexColor(cfg.getString("sky_galaxy_col1", "#7c3aed"), 0xFF7C3AED);
+            int gc2 = ClientState.parseHexColor(cfg.getString("sky_galaxy_col2", "#22d3ee"), 0xFF22D3EE);
+            double galA = cfg.getDouble("sky_galaxy_alpha", 0.42) * starVis;
+            double galTilt = Math.toRadians(cfg.getDouble("sky_galaxy_tilt", 38.0));
+            double domeGrad = cfg.getDouble("sky_dome_grad", 0.75);
+            int ssCol = ClientState.parseHexColor(cfg.getString("sky_sunset_color", "#fb923c"), 0xFFFB923C);
+            int sunTint = ClientState.parseHexColor(cfg.getString("sky_sun_color", "#fffbeb"), 0xFFFFFBEB);
+            int moonTint = ClientState.parseHexColor(cfg.getString("sky_moon_color", "#e2e8f0"), 0xFFE2E8F0);
+            double sunSc = cfg.getDouble("sky_sun_scale", 1.15), moonSc = cfg.getDouble("sky_moon_scale", 1.20);
+            double sunHalo = cfg.getDouble("sky_sun_halo", 0.55), moonHalo = cfg.getDouble("sky_moon_halo", 0.45);
+            boolean showSun = !isEnd && cfg.getBool("sky_sun_show", true);
+            boolean showMoon = !isEnd && cfg.getBool("sky_moon_show", true);
+            boolean showStars = cfg.getBool("sky_stars_show", true) && starVis > 0.03F;
+            int starCust = ClientState.parseHexColor(cfg.getString("sky_star_color", "#e0f2fe"), 0xFFE0F2FE);
+            String sMode = cfg.getString("sky_star_color_mode", "realistic");
+            double starThresh = 1.0 - Math.min(0.035, 0.004 * cfg.getDouble("sky_star_density", 1.6));
+
+            for (int py = 0; py < ph; py++) {
+                double vy = (1.0 - 2.0 * ((py + 0.5) / ph)) * tanHalf;
+                int row = py * pw;
+                for (int px = 0; px < pw; px++) {
+                    double vx = (2.0 * ((px + 0.5) / pw) - 1.0) * tanHalf * aspect;
+                    double dx = fx + rx * vx + ux * vy, dy = fy + uy * vy, dz = fz + rz * vx + uz * vy;
+                    double inv = 1.0 / Math.sqrt(dx * dx + dy * dy + dz * dz);
+                    dx *= inv; dy *= inv; dz *= inv;
+
+                    double az = Math.atan2(dz, dx);
+                    double hill = -0.02 + Math.sin(az * 5.0) * 0.045 + Math.cos(az * 11.0) * 0.02;
+                    if (dy < hill) {
+                        prevPixels[row + px] = isEnd ? 0xFF1F162C : ClientState.lerpColor(0xFF0A0D14, 0xFF19271D, (float) dayT);
+                        continue;
+                    }
+
+                    double alt = clamp01(dy / 0.85);
+                    int col = ClientState.lerpColor(horCol, zenCol, (float) Math.pow(alt, 0.65 + (1.0 - domeGrad) * 0.8));
+
+                    if (!isEnd && cfg.getBool("sky_sunset_show", true) && sunsetW > 0.02) {
+                        double sDot = Math.max(0.0, dx * sunDirX + dy * sunDirY + dz * sunDirZ);
+                        double wash = Math.pow(sDot, 3.0 / Math.max(0.5, cfg.getDouble("sky_sunset_spread", 1.1))) * sunsetW * (1.0 - alt * 0.7);
+                        col = ClientState.lerpColor(col, ssCol, (float) Math.min(0.85, wash));
+                    }
+
+                    if (doGal) {
+                        double gDist = Math.abs(dy * Math.cos(galTilt) - dz * Math.sin(galTilt));
+                        double band = Math.exp(-gDist * gDist * 18.0) * (0.55 + 0.45 * Math.sin(az * 3.0 + 1.0));
+                        int gc = ClientState.lerpColor(gc1, gc2, (float) (0.5 + 0.5 * Math.sin(az * 2.0)));
+                        col = ClientState.lerpColor(col, gc, (float) Math.min(0.75, band * galA));
+                    }
+
+                    if (doAur && dy > 0.08 && dy < 0.75) {
+                        double wave = 0.30 + Math.sin(az * 4.5 + nowSec * aurSpd) * 0.09;
+                        double band = Math.exp(-Math.pow((dy - wave) * 7.5, 2.0));
+                        int ac = ClientState.lerpColor(ac1, ac2, (float) (0.5 + 0.5 * Math.sin(az * 3.0 + nowSec * 0.5)));
+                        col = ClientState.lerpColor(col, ac, (float) Math.min(0.82, band * aurA));
+                    }
+
+                    if (showStars) {
+                        int sx = (int) Math.floor((az / (Math.PI * 2.0) + 0.5) * 180.0);
+                        int sy = (int) Math.floor((dy + 0.1) * 95.0);
+                        int h = sx * 374761393 + sy * 668265263;
+                        h = (h ^ (h >>> 13)) * 1274126177;
+                        double rVal = ((h ^ (h >>> 16)) & 0x7FFFFFFF) / (double) 0x7FFFFFFF;
+                        if (rVal > starThresh) {
+                            double tw = 0.5 + 0.5 * Math.sin(nowSec * 2.6 + (h & 255));
+                            int sc = "custom".equals(sMode) ? starCust : ("chroma".equals(sMode) ? ClientState.getChromaColor(1.0, 0.9, 45.0, px / (double) pw, py / (double) ph) : ((h & 3) == 0 ? 0xFF7DD3FC : 0xFFFFFFFF));
+                            col = ClientState.lerpColor(col, sc, (float) Math.min(1.0, starVis * tw));
+                        }
+                    }
+
+                    if (showSun) {
+                        double sDot = dx * sunDirX + dy * sunDirY + dz * sunDirZ;
+                        if (sDot > 0.92) {
+                            double angDist = Math.acos(Math.min(1.0, sDot));
+                            double rDisc = 0.052 * sunSc;
+                            if (sunHalo > 0.02) {
+                                double hg = Math.exp(-angDist / (0.09 * sunSc)) * sunHalo;
+                                col = ClientState.lerpColor(col, sunTint, (float) Math.min(0.85, hg));
+                            }
+                            if (angDist < rDisc) col = ClientState.lerpColor(col, sunTint, 0.96F);
+                        }
+                    }
+                    if (showMoon) {
+                        double mDot = -(dx * sunDirX + dy * sunDirY + dz * sunDirZ);
+                        if (mDot > 0.92) {
+                            double angDist = Math.acos(Math.min(1.0, mDot));
+                            double rDisc = 0.045 * moonSc;
+                            if (moonHalo > 0.02) {
+                                double hg = Math.exp(-angDist / (0.08 * moonSc)) * moonHalo;
+                                col = ClientState.lerpColor(col, moonTint, (float) Math.min(0.75, hg));
+                            }
+                            if (angDist < rDisc) col = ClientState.lerpColor(col, moonTint, 0.92F);
+                        }
+                    }
+
+                    prevPixels[row + px] = col | 0xFF000000;
+                }
+            }
+            try (NativeImage ni = new NativeImage(NativeImage.Format.RGBA, pw, ph, true)) {
+                for (int py = 0; py < ph; py++) {
+                    int row = py * pw;
+                    for (int px = 0; px < pw; px++) ni.setPixel(px, py, prevPixels[row + px]);
+                }
+                prevTexRes = AetheriaTextures.replace(mc, PREV_TEX_ID, "aetheria_sky_preview", ni, true, prevTexRes);
+            }
+        }
+        if (prevTexRes == null) return false;
+        g.blit(net.minecraft.client.gui.GuiPipeline.TEXTURED, PREV_TEX_ID, x, y, 0.0F, 0.0F, w, h, pw, ph, pw, ph, 0xFFFFFFFF);
+        return true;
+    }
+
     private static double clamp01(double v) { return v < 0.0 ? 0.0 : (v > 1.0 ? 1.0 : v); }
     private static int scaleRgb(int argb, double factor) {
         int r = Math.min(255, Math.max(0, (int) Math.round(((argb >> 16) & 0xFF) * factor)));

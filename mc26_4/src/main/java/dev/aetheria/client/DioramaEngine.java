@@ -423,7 +423,7 @@ public final class DioramaEngine {
 
         int tcx = ((int) Math.floor(targetX)) >> 4;
         int tcz = ((int) Math.floor(targetZ)) >> 4;
-        int chunkRad = Math.max(7, Math.min(16, (int) Math.ceil(distance / 12.0) + 4));
+        int chunkRad = Math.max(8, Math.min(20, (int) Math.ceil(distance / 10.0) + 5));
         MapEngine.prefetchDioramaArea(mc, tcx, tcz, chunkRad);
 
         int effLight = lightMode;
@@ -453,7 +453,7 @@ public final class DioramaEngine {
         float projX = (rw * 0.5F) / (tanHalf * aspect);
         float projY = (rh * 0.5F) / tanHalf;
         float halfW = rw * 0.5F, halfH = rh * 0.5F;
-        float frustumMargin = 135.0F;
+        float frustumMargin = 165.0F;
 
         List<ChunkMesh> meshes = new ArrayList<ChunkMesh>();
         int totalQuads = 0;
@@ -464,7 +464,7 @@ public final class DioramaEngine {
                 float cdy = (float) targetY - camY;
                 float cdz = (cz * 16 + 8.0F) - camZ;
                 float cFwd = cdx * fx + cdy * fy + cdz * fz;
-                if (cFwd < -frustumMargin) continue;
+                if (cFwd < -64.0F) continue;
                 float cRight = Math.abs(cdx * rx + cdz * rz);
                 if (cFwd > 16.0F && cRight > cFwd * tanHalf * aspect + frustumMargin) continue;
 
@@ -523,8 +523,23 @@ public final class DioramaEngine {
                 float dx3 = v[vi + 9] - camX, dy3 = v[vi + 10] - camY, dz3 = v[vi + 11] - camZ;
                 float cz3 = dx3 * fx + dy3 * fy + dz3 * fz;
 
-                if (cz0 <= 0.25F || cz1 <= 0.25F || cz2 <= 0.25F || cz3 <= 0.25F) continue;
-
+                                if (cz0 <= 0.28F && cz1 <= 0.28F && cz2 <= 0.28F && cz3 <= 0.28F) continue;
+                if (cz0 < 0.28F || cz1 < 0.28F || cz2 < 0.28F || cz3 < 0.28F) {
+                    float[] qx = {dx0, dx1, dx2, dx3}, qy = {dy0, dy1, dy2, dy3}, qz = {dz0, dz1, dz2, dz3}, qcz = {cz0, cz1, cz2, cz3};
+                    for (int k = 0; k < 4; k++) {
+                        if (qcz[k] >= 0.28F) continue;
+                        int nb = (qcz[(k + 1) & 3] >= qcz[(k + 3) & 3]) ? ((k + 1) & 3) : ((k + 3) & 3);
+                        if (qcz[nb] < 0.28F) nb = (k + 2) & 3;
+                        float denom = Math.max(0.001F, qcz[nb] - qcz[k]);
+                        float tt = (0.28F - qcz[k]) / denom;
+                        qx[k] += (qx[nb] - qx[k]) * tt; qy[k] += (qy[nb] - qy[k]) * tt; qz[k] += (qz[nb] - qz[k]) * tt;
+                        qcz[k] = 0.28F;
+                    }
+                    dx0 = qx[0]; dy0 = qy[0]; dz0 = qz[0]; cz0 = qcz[0];
+                    dx1 = qx[1]; dy1 = qy[1]; dz1 = qz[1]; cz1 = qcz[1];
+                    dx2 = qx[2]; dy2 = qy[2]; dz2 = qz[2]; cz2 = qcz[2];
+                    dx3 = qx[3]; dy3 = qy[3]; dz3 = qz[3]; cz3 = qcz[3];
+                }
                 float iz0 = 1.0F / cz0, iz1 = 1.0F / cz1, iz2 = 1.0F / cz2, iz3 = 1.0F / cz3;
                 float sx0 = halfW + (dx0 * rx + dz0 * rz) * projX * iz0;
                 float sy0 = halfH - (dx0 * ux + dy0 * uy + dz0 * uz) * projY * iz0;
@@ -861,8 +876,24 @@ public final class DioramaEngine {
                     float dx1 = v[vi + 3] - camX, dy1 = v[vi + 4] - camY, dz1 = v[vi + 5] - camZ, cz1 = dx1 * fx + dy1 * fy + dz1 * fz;
                     float dx2 = v[vi + 6] - camX, dy2 = v[vi + 7] - camY, dz2 = v[vi + 8] - camZ, cz2 = dx2 * fx + dy2 * fy + dz2 * fz;
                     float dx3 = v[vi + 9] - camX, dy3 = v[vi + 10] - camY, dz3 = v[vi + 11] - camZ, cz3 = dx3 * fx + dy3 * fy + dz3 * fz;
-                    if (cz0 <= 0.25F || cz1 <= 0.25F || cz2 <= 0.25F || cz3 <= 0.25F) continue;
-                    float iz0 = 1.0F / cz0, iz1 = 1.0F / cz1, iz2 = 1.0F / cz2, iz3 = 1.0F / cz3;
+                                    if (cz0 <= 0.28F && cz1 <= 0.28F && cz2 <= 0.28F && cz3 <= 0.28F) continue;
+                if (cz0 < 0.28F || cz1 < 0.28F || cz2 < 0.28F || cz3 < 0.28F) {
+                    float[] qx = {dx0, dx1, dx2, dx3}, qy = {dy0, dy1, dy2, dy3}, qz = {dz0, dz1, dz2, dz3}, qcz = {cz0, cz1, cz2, cz3};
+                    for (int k = 0; k < 4; k++) {
+                        if (qcz[k] >= 0.28F) continue;
+                        int nb = (qcz[(k + 1) & 3] >= qcz[(k + 3) & 3]) ? ((k + 1) & 3) : ((k + 3) & 3);
+                        if (qcz[nb] < 0.28F) nb = (k + 2) & 3;
+                        float denom = Math.max(0.001F, qcz[nb] - qcz[k]);
+                        float tt = (0.28F - qcz[k]) / denom;
+                        qx[k] += (qx[nb] - qx[k]) * tt; qy[k] += (qy[nb] - qy[k]) * tt; qz[k] += (qz[nb] - qz[k]) * tt;
+                        qcz[k] = 0.28F;
+                    }
+                    dx0 = qx[0]; dy0 = qy[0]; dz0 = qz[0]; cz0 = qcz[0];
+                    dx1 = qx[1]; dy1 = qy[1]; dz1 = qz[1]; cz1 = qcz[1];
+                    dx2 = qx[2]; dy2 = qy[2]; dz2 = qz[2]; cz2 = qcz[2];
+                    dx3 = qx[3]; dy3 = qy[3]; dz3 = qz[3]; cz3 = qcz[3];
+                }
+                float iz0 = 1.0F / cz0, iz1 = 1.0F / cz1, iz2 = 1.0F / cz2, iz3 = 1.0F / cz3;
                     float sx0 = halfW + (dx0 * rx + dz0 * rz) * projX * iz0, sy0 = halfH - (dx0 * ux + dy0 * uy + dz0 * uz) * projY * iz0;
                     float sx1 = halfW + (dx1 * rx + dz1 * rz) * projX * iz1, sy1 = halfH - (dx1 * ux + dy1 * uy + dz1 * uz) * projY * iz1;
                     float sx2 = halfW + (dx2 * rx + dz2 * rz) * projX * iz2, sy2 = halfH - (dx2 * ux + dy2 * uy + dz2 * uz) * projY * iz2;

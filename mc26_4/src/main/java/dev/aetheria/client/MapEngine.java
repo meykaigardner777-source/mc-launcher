@@ -28,6 +28,8 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.levelgen.DensityFunction;
+import net.minecraft.world.level.levelgen.LegacyRandomSource;
+import net.minecraft.world.level.levelgen.WorldgenRandom;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.levelgen.NoiseGeneratorSettings;
 import net.minecraft.world.level.levelgen.RandomState;
@@ -301,11 +303,11 @@ public final class MapEngine {
                 short curSpanMat = 0;
                 int curSpanLight = 0;
                 boolean curSpanFoliage = false;
-                int firstSolidY = Short.MIN_VALUE;
+                int firstSolidY = Short.MIN_VALUE, firstOpaqueGroundY = Short.MIN_VALUE;
                 int airGap = 0;
 
                 for (int yy = y; yy >= floorLimit; yy--) {
-                    if (firstSolidY != Short.MIN_VALUE && yy < firstSolidY - 24) break;
+                    if (firstOpaqueGroundY != Short.MIN_VALUE && yy < firstOpaqueGroundY - 24) break;
                     pos.set(wx, yy, wz);
                     BlockState st = chunk.getBlockState(pos);
                     if (st.isAir()) {
@@ -352,6 +354,7 @@ public final class MapEngine {
                         firstSolidY = yy;
                         if (!isWater) rgb = mapCol;
                     }
+                    if (!isFoliage && firstOpaqueGroundY == Short.MIN_VALUE) firstOpaqueGroundY = yy;
 
                     if (curSpanMat == 0) {
                         curSpanTop = yy;
@@ -531,9 +534,9 @@ public final class MapEngine {
 
         boolean isNether = "minecraft:the_nether".equals(dim);
         boolean isEnd = "minecraft:the_end".equals(dim);
-        int yStart = isNether ? 112 : (isEnd ? 96 : 224);
-        int yEnd = isNether ? 8 : (isEnd ? 16 : -16);
-        int yStep = 8;
+        int yStart = isNether ? 116 : (isEnd ? 104 : 256);
+        int yEnd = isNether ? 8 : (isEnd ? 12 : -24);
+        int yStep = isEnd ? 4 : 8;
         int yLevels = ((yStart - yEnd) / yStep) + 1;
 
         double[][][] dens = new double[5][5][yLevels];
@@ -736,7 +739,7 @@ public final class MapEngine {
                 String bn = be.getBlockState().getBlock().toString().toLowerCase();
                 BlockPos bp = be.getBlockPos();
                 if (bn.contains("trial_spawner")) ClientState.addScannedStructure("Trial Chamber", "trial_chamber", bp.getX(), bp.getZ(), dim, wKey);
-                else if (bn.contains("spawner")) ClientState.addScannedStructure("minecraft:the_nether".equals(dim) ? "Nether Fortress" : "Dungeon / Spawner", "minecraft:the_nether".equals(dim) ? "fortress" : "stronghold", bp.getX(), bp.getZ(), dim, wKey);
+                else if (bn.contains("spawner") && "minecraft:the_nether".equals(dim)) ClientState.addScannedStructure("Nether Fortress", "fortress", bp.getX(), bp.getZ(), dim, wKey); else if (bn.contains("end_portal_frame")) ClientState.addScannedStructure("Stronghold", "stronghold", bp.getX(), bp.getZ(), dim, wKey);
                 else if (bn.contains("sculk_shrieker")) ClientState.addScannedStructure("Ancient City", "ancient_city", bp.getX(), bp.getZ(), dim, wKey);
                 else if (bn.contains("bell")) ClientState.addScannedStructure("Village", "village", bp.getX(), bp.getZ(), dim, wKey);
                 else if (bn.contains("conduit")) ClientState.addScannedStructure("Ocean Monument", "monument", bp.getX(), bp.getZ(), dim, wKey);
@@ -966,39 +969,46 @@ public final class MapEngine {
         });
     }
 
-    private static List<ClientState.StructurePin> calculateStructuresAsync(Minecraft mc, HolderLookup.Provider regAccess, long seed, int pcx, int pcz, int radiusChunks, String dim, String wKey, long taskId) {
+        private static List<ClientState.StructurePin> calculateStructuresAsync(Minecraft mc, HolderLookup.Provider regAccess, long seed, int pcx, int pcz, int radiusChunks, String dim, String wKey, long taskId) {
         List<ClientState.StructurePin> out = new ArrayList<ClientState.StructurePin>();
         SeedSampler sampler = getOrBuildBiomeSampler(regAccess, seed, dim);
+        WorldgenRandom wRng = new WorldgenRandom(new LegacyRandomSource(0L));
+
         if ("minecraft:overworld".equals(dim)) {
             List<long[]> validVillageChunks = new ArrayList<long[]>();
-            addVerifiedStructure(mc, out, sampler, seed, pcx, pcz, radiusChunks, 34, 8, 10387312, false, "Village", "village", dim, wKey, taskId, validVillageChunks, null, false);
-            addVerifiedStructure(mc, out, sampler, seed, pcx, pcz, radiusChunks, 32, 5, 10387313, true, "Ocean Monument", "monument", dim, wKey, taskId, null, null, false);
-            addVerifiedStructure(mc, out, sampler, seed, pcx, pcz, radiusChunks, 32, 8, 165745296, false, "Pillager Outpost", "outpost", dim, wKey, taskId, null, validVillageChunks, true);
-            addVerifiedStructure(mc, out, sampler, seed, pcx, pcz, radiusChunks, 80, 20, 10387319, true, "Woodland Mansion", "mansion", dim, wKey, taskId, null, null, false);
-            addVerifiedStructure(mc, out, sampler, seed, pcx, pcz, radiusChunks, 34, 12, 94251327, false, "Trial Chamber", "trial_chamber", dim, wKey, taskId, null, null, false);
-            addVerifiedStructure(mc, out, sampler, seed, pcx, pcz, radiusChunks, 24, 8, 20083232, false, "Ancient City", "ancient_city", dim, wKey, taskId, null, null, false);
-            addVerifiedStructure(mc, out, sampler, seed, pcx, pcz, radiusChunks, 40, 15, 34222645, false, "Ruined Portal", "portal", dim, wKey, taskId, null, null, false);
-            addVerifiedStructure(mc, out, sampler, seed, pcx, pcz, radiusChunks, 32, 8, 14357617, false, "Desert Pyramid", "temple", dim, wKey, taskId, null, null, false);
-            addVerifiedStructure(mc, out, sampler, seed, pcx, pcz, radiusChunks, 32, 8, 14357618, false, "Igloo", "temple", dim, wKey, taskId, null, null, false);
-            addVerifiedStructure(mc, out, sampler, seed, pcx, pcz, radiusChunks, 32, 8, 14357619, false, "Jungle Temple", "temple", dim, wKey, taskId, null, null, false);
-            addVerifiedStructure(mc, out, sampler, seed, pcx, pcz, radiusChunks, 32, 8, 14357620, false, "Swamp Hut", "temple", dim, wKey, taskId, null, null, false);
+            addVerifiedStructure(mc, out, sampler, wRng, seed, pcx, pcz, radiusChunks + 12, radiusChunks, 34, 8, 10387312, false, "Village", "village", dim, wKey, taskId, validVillageChunks, null, false);
+            addVerifiedStructure(mc, out, sampler, wRng, seed, pcx, pcz, radiusChunks, radiusChunks, 32, 5, 10387313, true, "Ocean Monument", "monument", dim, wKey, taskId, null, null, false);
+            addVerifiedStructure(mc, out, sampler, wRng, seed, pcx, pcz, radiusChunks, radiusChunks, 32, 8, 165745296, false, "Pillager Outpost", "outpost", dim, wKey, taskId, null, validVillageChunks, true);
+            addVerifiedStructure(mc, out, sampler, wRng, seed, pcx, pcz, radiusChunks, radiusChunks, 80, 20, 10387319, true, "Woodland Mansion", "mansion", dim, wKey, taskId, null, null, false);
+            addVerifiedStructure(mc, out, sampler, wRng, seed, pcx, pcz, radiusChunks, radiusChunks, 34, 12, 94251327, false, "Trial Chamber", "trial_chamber", dim, wKey, taskId, null, null, false);
+            addVerifiedStructure(mc, out, sampler, wRng, seed, pcx, pcz, radiusChunks, radiusChunks, 24, 8, 20083232, false, "Ancient City", "ancient_city", dim, wKey, taskId, null, null, false);
+            addVerifiedStructure(mc, out, sampler, wRng, seed, pcx, pcz, radiusChunks, radiusChunks, 40, 15, 34222645, false, "Ruined Portal", "portal", dim, wKey, taskId, null, null, false);
+            addVerifiedStructure(mc, out, sampler, wRng, seed, pcx, pcz, radiusChunks, radiusChunks, 32, 8, 14357617, false, "Desert Pyramid", "temple", dim, wKey, taskId, null, null, false);
+            addVerifiedStructure(mc, out, sampler, wRng, seed, pcx, pcz, radiusChunks, radiusChunks, 32, 8, 14357618, false, "Igloo", "temple", dim, wKey, taskId, null, null, false);
+            addVerifiedStructure(mc, out, sampler, wRng, seed, pcx, pcz, radiusChunks, radiusChunks, 32, 8, 14357619, false, "Jungle Temple", "temple", dim, wKey, taskId, null, null, false);
+            addVerifiedStructure(mc, out, sampler, wRng, seed, pcx, pcz, radiusChunks, radiusChunks, 32, 8, 14357620, false, "Swamp Hut", "temple", dim, wKey, taskId, null, null, false);
             addStrongholds(out, sampler, seed, pcx, pcz, radiusChunks, dim, wKey, taskId);
         } else if ("minecraft:the_nether".equals(dim)) {
-            int spacing = 27, sep = 4, salt = 30084232;
+            int spacing = 27, sep = 4, salt = 30084232, b = spacing - sep;
             int minR = Math.floorDiv(pcx - radiusChunks, spacing), maxR = Math.floorDiv(pcx + radiusChunks, spacing);
             int minRZ = Math.floorDiv(pcz - radiusChunks, spacing), maxRZ = Math.floorDiv(pcz + radiusChunks, spacing);
-            Random fSeed = new Random(seed); long mulA = fSeed.nextLong(), mulB = fSeed.nextLong();
             for (int rx = minR; rx <= maxR; rx++) {
                 if (taskId != currentTaskVersion) return null;
                 for (int rz = minRZ; rz <= maxRZ; rz++) {
-                    Random rng = new Random((long) rx * 341873128712L + (long) rz * 132897987541L + seed + salt);
-                    int cx = rx * spacing + rng.nextInt(spacing - sep), cz = rz * spacing + rng.nextInt(spacing - sep);
-                    boolean bastion = new Random((long) cx * mulA ^ (long) cz * mulB ^ seed).nextInt(5) >= 2;
+                    wRng.setLargeFeatureWithSalt(seed, rx, rz, salt);
+                    int cx = rx * spacing + wRng.nextInt(b), cz = rz * spacing + wRng.nextInt(b);
+                    if (Math.abs(cx - pcx) > radiusChunks || Math.abs(cz - pcz) > radiusChunks) continue;
+                    wRng.setLargeFeatureSeed(seed, cx, cz);
+                    boolean bastion = wRng.nextInt(5) >= 2;
                     int wx = (cx << 4) + 8, wz = (cz << 4) + 8;
-                    if (bastion && sampler != null) { String biome = sampler.getBiomeAt(wx, 64, wz); if ("basalt_deltas".equals(biome) || biome.isEmpty()) continue; }
+                    if (bastion && sampler != null) {
+                        String biome = sampler.getBiomeAt(wx, 64, wz);
+                        if ("basalt_deltas".equals(biome) || biome.isEmpty()) continue;
+                    }
                     out.add(new ClientState.StructurePin(bastion ? "Bastion Remnant" : "Nether Fortress", bastion ? "bastion" : "fortress", wx, wz, dim, wKey, true));
                 }
             }
+            addVerifiedStructure(mc, out, sampler, wRng, seed, pcx, pcz, radiusChunks, radiusChunks, 40, 15, 34222645, false, "Ruined Portal", "portal", dim, wKey, taskId, null, null, false);
         } else if ("minecraft:the_end".equals(dim)) {
             int spacing = 20, sep = 11, salt = 10387313, b = spacing - sep;
             int minR = Math.floorDiv(pcx - radiusChunks, spacing), maxR = Math.floorDiv(pcx + radiusChunks, spacing);
@@ -1006,11 +1016,17 @@ public final class MapEngine {
             for (int rx = minR; rx <= maxR; rx++) {
                 if (taskId != currentTaskVersion) return null;
                 for (int rz = minRZ; rz <= maxRZ; rz++) {
-                    Random rng = new Random((long) rx * 341873128712L + (long) rz * 132897987541L + seed + salt);
-                    int cx = rx * spacing + ((rng.nextInt(b) + rng.nextInt(b)) / 2), cz = rz * spacing + ((rng.nextInt(b) + rng.nextInt(b)) / 2);
+                    wRng.setLargeFeatureWithSalt(seed, rx, rz, salt);
+                    int cx = rx * spacing + ((wRng.nextInt(b) + wRng.nextInt(b)) / 2);
+                    int cz = rz * spacing + ((wRng.nextInt(b) + wRng.nextInt(b)) / 2);
+                    if (Math.abs(cx - pcx) > radiusChunks || Math.abs(cz - pcz) > radiusChunks) continue;
                     int wx = (cx << 4) + 8, wz = (cz << 4) + 8;
                     if (Math.hypot(wx, wz) >= 1008.0) {
-                        if (sampler != null) { String biome = sampler.getBiomeAt(wx, 64, wz); if (!"end_highlands".equals(biome) && !"end_midlands".equals(biome)) continue; }
+                        if (sampler != null) {
+                            String biome = sampler.getBiomeAt(wx, 64, wz);
+                            if (!"end_highlands".equals(biome) && !"end_midlands".equals(biome)) continue;
+                            if (sampler.sampleDensity(wx, 60, wz) < -0.35 && sampler.sampleDensity(wx, 56, wz) < -0.35) continue;
+                        }
                         out.add(new ClientState.StructurePin("End City", "end_city", wx, wz, dim, wKey, true));
                     }
                 }
@@ -1019,30 +1035,44 @@ public final class MapEngine {
         return out;
     }
 
-    private static void addVerifiedStructure(Minecraft mc, List<ClientState.StructurePin> out, SeedSampler sampler, long seed, int pcx, int pcz, int radChunks, int spacing, int sep, int salt, boolean tri, String name, String type, String dim, String wKey, long taskId, List<long[]> recordChunks, List<long[]> excludeWithin10, boolean outpostLegacyFreq) {
-        int minR = Math.floorDiv(pcx - radChunks, spacing), maxR = Math.floorDiv(pcx + radChunks, spacing);
-        int minRZ = Math.floorDiv(pcz - radChunks, spacing), maxRZ = Math.floorDiv(pcz + radChunks, spacing), b = spacing - sep;
+    private static void addVerifiedStructure(Minecraft mc, List<ClientState.StructurePin> out, SeedSampler sampler, WorldgenRandom wRng, long seed, int pcx, int pcz, int scanRadChunks, int emitRadChunks, int spacing, int sep, int salt, boolean tri, String name, String type, String dim, String wKey, long taskId, List<long[]> recordChunks, List<long[]> excludeWithin10, boolean outpostLegacyFreq) {
+        int minR = Math.floorDiv(pcx - scanRadChunks, spacing), maxR = Math.floorDiv(pcx + scanRadChunks, spacing);
+        int minRZ = Math.floorDiv(pcz - scanRadChunks, spacing), maxRZ = Math.floorDiv(pcz + scanRadChunks, spacing), b = spacing - sep;
         for (int rx = minR; rx <= maxR; rx++) {
             if (taskId != currentTaskVersion) return;
             for (int rz = minRZ; rz <= maxRZ; rz++) {
-                Random rng = new Random((long) rx * 341873128712L + (long) rz * 132897987541L + seed + salt);
-                int ox = tri ? ((rng.nextInt(b) + rng.nextInt(b)) / 2) : rng.nextInt(b), oz = tri ? ((rng.nextInt(b) + rng.nextInt(b)) / 2) : rng.nextInt(b);
+                wRng.setLargeFeatureWithSalt(seed, rx, rz, salt);
+                int ox = tri ? ((wRng.nextInt(b) + wRng.nextInt(b)) / 2) : wRng.nextInt(b);
+                int oz = tri ? ((wRng.nextInt(b) + wRng.nextInt(b)) / 2) : wRng.nextInt(b);
                 int cx = rx * spacing + ox, cz = rz * spacing + oz;
-                if (outpostLegacyFreq) { Random fRng = new Random((((long) (cx >> 4)) ^ (((long) (cz >> 4)) << 4)) ^ seed); fRng.nextInt(); if (fRng.nextInt(5) != 0) continue; }
+                if (outpostLegacyFreq) {
+                    wRng.setLargeFeatureSeed(seed, cx >> 4, cz >> 4);
+                    wRng.nextInt();
+                    if (wRng.nextInt(5) != 0) continue;
+                }
                 if (excludeWithin10 != null) {
                     boolean blocked = false;
-                    for (int i = 0; i < excludeWithin10.size(); i++) { long[] vc = excludeWithin10.get(i); if (Math.abs(vc[0] - cx) <= 10L && Math.abs(vc[1] - cz) <= 10L) { blocked = true; break; } }
+                    for (int i = 0; i < excludeWithin10.size(); i++) {
+                        long[] vc = excludeWithin10.get(i);
+                        if (Math.abs(vc[0] - cx) <= 10L && Math.abs(vc[1] - cz) <= 10L) { blocked = true; break; }
+                    }
                     if (blocked) continue;
                 }
-                int wx = (cx << 4) + 8, wz = (cz << 4) + 8, checkY = "ancient_city".equals(type) ? -51 : ("trial_chamber".equals(type) ? -30 : 72);
+                int wx = (cx << 4) + 8, wz = (cz << 4) + 8;
+                int checkY = "ancient_city".equals(type) ? -51 : ("trial_chamber".equals(type) ? -30 : 72);
                 String biome = sampleBiomeSafe(mc, sampler, cx, cz, wx, checkY, wz);
                 if (!biome.isEmpty()) {
-                    if (checkY > 0 && isUndergroundBiome(biome)) { String upper = sampleBiomeSafe(mc, sampler, cx, cz, wx, 112, wz); if (!upper.isEmpty()) biome = upper; }
+                    if (checkY > 0 && isUndergroundBiome(biome)) {
+                        String upper = sampleBiomeSafe(mc, sampler, cx, cz, wx, 108, wz);
+                        if (!upper.isEmpty() && !isUndergroundBiome(upper)) biome = upper;
+                    }
                     if (!isBiomeValidForStructure(type, salt, biome)) continue;
                     if ("monument".equals(type) && sampler != null && !hasOceanSurroundings(sampler, wx, wz)) continue;
                 } else if (sampler != null) continue;
                 if (recordChunks != null) recordChunks.add(new long[]{cx, cz});
-                out.add(new ClientState.StructurePin(name, type, wx, wz, dim, wKey, true));
+                if (Math.abs(cx - pcx) <= emitRadChunks && Math.abs(cz - pcz) <= emitRadChunks) {
+                    out.add(new ClientState.StructurePin(name, type, wx, wz, dim, wKey, true));
+                }
             }
         }
     }
@@ -1055,7 +1085,9 @@ public final class MapEngine {
         return "";
     }
 
-    private static boolean isUndergroundBiome(String biome) { return "deep_dark".equals(biome) || "dripstone_caves".equals(biome) || "lush_caves".equals(biome); }
+    private static boolean isUndergroundBiome(String biome) {
+        return "deep_dark".equals(biome) || "dripstone_caves".equals(biome) || "lush_caves".equals(biome) || "ice_caves".equals(biome) || "sulfur_caves".equals(biome);
+    }
     private static boolean hasOceanSurroundings(SeedSampler sampler, int wx, int wz) {
         int[][] offsets = {{24, 0}, {-24, 0}, {0, 24}, {0, -24}, {18, 18}, {-18, 18}, {18, -18}, {-18, -18}};
         for (int i = 0; i < offsets.length; i++) { String b = sampler.getBiomeAt(wx + offsets[i][0], 64, wz + offsets[i][1]); if (!b.contains("ocean") && !b.contains("river")) return false; }
@@ -1078,27 +1110,40 @@ public final class MapEngine {
     }
 
     private static void addStrongholds(List<ClientState.StructurePin> out, SeedSampler sampler, long seed, int pcx, int pcz, int radChunks, String dim, String wKey, long taskId) {
-        Random rng = new Random(seed); double angle = rng.nextDouble() * Math.PI * 2.0; int ring = 0, inRing = 0, ringCount = 3;
+        LegacyRandomSource rng = new LegacyRandomSource(seed);
+        double angle = rng.nextDouble() * Math.PI * 2.0;
+        int ring = 0, inRing = 0, ringCount = 3;
         for (int i = 0; i < 128; i++) {
             if (taskId != currentTaskVersion) return;
             double dist = 128.0 + (192.0 * ring) + (rng.nextDouble() - 0.5) * 80.0;
             int cx = (int) Math.round(Math.cos(angle) * dist), cz = (int) Math.round(Math.sin(angle) * dist);
             int wx = (cx << 4) + 8, wz = (cz << 4) + 8;
-            if (Math.abs(cx - pcx) <= radChunks + 10 && Math.abs(cz - pcz) <= radChunks + 10) {
-                if (sampler != null) { int[] snapped = findStrongholdBiomeSpiral(sampler, wx, wz, new Random(seed + i * 97L)); if (snapped != null) { wx = snapped[0]; wz = snapped[1]; } }
-                if (Math.abs((wx >> 4) - pcx) <= radChunks && Math.abs((wz >> 4) - pcz) <= radChunks) out.add(new ClientState.StructurePin("Stronghold", "stronghold", wx, wz, dim, wKey, true));
+            if (sampler != null) {
+                int[] snapped = findStrongholdBiomeSpiral(sampler, wx, wz, rng);
+                if (snapped != null) { wx = snapped[0]; wz = snapped[1]; }
             }
-            angle += (Math.PI * 2.0) / Math.max(1, ringCount); inRing++;
-            if (inRing == ringCount) { ring++; inRing = 0; ringCount += 2 * ringCount / (ring + 1); ringCount = Math.min(ringCount, 128 - (i + 1)); angle += rng.nextDouble() * Math.PI * 2.0; }
+            if (Math.abs((wx >> 4) - pcx) <= radChunks && Math.abs((wz >> 4) - pcz) <= radChunks) {
+                out.add(new ClientState.StructurePin("Stronghold", "stronghold", wx, wz, dim, wKey, true));
+            }
+            angle += (Math.PI * 2.0) / Math.max(1, ringCount);
+            inRing++;
+            if (inRing == ringCount) {
+                ring++; inRing = 0;
+                ringCount += 2 * ringCount / (ring + 1);
+                ringCount = Math.min(ringCount, 128 - (i + 1));
+                angle += rng.nextDouble() * Math.PI * 2.0;
+            }
         }
     }
 
-    private static int[] findStrongholdBiomeSpiral(SeedSampler sampler, int cx, int cz, Random rng) {
+    private static int[] findStrongholdBiomeSpiral(SeedSampler sampler, int cx, int cz, LegacyRandomSource rng) {
         int bestX = cx, bestZ = cz, count = 0; boolean found = false;
-        for (int r = 0; r <= 112; r += 16) for (int dx = -r; dx <= r; dx += 16) for (int dz = -r; dz <= r; dz += 16) {
+        for (int r = 0; r <= 112; r += 4) for (int dx = -r; dx <= r; dx += 4) for (int dz = -r; dz <= r; dz += 4) {
             if (Math.abs(dx) != r && Math.abs(dz) != r) continue;
             int x = cx + dx, z = cz + dz; String b = sampler.getBiomeAt(x, 64, z);
-            if (!b.isEmpty() && !b.contains("ocean") && !b.contains("river") && !"beach".equals(b) && !"snowy_beach".equals(b) && !"stony_shore".equals(b) && !"deep_dark".equals(b)) {
+            if (b.isEmpty()) continue;
+            if (isUndergroundBiome(b)) { String up = sampler.getBiomeAt(x, 108, z); if (!up.isEmpty()) b = up; }
+            if (!b.contains("ocean") && !b.contains("river") && !"beach".equals(b) && !"snowy_beach".equals(b) && !"stony_shore".equals(b) && !"deep_dark".equals(b)) {
                 count++; if (rng.nextInt(count) == 0) { bestX = x; bestZ = z; found = true; }
             }
         }

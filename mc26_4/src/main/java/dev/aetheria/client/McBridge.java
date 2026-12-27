@@ -62,6 +62,7 @@ public final class McBridge {
     private static int cInvPotion = 0, cInvApple = 0, cInvArrow = 0, cInvTotem = 0, cInvIron = 0, cInvGold = 0, cInvDiamond = 0, cInvEmerald = 0;
     private static int fireTexW = 16, fireTexH = 512;
     private static String cachedFirePackId = "";
+    private static volatile long lastFrameGizmoNs = 0L;
 
 
     private McBridge() {}
@@ -161,8 +162,17 @@ public final class McBridge {
         return false;
     }
 
-    public static void emitWorldGizmos(Minecraft mc) {
-        if (mc.player == null || mc.level == null) return;
+        public static void emitWorldGizmosFallback(Minecraft mc) {
+        if (System.nanoTime() - lastFrameGizmoNs > 80_000_000L) {
+            emitFrameGizmos(mc, 1.0F);
+        }
+    }
+
+    public static void emitWorldGizmos(Minecraft mc) { emitFrameGizmos(mc, 1.0F); }
+
+    public static void emitFrameGizmos(Minecraft mc, float partialTicks) {
+        if (mc == null || mc.player == null || mc.level == null) return;
+        lastFrameGizmoNs = System.nanoTime();
         AmbientEffectsEngine.emitGizmos(mc);
         WorldOverlaysEngine.emitGizmos(mc);
         ClientConfig cfg = ClientConfig.get();
@@ -188,26 +198,62 @@ public final class McBridge {
         }
 
         if (cfg.getBool("hb_enabled", false) && (!cfg.getBool("hb_only_f3b", false) || checkEntityHitboxesEnabled(mc))) {
-            int col = cfg.getBool("hb_chroma", false)
-                ? ClientState.getChromaColor(1.5, 0.85, 45.0, 0.5, 0.5)
+            String colorMode = cfg.getString("hb_color_mode", "single");
+            boolean chroma = cfg.getBool("hb_chroma", false) || "chroma".equalsIgnoreCase(colorMode);
+            int baseCol = chroma ? ClientState.getChromaColor(1.5, 0.85, 45.0, 0.5, 0.5)
                 : ClientState.parseHexColor(cfg.getString("hb_color", "#22d3ee"), 0xFF22D3EE);
             float lw = (float) Math.max(1.0, Math.min(5.0, cfg.getDouble("hb_line_width", 2.0)));
-            int fill = ClientState.scaleAlpha(col, cfg.getDouble("hb_fill_alpha", 0.12));
+            double fillAlpha = cfg.getDouble("hb_fill_alpha", 0.12);
             boolean doPlayers = cfg.getBool("hb_players", true), doMobs = cfg.getBool("hb_mobs", true);
             boolean doItems = cfg.getBool("hb_items", false), doProj = cfg.getBool("hb_projectiles", true);
             boolean hideSelf = cfg.getBool("hb_hide_self", true), eyeLine = cfg.getBool("hb_eye_line", true), lookVec = cfg.getBool("hb_look_vec", true);
+            boolean velVec = cfg.getBool("hb_velocity_vec", false), hurtRing = cfg.getBool("hb_hurtbox_ring", false);
+            boolean hoverHl = cfg.getBool("hb_hover_highlight", true), hitHl = cfg.getBool("hb_hit_highlight", true);
+            int hoverCol = ClientState.parseHexColor(cfg.getString("hb_hover_color", "#10b981"), 0xFF10B981);
+            int hitCol = ClientState.parseHexColor(cfg.getString("hb_hit_color", "#ef4444"), 0xFFEF4444);
+            double maxDist = Math.max(12.0, Math.min(64.0, cfg.getDouble("hb_max_dist", 48.0)));
+            double maxDistSq = maxDist * maxDist;
+            Entity crossEntity = (mc.hitResult instanceof EntityHitResult ehr) ? ehr.getEntity() : null;
 
             for (Entity e : mc.level.entitiesForRendering()) {
                 if (e == mc.player && hideSelf) continue;
-                if (e.distanceToSqr(mc.player) > 64.0 * 64.0) continue;
-                boolean match = (e instanceof Player && doPlayers) || (e instanceof ItemEntity && doItems)
-                    || (e instanceof Projectile && doProj) || (e instanceof LivingEntity && !(e instanceof Player) && doMobs);
-                if (!match) continue;
-                AABB bb = e.getBoundingBox();
+                if (e.distanceToSqr(mc.player) > maxDistSq) continue;
+                boolean isPlayer = e instanceof Player, isItem = e instanceof ItemEntity, isProj = e instanceof Projectile;
+                boolean isMob = e instanceof LivingEntity && !isPlayer;
+                if (!((isPlayer && doPlayers) || (isItem && doItems) || (isProj && doProj) || (isMob && doMobs))) continue;
+
+                int col = baseCol;
+                if (!chroma && "by_type".equalsIgnoreCase(colorMode)) {
+                    col = isPlayer ? 0xFF22D3EE : (isProj ? 0xFFFACC15 : (isItem ? 0xFFA855F7 : 0xFF4ADE80));
+                }
+                if (hitHl && e instanceof LivingEntity le && le.hurtTime > 0) col = hitCol;
+                else if (hoverHl && e == crossEntity) col = hoverCol;
+
+                Vec3 lerpPos = e.getPosition(partialTicks);
+                AABB bb = e.getBoundingBox().move(lerpPos.x - e.getX(), lerpPos.y - e.getY(), lerpPos.z - e.getZ());
+                int fill = ClientState.scaleAlpha(col, fillAlpha);
                 Gizmos.cuboid(bb, (fill >>> 24) > 2 ? GizmoStyle.strokeAndFill(col, lw, fill) : GizmoStyle.stroke(col, lw));
-                if (e instanceof LivingEntity) {
-                    if (eyeLine) { double ey = e.getEyeY(); Gizmos.cuboid(new AABB(bb.minX, ey - 0.01, bb.minZ, bb.maxX, ey + 0.01, bb.maxZ), GizmoStyle.stroke(0xFFEF4444, Math.max(1.0F, lw * 0.8F))); }
-                    if (lookVec) { Vec3 eyePos = e.getEyePosition(1.0F); Gizmos.line(eyePos, eyePos.add(e.getViewVector(1.0F).scale(2.0)), 0xFF3B82F6, Math.max(1.0F, lw * 0.8F)); }
+
+                if (hurtRing) {
+                    float rad = (float) Math.max(0.35, Math.max(bb.getXsize(), bb.getZsize()) * 0.5 + 0.12);
+                    Gizmos.circle(new Vec3(lerpPos.x, bb.minY + 0.03, lerpPos.z), rad, GizmoStyle.stroke(ClientState.withAlpha(col, 165), 1.4F));
+                }
+                if (velVec) {
+                    Vec3 vel = e.getDeltaMovement();
+                    if (vel.lengthSqr() > 0.0004) {
+                        Vec3 center = bb.getCenter();
+                        Gizmos.arrow(center, center.add(vel.scale(6.0)), 0xFF10B981, Math.max(1.0F, lw * 0.85F));
+                    }
+                }
+                if (e instanceof LivingEntity le) {
+                    if (eyeLine) {
+                        double ey = bb.minY + le.getEyeHeight();
+                        Gizmos.cuboid(new AABB(bb.minX, ey - 0.01, bb.minZ, bb.maxX, ey + 0.01, bb.maxZ), GizmoStyle.stroke(0xFFEF4444, Math.max(1.0F, lw * 0.8F)));
+                    }
+                    if (lookVec) {
+                        Vec3 eyePos = new Vec3(lerpPos.x, bb.minY + le.getEyeHeight(), lerpPos.z);
+                        Gizmos.arrow(eyePos, eyePos.add(le.getViewVector(partialTicks).scale(2.0)), 0xFF3B82F6, Math.max(1.0F, lw * 0.8F));
+                    }
                 }
             }
         }
@@ -232,16 +278,41 @@ public final class McBridge {
 
         if (cfg.getBool("bo_enabled", false) && mc.hitResult instanceof BlockHitResult bhr && bhr.getType() == HitResult.Type.BLOCK) {
             BlockPos bp = bhr.getBlockPos();
-            int col = cfg.getBool("bo_chroma", false)
-                ? ClientState.getChromaColor(1.5, 0.85, 45.0, 0.5, 0.5)
-                : ClientState.parseHexColor(cfg.getString("bo_color", "#22d3ee"), 0xFF22D3EE);
-            float lw = (float) Math.max(1.0, Math.min(4.0, cfg.getDouble("bo_line_width", 2.0)));
-            int fill = ClientState.scaleAlpha(col, cfg.getDouble("bo_fill_alpha", 0.12));
-            AABB box = new AABB(bp).inflate(0.003);
-            Gizmos.cuboid(box, (fill >>> 24) > 2 ? GizmoStyle.strokeAndFill(col, lw, fill) : GizmoStyle.stroke(col, lw));
+            BlockState bst = mc.level.getBlockState(bp);
+            if (!bst.isAir()) {
+                int col = cfg.getBool("bo_chroma", false)
+                    ? ClientState.getChromaColor(1.5, 0.85, 45.0, 0.5, 0.5)
+                    : ClientState.parseHexColor(cfg.getString("bo_color", "#22d3ee"), 0xFF22D3EE);
+                float lw = (float) Math.max(1.0, Math.min(4.0, cfg.getDouble("bo_line_width", 2.0)));
+                double fa = cfg.getDouble("bo_fill_alpha", 0.12);
+                if (cfg.getBool("bo_pulse", false)) {
+                    float pulse = 0.55F + 0.45F * (float) Math.sin(System.currentTimeMillis() / 260.0);
+                    col = ClientState.scaleAlpha(col, 0.55 + 0.45 * pulse);
+                    fa *= (0.45 + 0.75 * pulse);
+                }
+                int fill = ClientState.scaleAlpha(col, Math.min(0.65, fa));
+                boolean alwaysTop = cfg.getBool("bo_always_on_top", false);
+                boolean exact = cfg.getBool("bo_exact_shape", true);
+                if (exact) {
+                    VoxelShape vs = bst.getShape(mc.level, bp);
+                    List<AABB> boxes = vs.toAabbs();
+                    if (boxes != null && !boxes.isEmpty()) {
+                        for (int i = 0; i < boxes.size(); i++) {
+                            AABB box = boxes.get(i).move(bp).inflate(0.0025);
+                            var gz = Gizmos.cuboid(box, (fill >>> 24) > 2 ? GizmoStyle.strokeAndFill(col, lw, fill) : GizmoStyle.stroke(col, lw));
+                            if (alwaysTop) gz.setAlwaysOnTop();
+                        }
+                    } else {
+                        var gz = Gizmos.cuboid(new AABB(bp).inflate(0.0025), (fill >>> 24) > 2 ? GizmoStyle.strokeAndFill(col, lw, fill) : GizmoStyle.stroke(col, lw));
+                        if (alwaysTop) gz.setAlwaysOnTop();
+                    }
+                } else {
+                    var gz = Gizmos.cuboid(new AABB(bp).inflate(0.0025), (fill >>> 24) > 2 ? GizmoStyle.strokeAndFill(col, lw, fill) : GizmoStyle.stroke(col, lw));
+                    if (alwaysTop) gz.setAlwaysOnTop();
+                }
+            }
         }
     }
-
     public static void renderInGame(GuiGraphicsExtractor g) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null || mc.gui.hud.isHidden() || mc.gui.screen() instanceof HudEditorScreen) return;
@@ -560,96 +631,184 @@ public final class McBridge {
             }
             @Override public void spawnPreviewMeteor() { SkyboxEngine.spawnManualMeteor(); }
             @Override public void popTransform() { if (curDrawG != null) curDrawG.pose().popMatrix(); }
+                        private void drawRealGlassWindowBackdrop(int x, int y, int w, int h, int mx, int my) {
+                ClientConfig cfg = ClientConfig.get();
+                if (mc != null && mc.level != null && DioramaEngine.draw(curDrawG, mc, x, y, w, h,
+                        mc.player != null ? mc.player.getX() : 0.0,
+                        mc.player != null ? mc.player.getY() + 1.5 : 64.0,
+                        mc.player != null ? mc.player.getZ() : 0.0,
+                        mc.player != null ? (mc.player.getYRot() + 180.0) : 0.0,
+                        22.0, 18.0, 72.0, 0, true)) {
+                    curDrawG.fill(x, y, x + w, y + h, 0x2005070C);
+                } else {
+                    TitleBgEngine.draw(curDrawG, mc, cfg.getString("title_bg_style", "3d_overworld"),
+                        w, h, 0.0F, 0.0F, ClientState.getAccentColor(), 0.4, 0.0, 0.08, cfg.getString("title_panorama_preset", "vanilla"));
+                    // TitleBgEngine draws full-screen, so clip & tint softly inside window
+                    curDrawG.fill(x, y, x + w, y + h / 2, 0xFF1D4ED8);
+                    curDrawG.fill(x, y + h / 2, x + w, y + h, 0xFF1C2D1E);
+                }
+                drawBorder(x, y, w, h, ClientState.getThemeBorder());
+                curDrawG.fill(x + w / 2 - 3, y + h / 2, x + w / 2 + 4, y + h / 2 + 1, 0xAAFFFFFF);
+                curDrawG.fill(x + w / 2, y + h / 2 - 3, x + w / 2 + 1, y + h / 2 + 4, 0xAAFFFFFF);
+            }
+
+            @Override public boolean drawSkyboxPreview(int x, int y, int w, int h, float yaw, float pitch, int ticks, boolean isEnd) {
+                return SkyboxEngine.renderPreviewTexture(curDrawG, mc, x, y, w, h, yaw, pitch, ticks, isEnd);
+            }
+
+            @Override public boolean drawBlockBreakPreview(int x, int y, int w, int h, String style, float progress, int col, double fillAlpha) {
+                if (curDrawG == null || mc == null) return false;
+                curDrawG.enableScissor(x, y, x + w, y + h);
+                try {
+                    drawRealGlassWindowBackdrop(x, y, w, h, 0, 0);
+                    int sz = Math.min(46, h - 14), bx = x + w / 2 - sz / 2, by = y + (h - sz) / 2;
+                    curDrawG.blit(GuiPipeline.TEXTURED, Identifier.withDefaultNamespace("textures/block/stone.png"), bx, by, 0.0F, 0.0F, sz, sz, 16, 16, 16, 16, 0xFFFFFFFF);
+                    if (!ClientConfig.get().getBool("bb_hide_vanilla", false)) {
+                        int stage = Math.max(0, Math.min(9, (int) Math.floor(progress * 10.0F)));
+                        curDrawG.blit(GuiPipeline.TEXTURED, Identifier.withDefaultNamespace("textures/block/destroy_stage_" + stage + ".png"), bx, by, 0.0F, 0.0F, sz, sz, 16, 16, 16, 16, 0xDDFFFFFF);
+                    }
+                    int rx = bx, ry = by, rw = sz, rh = sz;
+                    if ("shrink".equals(style)) { int ins = Math.round((sz * 0.45F) * progress); rx += ins; ry += ins; rw = Math.max(4, sz - ins * 2); rh = Math.max(4, sz - ins * 2); }
+                    else if ("expand".equals(style)) { int ins = Math.round((sz * 0.45F) * (1.0F - progress)); rx += ins; ry += ins; rw = Math.max(4, sz - ins * 2); rh = Math.max(4, sz - ins * 2); }
+                    else if ("rise".equals(style)) { rh = Math.max(3, Math.round(sz * progress)); ry = by + sz - rh; }
+                    else if ("slide_down".equals(style)) { rh = Math.max(3, Math.round(sz * (1.0F - progress))); ry = by + sz - rh; }
+                    else { int ins = Math.round(4.0F * (0.5F + 0.5F * (float) Math.sin(progress * Math.PI * 6.0))); rx += ins; ry += ins; rw -= ins * 2; rh -= ins * 2; }
+                    curDrawG.fill(rx, ry, rx + rw, ry + rh, ClientState.withAlpha(col, (int) Math.round(fillAlpha * 255.0)));
+                    drawBorder(rx, ry, rw, rh, col);
+                    return true;
+                } finally {
+                    curDrawG.disableScissor();
+                }
+            }
+
+            @Override public boolean drawHitboxPreview(int x, int y, int w, int h, int mx, int my, boolean testHover, boolean testHit) {
+                if (curDrawG == null || mc == null) return false;
+                ClientConfig cfg = ClientConfig.get();
+                curDrawG.enableScissor(x, y, x + w, y + h);
+                try {
+                    drawRealGlassWindowBackdrop(x, y, w, h, mx, my);
+                    String cMode = cfg.getString("hb_color_mode", "single");
+                    boolean ch = cfg.getBool("hb_chroma", false) || "chroma".equalsIgnoreCase(cMode);
+                    int col = ch ? ClientState.getChromaColor(2.0, 0.85, 45.0, 0.5, 0.5)
+                        : ClientState.parseHexColor(cfg.getString("hb_color", "#22d3ee"), 0xFF22D3EE);
+                    if (testHit && cfg.getBool("hb_hit_highlight", true)) col = ClientState.parseHexColor(cfg.getString("hb_hit_color", "#ef4444"), 0xFFEF4444);
+                    else if (testHover && cfg.getBool("hb_hover_highlight", true)) col = ClientState.parseHexColor(cfg.getString("hb_hover_color", "#10b981"), 0xFF10B981);
+                    double fillA = cfg.getDouble("hb_fill_alpha", 0.12);
+                    int thick = Math.max(1, Math.min(3, (int) Math.round(cfg.getDouble("hb_line_width", 2.0) * 0.7)));
+                    int cx = x + w / 2, bx = cx - 15, by = y + 8, bw = 30, bh = h - 16, ox = 9, oy = -4;
+                    if (mc.player != null) {
+                        extractPaperdollCompat(curDrawG, bx, by, bx + bw, by + bh, Math.max(16, bh / 2 - 2), cx + 18, by + 12, mc.player);
+                    }
+                    if (fillA > 0.01) curDrawG.fill(bx, by, bx + bw, by + bh, ClientState.withAlpha(col, (int) Math.round(fillA * 255.0)));
+                    drawBorder(bx + ox, by + oy, bw, bh, ClientState.withAlpha(col, 145));
+                    drawLine(bx, by, bx + ox, by + oy, 1, ClientState.withAlpha(col, 165));
+                    drawLine(bx + bw, by, bx + bw + ox, by + oy, 1, ClientState.withAlpha(col, 165));
+                    drawLine(bx, by + bh, bx + ox, by + bh + oy, 1, ClientState.withAlpha(col, 165));
+                    drawLine(bx + bw, by + bh, bx + bw + ox, by + bh + oy, 1, ClientState.withAlpha(col, 165));
+                    drawRoundedOutline(bx, by, bw, bh, 0, thick, "solid", col, col);
+                    if (cfg.getBool("hb_hurtbox_ring", false)) drawCircle(cx + 2, by + bh, 17, 1, ClientState.withAlpha(col, 175));
+                    if (cfg.getBool("hb_eye_line", true)) curDrawG.fill(bx - 1, by + 10, bx + bw + 1, by + 12, 0xFFEF4444);
+                    if (cfg.getBool("hb_look_vec", true)) drawLine(cx + 2, by + 11, cx + 34, by + 18, 2, 0xFF3B82F6);
+                    if (cfg.getBool("hb_velocity_vec", false)) drawLine(cx, by + bh / 2, cx - 26, by + bh / 2 - 8, 2, 0xFF10B981);
+                    return true;
+                } finally {
+                    curDrawG.disableScissor();
+                }
+            }
+
             @Override public boolean drawFirstPersonPreview(String kind, int x, int y, int w, int h) {
                 if (curDrawG == null || mc == null) return false;
                 ClientConfig cfg = ClientConfig.get();
-                // Clean sky/ground POV backdrop + subtle crosshair
-                curDrawG.fill(x, y, x + w, y + h / 2, 0xFF1A2942);
-                curDrawG.fill(x, y + h / 2, x + w, y + h, 0xFF1C2B1E);
-                drawBorder(x, y, w, h, 0xFF27272A);
-                curDrawG.fill(x + w / 2 - 3, y + h / 2, x + w / 2 + 4, y + h / 2 + 1, 0xAAFFFFFF);
-                curDrawG.fill(x + w / 2, y + h / 2 - 3, x + w / 2 + 1, y + h / 2 + 4, 0xAAFFFFFF);
+                curDrawG.enableScissor(x, y, x + w, y + h);
+                try {
+                    drawRealGlassWindowBackdrop(x, y, w, h, 0, 0);
 
-                if ("viewmodel".equals(kind)) {
-                    boolean vmOn = cfg.getBool("vm_enabled", false);
-                    boolean smTotem = cfg.getBool("pvp_small_totem", false);
-                    ItemStack mainItem = (mc.player != null && !mc.player.getMainHandItem().isEmpty())
-                        ? mc.player.getMainHandItem() : new ItemStack(Items.DIAMOND_SWORD);
-                    ItemStack offItem = smTotem ? new ItemStack(Items.TOTEM_OF_UNDYING)
-                        : ((mc.player != null && !mc.player.getOffhandItem().isEmpty()) ? mc.player.getOffhandItem() : new ItemStack(Items.SHIELD));
+                    if ("viewmodel".equals(kind)) {
+                        boolean vmOn = cfg.getBool("vm_enabled", false);
+                        boolean smTotem = cfg.getBool("pvp_small_totem", false);
+                        boolean handSway = cfg.getBool("amb_enabled", true) && cfg.getBool("amb_hand_physics", true);
+                        float bobX = handSway ? (float) (Math.cos(System.currentTimeMillis() * 0.0012) * 2.5) : 0.0F;
+                        float bobY = handSway ? (float) (Math.sin(System.currentTimeMillis() * 0.0024) * 3.5) : 0.0F;
+                        ItemStack mainItem = (mc.player != null && !mc.player.getMainHandItem().isEmpty())
+                            ? mc.player.getMainHandItem() : new ItemStack(Items.DIAMOND_SWORD);
+                        ItemStack offItem = smTotem ? new ItemStack(Items.TOTEM_OF_UNDYING)
+                            : ((mc.player != null && !mc.player.getOffhandItem().isEmpty()) ? mc.player.getOffhandItem() : new ItemStack(Items.SHIELD));
 
-                    float mSc = (float) Math.max(0.25, Math.min(1.80, vmOn ? cfg.getDouble("vm_main_scale", 1.0) : 1.0));
-                    float mx = (float) (x + w - 42 + (vmOn ? cfg.getDouble("vm_main_x", 0.0) : 0.0) * 44.0);
-                    float my = (float) (y + h - 30 - (vmOn ? cfg.getDouble("vm_main_y", 0.0) : 0.0) * 34.0);
-                    curDrawG.pose().pushMatrix();
-                    curDrawG.pose().translate(mx, my);
-                    curDrawG.pose().scale(1.65F * mSc, 1.65F * mSc);
-                    curDrawG.item(mainItem, -8, -8);
-                    curDrawG.pose().popMatrix();
+                        float mSc = (float) Math.max(0.25, Math.min(1.80, vmOn ? cfg.getDouble("vm_main_scale", 1.0) : 1.0));
+                        float mx = (float) (x + w - 44 + (vmOn ? cfg.getDouble("vm_main_x", 0.0) : 0.0) * 46.0) + bobX;
+                        float my = (float) (y + h - 30 - (vmOn ? cfg.getDouble("vm_main_y", 0.0) : 0.0) * 36.0) + bobY;
+                        curDrawG.pose().pushMatrix();
+                        curDrawG.pose().translate(mx, my);
+                        curDrawG.pose().scale(1.75F * mSc, 1.75F * mSc);
+                        curDrawG.item(mainItem, -8, -8);
+                        curDrawG.pose().popMatrix();
 
-                    float oSc = (float) Math.max(0.25, Math.min(1.80, (vmOn ? cfg.getDouble("vm_off_scale", 1.0) : 1.0) * (smTotem ? cfg.getDouble("pvp_small_totem_scale", 0.60) : 1.0)));
-                    double tyOff = smTotem ? cfg.getDouble("pvp_small_totem_y", -0.12) : 0.0;
-                    float ox = (float) (x + 42 + (vmOn ? cfg.getDouble("vm_off_x", 0.0) : 0.0) * 44.0);
-                    float oy = (float) (y + h - 28 - ((vmOn ? cfg.getDouble("vm_off_y", 0.0) : 0.0) + tyOff) * 34.0);
-                    curDrawG.pose().pushMatrix();
-                    curDrawG.pose().translate(ox, oy);
-                    curDrawG.pose().scale(1.55F * oSc, 1.55F * oSc);
-                    curDrawG.item(offItem, -8, -8);
-                    curDrawG.pose().popMatrix();
-                    return true;
-                }
+                        float oSc = (float) Math.max(0.25, Math.min(1.80, (vmOn ? cfg.getDouble("vm_off_scale", 1.0) : 1.0) * (smTotem ? cfg.getDouble("pvp_small_totem_scale", 0.60) : 1.0)));
+                        double tyOff = smTotem ? cfg.getDouble("pvp_small_totem_y", -0.12) : 0.0;
+                        float ox = (float) (x + 44 + (vmOn ? cfg.getDouble("vm_off_x", 0.0) : 0.0) * 46.0) - bobX;
+                        float oy = (float) (y + h - 28 - ((vmOn ? cfg.getDouble("vm_off_y", 0.0) : 0.0) + tyOff) * 36.0) + bobY;
+                        curDrawG.pose().pushMatrix();
+                        curDrawG.pose().translate(ox, oy);
+                        curDrawG.pose().scale(1.65F * oSc, 1.65F * oSc);
+                        curDrawG.item(offItem, -8, -8);
+                        curDrawG.pose().popMatrix();
+                        return true;
+                    }
 
-                if ("low_shield".equals(kind)) {
-                    boolean en = cfg.getBool("pvp_low_shield", false);
-                    boolean rpBlocks = ResourcePackHelper.hasCustomShield() && !cfg.getBool("pvp_low_shield_override_rp", true);
-                    boolean applyLow = en && !rpBlocks;
-                    float sc = (float) (applyLow ? Math.max(0.4, Math.min(1.2, cfg.getDouble("pvp_low_shield_scale", 0.85))) : 1.0);
-                    double yOff = applyLow ? cfg.getDouble("pvp_low_shield_y", -0.22) : 0.0;
-                    double xOff = applyLow ? cfg.getDouble("pvp_low_shield_x", 0.0) : 0.0;
-                    float sx = (float) (x + 46 + xOff * 48.0);
-                    float sy = (float) (y + h - 24 - yOff * 38.0);
-                    curDrawG.pose().pushMatrix();
-                    curDrawG.pose().translate(sx, sy);
-                    curDrawG.pose().scale(1.8F * sc, 1.8F * sc);
-                    curDrawG.item(new ItemStack(Items.SHIELD), -8, -8);
-                    curDrawG.pose().popMatrix();
-                    String lbl = rpBlocks ? "RP Active" : (Math.round(sc * 100) + "%");
-                    text(lbl, x + w - textWidth(lbl) - 8, y + h / 2 - 4, rpBlocks ? 0xFF6EE7B7 : 0xFFD4D4D8, true);
-                    return true;
-                }
+                    if ("low_shield".equals(kind)) {
+                        boolean en = cfg.getBool("pvp_low_shield", false);
+                        boolean rpBlocks = ResourcePackHelper.hasCustomShield() && !cfg.getBool("pvp_low_shield_override_rp", true);
+                        boolean applyLow = en && !rpBlocks;
+                        float sc = (float) (applyLow ? Math.max(0.4, Math.min(1.2, cfg.getDouble("pvp_low_shield_scale", 0.85))) : 1.0);
+                        double yOff = applyLow ? cfg.getDouble("pvp_low_shield_y", -0.22) : 0.0;
+                        double xOff = applyLow ? cfg.getDouble("pvp_low_shield_x", 0.0) : 0.0;
+                        float sx = (float) (x + 48 + xOff * 48.0);
+                        float sy = (float) (y + h - 24 - yOff * 38.0);
+                        curDrawG.pose().pushMatrix();
+                        curDrawG.pose().translate(sx, sy);
+                        curDrawG.pose().scale(1.85F * sc, 1.85F * sc);
+                        curDrawG.item(new ItemStack(Items.SHIELD), -8, -8);
+                        curDrawG.pose().popMatrix();
+                        String lbl = rpBlocks ? "RP Active" : (Math.round(sc * 100) + "%");
+                        text(lbl, x + w - textWidth(lbl) - 8, y + h / 2 - 4, rpBlocks ? 0xFF6EE7B7 : 0xFFD4D4D8, true);
+                        return true;
+                    }
 
-                if ("low_fire".equals(kind)) {
-                    String curFirePack = ResourcePackHelper.getFireSourcePackId();
-                    if (!curFirePack.equals(cachedFirePackId)) {
-                        cachedFirePackId = curFirePack;
-                        try {
-                            var res = mc.getResourceManager().getResource(FIRE_PREVIEW_TEX);
-                            if (res.isPresent()) {
-                                try (var is = res.get().open(); NativeImage ni = NativeImage.read(is)) {
-                                    fireTexW = Math.max(1, ni.getWidth());
-                                    fireTexH = Math.max(fireTexW, ni.getHeight());
+                    if ("low_fire".equals(kind)) {
+                        String curFirePack = ResourcePackHelper.getFireSourcePackId();
+                        if (!curFirePack.equals(cachedFirePackId)) {
+                            cachedFirePackId = curFirePack;
+                            try {
+                                var res = mc.getResourceManager().getResource(FIRE_PREVIEW_TEX);
+                                if (res.isPresent()) {
+                                    try (var is = res.get().open(); NativeImage ni = NativeImage.read(is)) {
+                                        fireTexW = Math.max(1, ni.getWidth());
+                                        fireTexH = Math.max(fireTexW, ni.getHeight());
+                                    }
                                 }
-                            }
-                        } catch (Throwable ignored) {}
+                            } catch (Throwable ignored) {}
+                        }
+                        boolean en = cfg.getBool("pvp_low_fire", true);
+                        boolean rpBlocks = ResourcePackHelper.hasCustomFire() && !cfg.getBool("pvp_low_fire_override_rp", true);
+                        boolean applyLow = en && !rpBlocks;
+                        double offset = applyLow ? cfg.getDouble("pvp_low_fire_offset", -0.32) : 0.0;
+                        int fh = Math.max(4, Math.min(h, (int) Math.round(h * (0.72 + offset))));
+                        int frames = Math.max(1, fireTexH / fireTexW);
+                        int frame = (int) ((System.currentTimeMillis() / 65L) % frames);
+                        float v0 = frame * fireTexW;
+                        int tileW = Math.max(24, h);
+                        for (int tx = x; tx < x + w; tx += tileW) {
+                            int dw = Math.min(tileW, (x + w) - tx);
+                            curDrawG.blit(GuiPipeline.TEXTURED, FIRE_PREVIEW_TEX, tx, y + h - fh, 0.0F, v0, dw, fh, fireTexW, fireTexW, fireTexW, fireTexH, 0xE6FFFFFF);
+                        }
+                        String pctTxt = rpBlocks ? "Using Resource Pack Fire" : ("Covered: " + Math.round((fh / (float) h) * 100) + "%");
+                        text(pctTxt, x + 8, y + 6, rpBlocks ? 0xFF6EE7B7 : 0xFFFFFFFF, true);
+                        return true;
                     }
-                    boolean en = cfg.getBool("pvp_low_fire", true);
-                    boolean rpBlocks = ResourcePackHelper.hasCustomFire() && !cfg.getBool("pvp_low_fire_override_rp", true);
-                    boolean applyLow = en && !rpBlocks;
-                    double offset = applyLow ? cfg.getDouble("pvp_low_fire_offset", -0.32) : 0.0;
-                    int fh = Math.max(4, Math.min(h, (int) Math.round(h * (0.72 + offset))));
-                    int frames = Math.max(1, fireTexH / fireTexW);
-                    int frame = (int) ((System.currentTimeMillis() / 65L) % frames);
-                    float v0 = frame * fireTexW;
-                    int tileW = Math.max(24, h);
-                    for (int tx = x; tx < x + w; tx += tileW) {
-                        int dw = Math.min(tileW, (x + w) - tx);
-                        curDrawG.blit(GuiPipeline.TEXTURED, FIRE_PREVIEW_TEX, tx, y + h - fh, 0.0F, v0, dw, fh, fireTexW, fireTexW, fireTexW, fireTexH, 0xE6FFFFFF);
-                    }
-                    String pctTxt = rpBlocks ? "Using Resource Pack Fire" : ("Covered: " + Math.round((fh / (float) h) * 100) + "%");
-                    text(pctTxt, x + 8, y + 6, rpBlocks ? 0xFF6EE7B7 : 0xFFFFFFFF, true);
-                    return true;
+                    return false;
+                } finally {
+                    curDrawG.disableScissor();
                 }
-                return false;
             }
             @Override public boolean supportsPotionIcons() { return true; }
             @Override public void drawPotionIcon(int effectIndex, int x, int y, int size) {
@@ -968,6 +1127,7 @@ public final class McBridge {
             @Override public long dayCount() { return mc.level != null ? mc.level.getOverworldClockTime() / 24000L : 0L; }
             @Override public long worldTime() { return mc.level != null ? mc.level.getOverworldClockTime() : 6000L; }
             @Override public String heldToolDurability() { return cHeldDur; }
+            @Override public String heldItemName() { return (mc.player != null && !mc.player.getMainHandItem().isEmpty()) ? mc.player.getMainHandItem().getHoverName().getString() : ""; }
             @Override public String offhandDurability() { return cOffDur; }
             @Override public String[] armorSlotReadouts() { return cArmorSlots; }
             @Override public String armorStatus() { return cArmorStr; }
