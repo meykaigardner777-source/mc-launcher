@@ -34,7 +34,7 @@ public class HudEditorScreen extends Screen {
         if (mc.level == null) {
             AetheriaScreenHelper.drawBackdrop(g, mc, this.width, this.height, mx, my);
         }
-        editor.setShiftHeld(InputConstants.isKeyDown(mc.getWindow(), InputConstants.KEY_LSHIFT) || InputConstants.isKeyDown(mc.getWindow(), InputConstants.KEY_RSHIFT));
+        editor.setShiftHeld(InputConstants.isKeyDown(InputConstants.KEY_LSHIFT) || InputConstants.isKeyDown(InputConstants.KEY_RSHIFT));
         editor.render(McBridge.draw(g, mc), McBridge.data(mc), this.width, this.height, mx, my);
     }
     @Override public boolean mouseClicked(MouseButtonEvent event, boolean dbl) {
@@ -53,7 +53,7 @@ public class HudEditorScreen extends Screen {
     @Override public boolean mouseScrolled(double mx, double my, double sx, double sy) { return editor.mouseScrolled(sy) || super.mouseScrolled(mx, my, sx, sy); }
     @Override public boolean keyPressed(KeyEvent event) {
         Minecraft mc = Minecraft.getInstance();
-        boolean ctrl = InputConstants.isKeyDown(mc.getWindow(), InputConstants.KEY_LCONTROL) || InputConstants.isKeyDown(mc.getWindow(), InputConstants.KEY_RCONTROL);
+        boolean ctrl = InputConstants.isKeyDown(InputConstants.KEY_LCONTROL) || InputConstants.isKeyDown(InputConstants.KEY_RCONTROL);
         if (editor.keyPressed(event.key(), ctrl, this.width, this.height)) return true;
         if (event.key() == InputConstants.KEY_ESCAPE && parent != null) {
             returnToParent(mc);

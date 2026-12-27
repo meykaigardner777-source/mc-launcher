@@ -3,7 +3,13 @@ package dev.aetheria.client.mixin;
 import dev.aetheria.client.common.ClientState;
 import net.minecraft.client.multiplayer.MultiPlayerGameMode;
 import net.minecraft.core.BlockPos;
+import net.minecraft.client.Minecraft;
 import net.minecraft.core.Direction;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
@@ -30,5 +36,19 @@ public class MultiPlayerGameModeMixin {
     @Inject(method = "stopDestroyBlock", at = @At("HEAD"), require = 0)
     private void aetheria$onStopBreak(CallbackInfo ci) {
         ClientState.setBlockBreak(false, 0, 0, 0, 0.0F);
+    }
+
+    @Inject(method = "attack", at = @At("HEAD"), require = 0)
+    private void aetheria$onAttackEntity(Player player, Entity target, CallbackInfo ci) {
+        if (player == Minecraft.getInstance().player && target != null) {
+            Vec3 eye = player.getEyePosition(1.0F);
+            AABB bb = target.getBoundingBox();
+            double cx = Math.max(bb.minX, Math.min(eye.x, bb.maxX));
+            double cy = Math.max(bb.minY, Math.min(eye.y, bb.maxY));
+            double cz = Math.max(bb.minZ, Math.min(eye.z, bb.maxZ));
+            double dist = Math.sqrt((eye.x - cx) * (eye.x - cx) + (eye.y - cy) * (eye.y - cy) + (eye.z - cz) * (eye.z - cz));
+            ClientState.recordAttack(dist);
+            if (target instanceof LivingEntity le) ClientState.setLastAttackedEntity(le.getId());
+        }
     }
 }

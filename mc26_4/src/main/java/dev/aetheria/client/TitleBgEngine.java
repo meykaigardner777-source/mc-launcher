@@ -71,7 +71,6 @@ public final class TitleBgEngine {
         transFovOffset = Math.max(-18.0F, Math.min(18.0F, transFovOffset + fovImpulse));
     }
 
-    private static void ensureTex(Minecraft mc) {}
 
     private static boolean isCubemapStyle(String st) {
         return "mc_panorama".equals(st) || "3d_overworld".equals(st) || "3d_nether".equals(st)
@@ -197,7 +196,6 @@ public final class TitleBgEngine {
     public static boolean draw(GuiGraphicsExtractor g, Minecraft mc, String style, int sw, int sh,
                                float parX, float parY, int accent, double speed, double blur, double dim, String panoPreset) {
         if (g == null || mc == null) return false;
-        ensureTex(mc);
         ClientConfig cfg = ClientConfig.get();
 
         long nowNs = System.nanoTime();
@@ -238,7 +236,7 @@ public final class TitleBgEngine {
                 title3dBaking = true;
                 BAKER.submit(() -> {
                     try {
-                        Map<Long, DioramaEngine.Chunk3D> built = MapEngine.buildTitleSeedScene(mc, dId, 260209L, 0, 0, 5);
+                        Map<Long, DioramaEngine.Chunk3D> built = MapEngine.buildTitleSeedScene(mc, dId, 260209L, 0, 0, 8);
                         synchronized (TITLE_3D_CACHE) { TITLE_3D_CACHE.put(dId, built); }
                         DioramaEngine.markDirty();
                     } finally { title3dBaking = false; }
@@ -246,9 +244,9 @@ public final class TitleBgEngine {
             }
             if (scene != null && !scene.isEmpty()) {
                 double yOrb = camYawDeg + smoothParX * 12.0;
-                double pOrb = Math.max(15.0, Math.min(48.0, 26.0 - smoothParY * 5.0));
+                double pOrb = Math.max(15.0, Math.min(48.0, 24.0 - smoothParY * 5.0));
                 int lMode = "night".equalsIgnoreCase(cfg.getString("bg_ow_time", "day")) ? 3 : ("sunset".equalsIgnoreCase(cfg.getString("bg_ow_time", "day")) ? 2 : 1);
-                DioramaEngine.drawScene(g, mc, 0, 0, sw, sh, scene, null, dId, 8.0, 70.0, 8.0, yOrb, pOrb, 48.0, 60.0, lMode, true, (float) (yOrb + 180.0));
+                DioramaEngine.drawScene(g, mc, 0, 0, sw, sh, scene, null, dId, 8.0, 72.0, 8.0, yOrb, pOrb, 54.0, 62.0, lMode, true, (float) (yOrb + 180.0));
                 if (dim > 0.01) g.fill(0, 0, sw, sh, ClientState.withAlpha(0xFF000000, (int) Math.round(dim * 255.0)));
                 return true;
             }
@@ -571,7 +569,7 @@ public final class TitleBgEngine {
         }
 
         double fogT = Math.min(1.0, (1.0 - Math.exp(-hitT * (0.012 + fogAmt * 0.025))) * (0.65 + fogAmt * 0.35));
-        return packRgb(lerpD(br, sr, fogT), lerpD(bg, sg, fogT), lerpD(bb, bb == sb ? sb : sb, fogT));
+        return packRgb(lerpD(br, sr, fogT), lerpD(bg, sg, fogT), lerpD(bb, sb, fogT));
     }
 
     private static int owTerrainHeight(int bx, int bz) {

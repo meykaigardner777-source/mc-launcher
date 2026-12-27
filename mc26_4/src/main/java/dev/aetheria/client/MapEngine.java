@@ -27,12 +27,13 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunk;
-import net.minecraft.world.level.levelgen.DensityFunction;
 import net.minecraft.world.level.levelgen.LegacyRandomSource;
 import net.minecraft.world.level.levelgen.WorldgenRandom;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.levelgen.NoiseGeneratorSettings;
 import net.minecraft.world.level.levelgen.RandomState;
+import net.minecraft.world.level.levelgen.densityfunction.DensityFunction;
+import net.minecraft.world.level.levelgen.densityfunction.SamplerContext;
 import net.minecraft.world.level.levelgen.synth.NormalNoise;
 import net.minecraft.world.level.material.MapColor;
 
@@ -152,9 +153,6 @@ public final class MapEngine {
         }
     }
 
-    private static void ensureMiniTex(Minecraft mc) {}
-
-    private static void ensureWorldTex(Minecraft mc) {}
 
     public static void tick(Minecraft mc) {
         if (mc == null || mc.player == null || mc.level == null) return;
@@ -414,7 +412,7 @@ public final class MapEngine {
                 Long rm = it.next(); it.remove(); CHUNK_HEIGHTS.remove(rm);
             }
         }
-        if (CHUNK_3D_CACHE.size() > 8500) {
+        if (CHUNK_3D_CACHE.size() > 14000) {
             Iterator<Long> it = CHUNK_3D_CACHE.keySet().iterator();
             for (int k = 0; k < 600 && it.hasNext(); k++) { it.next(); it.remove(); }
         }
@@ -461,7 +459,7 @@ public final class MapEngine {
         String dim = mc.level.dimension().identifier().toString();
         boolean isNether = "minecraft:the_nether".equals(dim);
         int py = mc.player != null ? mc.player.blockPosition().getY() : 64;
-        int effRad = Math.min(16, rad);
+        int effRad = Math.min(24, rad);
         for (int r = 0; r <= effRad; r++) {
             for (int dx = -r; dx <= r; dx++) {
                 for (int dz = -r; dz <= r; dz++) {
@@ -777,28 +775,34 @@ public final class MapEngine {
         return null;
     }
 
+    @FunctionalInterface
+    private interface QuartBiomeLookup {
+        Holder<Biome> get(int qx, int qy, int qz);
+    }
+
     private static final class SeedSampler {
-        final BiomeSource source;
+        final QuartBiomeLookup biomeLookup;
         final Climate.Sampler climate;
+        final RandomState randomState;
         final DensityFunction finalDensity;
         final String dim;
-        SeedSampler(BiomeSource source, Climate.Sampler climate, DensityFunction finalDensity, String dim) {
-            this.source = source; this.climate = climate; this.finalDensity = finalDensity; this.dim = dim;
+        SeedSampler(QuartBiomeLookup biomeLookup, Climate.Sampler climate, RandomState randomState, DensityFunction finalDensity, String dim) {
+            this.biomeLookup = biomeLookup; this.climate = climate; this.randomState = randomState; this.finalDensity = finalDensity; this.dim = dim;
         }
         String getBiomeAt(int wx, int wy, int wz) {
             try {
-                Holder<Biome> b = source.getNoiseBiome(wx >> 2, wy >> 2, wz >> 2, climate);
+                Holder<Biome> b = biomeLookup.get(wx >> 2, wy >> 2, wz >> 2);
                 return b.unwrapKey().map(k -> k.identifier().getPath()).orElse("");
             } catch (Throwable t) { return ""; }
         }
         double sampleDensity(int wx, int wy, int wz) {
-            try { return finalDensity.compute(new DensityFunction.SinglePointContext(wx, wy, wz)); }
+            try { return randomState.sampleBlockValueUncached(finalDensity, wx, wy, wz); }
             catch (Throwable t) { return -1.0; }
         }
         int sampleWorldColor(int wx, int wz) {
             try {
                 int y = "minecraft:the_nether".equals(dim) ? 64 : 72;
-                Holder<Biome> b = source.getNoiseBiome(wx >> 2, y >> 2, wz >> 2, climate);
+                Holder<Biome> b = biomeLookup.get(wx >> 2, y >> 2, wz >> 2);
                 String name = b.unwrapKey().map(k -> k.identifier().getPath()).orElse("");
                 int base = biomeToMapColor(name, dim);
                 Climate.TargetPoint tp = climate.sample(wx >> 2, y >> 2, wz >> 2);
@@ -849,21 +853,28 @@ public final class MapEngine {
         if (provider == null) return null;
         try {
             HolderGetter<NoiseGeneratorSettings> noiseSettingsGetter = provider.lookupOrThrow(Registries.NOISE_SETTINGS);
-            HolderGetter<NormalNoise.NoiseParameters> noiseParams = provider.lookupOrThrow(Registries.NOISE);
+            HolderGetter<NormalNoise> noiseParams = provider.lookupOrThrow(Registries.NOISE);
+            SamplerContext ctx = SamplerContext.builder().build();
             if ("minecraft:overworld".equals(dim)) {
                 NoiseGeneratorSettings settings = noiseSettingsGetter.getOrThrow(NoiseGeneratorSettings.OVERWORLD).value();
-                RandomState rs = RandomState.create(settings, noiseParams, seed);
+                RandomState rs = RandomState.create(noiseParams, seed, settings);
+                Climate.Sampler climate = rs.createClimateSampler(ctx);
                 HolderGetter<MultiNoiseBiomeSourceParameterList> pList = provider.lookupOrThrow(Registries.MULTI_NOISE_BIOME_SOURCE_PARAMETER_LIST);
-                return new SeedSampler(MultiNoiseBiomeSource.createFromPreset(pList.getOrThrow(MultiNoiseBiomeSourceParameterLists.OVERWORLD)), rs.sampler(), rs.router().finalDensity(), dim);
+                var resolver = MultiNoiseBiomeSource.createFromPreset(pList.getOrThrow(MultiNoiseBiomeSourceParameterLists.OVERWORLD)).createResolver(climate);
+                return new SeedSampler(resolver::getNoiseBiome, climate, rs, settings.noiseRouter().finalDensity(), dim);
             } else if ("minecraft:the_nether".equals(dim)) {
                 NoiseGeneratorSettings settings = noiseSettingsGetter.getOrThrow(NoiseGeneratorSettings.NETHER).value();
-                RandomState rs = RandomState.create(settings, noiseParams, seed);
+                RandomState rs = RandomState.create(noiseParams, seed, settings);
+                Climate.Sampler climate = rs.createClimateSampler(ctx);
                 HolderGetter<MultiNoiseBiomeSourceParameterList> pList = provider.lookupOrThrow(Registries.MULTI_NOISE_BIOME_SOURCE_PARAMETER_LIST);
-                return new SeedSampler(MultiNoiseBiomeSource.createFromPreset(pList.getOrThrow(MultiNoiseBiomeSourceParameterLists.NETHER)), rs.sampler(), rs.router().finalDensity(), dim);
+                var resolver = MultiNoiseBiomeSource.createFromPreset(pList.getOrThrow(MultiNoiseBiomeSourceParameterLists.NETHER)).createResolver(climate);
+                return new SeedSampler(resolver::getNoiseBiome, climate, rs, settings.noiseRouter().finalDensity(), dim);
             } else if ("minecraft:the_end".equals(dim)) {
                 NoiseGeneratorSettings settings = noiseSettingsGetter.getOrThrow(NoiseGeneratorSettings.END).value();
-                RandomState rs = RandomState.create(settings, noiseParams, seed);
-                return new SeedSampler(TheEndBiomeSource.create(provider.lookupOrThrow(Registries.BIOME)), rs.sampler(), rs.router().finalDensity(), dim);
+                RandomState rs = RandomState.create(noiseParams, seed, settings);
+                Climate.Sampler climate = rs.createClimateSampler(ctx);
+                var resolver = TheEndBiomeSource.create(provider.lookupOrThrow(Registries.BIOME)).createResolver(climate);
+                return new SeedSampler(resolver::getNoiseBiome, climate, rs, settings.noiseRouter().finalDensity(), dim);
             }
         } catch (Throwable ignored) {}
         return null;
@@ -1232,7 +1243,7 @@ public final class MapEngine {
 
     public static void drawMinimap(GuiGraphicsExtractor g, Minecraft mc, int x, int y, int size, boolean circle, double zoom) {
         if (g == null || mc == null || mc.player == null || mc.level == null) return;
-        ensureContext(mc); ensureMiniTex(mc);
+        ensureContext(mc);
         double px = mc.player.getX(), pz = mc.player.getZ(); float yaw = mc.player.getYRot();
         int pcx = ((int) Math.floor(px)) >> 4, pcz = ((int) Math.floor(pz)) >> 4;
         String dim = mc.level.dimension().identifier().toString();
@@ -1309,7 +1320,7 @@ public final class MapEngine {
 
     public static void drawWorldMap(GuiGraphicsExtractor g, Minecraft mc, int x, int y, int w, int h, double centerX, double centerZ, double blocksPerPx) {
         if (g == null || mc == null || mc.level == null) return;
-        ensureContext(mc); ensureWorldTex(mc);
+        ensureContext(mc);
         int centerCx = ((int) Math.floor(centerX)) >> 4, centerCz = ((int) Math.floor(centerZ)) >> 4;
         String dim = mc.level.dimension().identifier().toString(), wKey = McBridge.data(mc).worldKey();
         int neededChunkRad = Math.max(112, Math.min(360, (int) Math.ceil((Math.max(w, h) * blocksPerPx) / 32.0) + 24));

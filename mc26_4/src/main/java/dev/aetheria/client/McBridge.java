@@ -30,6 +30,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.*;
+import net.minecraft.world.phys.shapes.VoxelShape;
 import net.minecraft.world.scores.*;
 
 import java.lang.reflect.Constructor;
@@ -65,7 +66,52 @@ public final class McBridge {
     private static volatile long lastFrameGizmoNs = 0L;
 
 
+        private static boolean paperdollChecked = false;
+    private static Method paperdollMethod = null;
+    private static int paperdollParamCount = 0;
+
     private McBridge() {}
+
+    private static void extractPaperdollCompat(GuiGraphicsExtractor g, int x1, int y1, int x2, int y2, int size, float mouseX, float mouseY, net.minecraft.client.player.LocalPlayer player) {
+        if (g == null || player == null) return;
+        if (!paperdollChecked) {
+            paperdollChecked = true;
+            for (String clsName : new String[]{
+                "net.minecraft.client.gui.screens.social.EntityPortraitWidget",
+                "net.minecraft.client.gui.screens.inventory.InventoryScreen"
+            }) {
+                try {
+                    Class<?> cls = Class.forName(clsName);
+                    for (Method m : cls.getMethods()) {
+                        if ("extractEntityInInventoryFollowsMouse".equals(m.getName())) {
+                            paperdollMethod = m;
+                            paperdollParamCount = m.getParameterCount();
+                            break;
+                        }
+                    }
+                    if (paperdollMethod != null) break;
+                } catch (Throwable ignored) {}
+            }
+        }
+        if (paperdollMethod != null) {
+            try {
+                if (paperdollParamCount == 8) {
+                    paperdollMethod.invoke(null, g, x1, y1, x2, y2, Float.valueOf(mouseX), Float.valueOf(mouseY), player);
+                    return;
+                } else if (paperdollParamCount == 10) {
+                    paperdollMethod.invoke(null, g, x1, y1, x2, y2, Integer.valueOf(size), Float.valueOf(0.0625F), Float.valueOf(mouseX), Float.valueOf(mouseY), player);
+                    return;
+                } else if (paperdollParamCount == 9) {
+                    paperdollMethod.invoke(null, g, x1, y1, x2, y2, Integer.valueOf(size), Float.valueOf(mouseX), Float.valueOf(mouseY), player);
+                    return;
+                }
+            } catch (Throwable ignored) {}
+        }
+        Minecraft mc = Minecraft.getInstance();
+        String name = mc.getUser() != null ? mc.getUser().getName() : player.getName().getString();
+        String uuid = mc.getUser() != null && mc.getUser().getProfileId() != null ? mc.getUser().getProfileId().toString() : player.getUUID().toString();
+        PlayerHeadCache.drawCompositeBody(g, mc, name, uuid, x1 + Math.max(0, (x2 - x1 - size) / 2), y1 + 4, Math.max(16, y2 - y1 - 8));
+    }
 
     private static void regAaTex(Minecraft mc, Identifier id, String name, NativeImage img) {
         try (img) { AetheriaTextures.replace(mc, id, name, img, true, null); }
@@ -1194,7 +1240,15 @@ public final class McBridge {
             @Override public boolean isMoveD() { return mc.options != null && mc.options.keyRight.isDown(); }
             @Override public boolean isJumpDown() { return mc.options != null && mc.options.keyJump.isDown(); }
             @Override public boolean targetPlayerInView(double range) { return targetInView(mc, range, true); }
-            @Override public boolean targetEntityInView(double range) { return targetInView(mc, range, false); }
+                        @Override public boolean targetEntityInView(double range) { return targetInView(mc, range, false); }
+            @Override public double targetEntityDistance(double maxRange) {
+                if (mc.player == null) return -1.0;
+                if (mc.hitResult instanceof EntityHitResult ehr && ehr.getEntity() != null && ehr.getEntity() != mc.player) {
+                    double d = mc.player.getEyePosition(1.0F).distanceTo(ehr.getLocation());
+                    if (d <= maxRange) return d;
+                }
+                return -1.0;
+            }
             @Override public double posX() { return mc.player != null ? mc.player.getX() : 0.0; }
             @Override public double posY() { return mc.player != null ? mc.player.getY() : 64.0; }
             @Override public double posZ() { return mc.player != null ? mc.player.getZ() : 0.0; }

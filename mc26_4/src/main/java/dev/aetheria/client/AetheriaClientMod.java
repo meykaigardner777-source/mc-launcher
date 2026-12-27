@@ -77,7 +77,7 @@ public class AetheriaClientMod implements ClientModInitializer {
 
     private static boolean isKeyHeld(Minecraft mc, String optName, int fallback) {
         int code = ClientState.nameToGlfwKey(optName, fallback);
-        return code > 0 && InputConstants.isKeyDown(mc.getWindow(), code);
+        return code > 0 && InputConstants.isKeyDown(code);
     }
 
     public static void onClientTick(Minecraft mc) {

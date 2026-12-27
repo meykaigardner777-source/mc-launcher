@@ -611,6 +611,12 @@ public class ClientConfig {
         setDefaultOpt("reach_live_hover", Boolean.TRUE);
         setDefaultOpt("reach_compact", Boolean.FALSE);
         setDefaultOpt("reach_timeout_sec", Double.valueOf(5.0));
+        setDefaultOpt("pvp_totem_part_hide", Boolean.FALSE);
+        setDefaultOpt("pvp_totem_part_scale", Double.valueOf(1.0));
+        setDefaultOpt("pvp_totem_part_amount", Double.valueOf(1.0));
+        setDefaultOpt("reach_live_hover", Boolean.TRUE);
+        setDefaultOpt("reach_compact", Boolean.FALSE);
+        setDefaultOpt("reach_timeout_sec", Double.valueOf(5.0));
     }
 
     private void add(String id, String label, String cat, String optId, boolean en, double x, double y, String anc, String desc) {

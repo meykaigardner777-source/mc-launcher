@@ -333,7 +333,7 @@ public final class AetheriaIcons {
         if ("fullbright".equals(id) || "gamma_level".equals(id) || "world_env".equals(id) || "skybox".equals(id)) return ICON_SUN;
         if ("hurtcam".equals(id) || "view_bobbing".equals(id) || "low_hp_vignette".equals(id)) return ICON_PULSE;
         if ("low_fire".equals(id) || "particles".equals(id)) return ICON_FLAME;
-        if ("low_shield".equals(id) || "shield_cd".equals(id) || "armor".equals(id)) return ICON_SHIELD;
+        if ("totem_mod".equals(id)) return ICON_SPARKLE;
         if ("viewmodel".equals(id) || "paperdoll".equals(id)) return ICON_PLAYER;
         if ("hit_color".equals(id) || "hitboxes".equals(id) || "block_outline".equals(id)) return ICON_CUBE;
         if ("block_break".equals(id) || "waila_block".equals(id) || "durability".equals(id)) return ICON_BREAK;

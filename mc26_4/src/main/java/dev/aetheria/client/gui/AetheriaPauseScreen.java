@@ -62,7 +62,7 @@ public class AetheriaPauseScreen extends Screen {
             @Override public void openHudEditor() { mc.gui.setScreen(new HudEditorScreen()); }
             @Override public void openWorldMap() { mc.gui.setScreen(new WorldMapScreen()); }
             @Override public void openWaypoints() { mc.gui.setScreen(new ModMenuScreen(null, "waypoints")); }
-            @Override public void openOptions() { if (dev.aetheria.client.common.ClientConfig.get().getBool("ui_custom_options", true)) mc.gui.setScreen(new AetheriaOptionsScreen(AetheriaPauseScreen.this)); else { AetheriaOptionsScreen.bypassOnce = true; mc.gui.setScreen(new OptionsScreen(AetheriaPauseScreen.this, mc.options, false)); } }
+            @Override public void openOptions() { if (dev.aetheria.client.common.ClientConfig.get().getBool("ui_custom_options", true)) mc.gui.setScreen(new AetheriaOptionsScreen(AetheriaPauseScreen.this)); else { AetheriaOptionsScreen.bypassOnce = true; mc.gui.setScreen(new OptionsScreen(AetheriaPauseScreen.this, mc.options)); } }
             @Override public void openVideoSettings() {
                 dev.aetheria.client.common.ClientConfig cfg = dev.aetheria.client.common.ClientConfig.get();
                 if (cfg.getBool("ui_video_prefer_sodium", false) && AetheriaScreenHelper.isSodiumLoaded()) { Screen s = AetheriaScreenHelper.createSodiumVideoScreen(AetheriaPauseScreen.this); if (s != null) { mc.gui.setScreen(s); return; } }
@@ -70,29 +70,29 @@ public class AetheriaPauseScreen extends Screen {
                 AetheriaVideoSettingsScreen.bypassOnce = true;
                 Screen s = AetheriaScreenHelper.createSodiumVideoScreen(AetheriaPauseScreen.this);
                 if (s == null) s = openReflectiveScreen(mc, "net.minecraft.client.gui.screens.options.VideoSettingsScreen");
-                mc.gui.setScreen(s != null ? s : new OptionsScreen(AetheriaPauseScreen.this, mc.options, false));
+                mc.gui.setScreen(s != null ? s : new OptionsScreen(AetheriaPauseScreen.this, mc.options));
             }
             @Override public void openSoundSettings() {
                 if (dev.aetheria.client.common.ClientConfig.get().getBool("ui_custom_sound", true)) { mc.gui.setScreen(new AetheriaSoundScreen(AetheriaPauseScreen.this)); return; }
                 AetheriaSoundScreen.bypassOnce = true;
                 Screen s = openReflectiveScreen(mc, "net.minecraft.client.gui.screens.options.SoundOptionsScreen");
-                mc.gui.setScreen(s != null ? s : new OptionsScreen(AetheriaPauseScreen.this, mc.options, false));
+                mc.gui.setScreen(s != null ? s : new OptionsScreen(AetheriaPauseScreen.this, mc.options));
             }
             @Override public void openControls() {
                 if (dev.aetheria.client.common.ClientConfig.get().getBool("ui_custom_controls", true)) { mc.gui.setScreen(new AetheriaControlsScreen(AetheriaPauseScreen.this)); return; }
                 AetheriaControlsScreen.bypassOnce = true;
                 Screen s = openReflectiveScreen(mc, "net.minecraft.client.gui.screens.options.controls.ControlsScreen", "net.minecraft.client.gui.screens.options.controls.KeyBindsScreen");
-                mc.gui.setScreen(s != null ? s : new OptionsScreen(AetheriaPauseScreen.this, mc.options, false));
+                mc.gui.setScreen(s != null ? s : new OptionsScreen(AetheriaPauseScreen.this, mc.options));
             }
             @Override public void openLanguage() {
                 Screen s = openReflectiveScreen(mc, "net.minecraft.client.gui.screens.options.LanguageSelectScreen");
-                mc.gui.setScreen(s != null ? s : new OptionsScreen(AetheriaPauseScreen.this, mc.options, false));
+                mc.gui.setScreen(s != null ? s : new OptionsScreen(AetheriaPauseScreen.this, mc.options));
             }
             @Override public void openSkinCustomization() {
                 if (dev.aetheria.client.common.ClientConfig.get().getBool("ui_custom_skin", true)) { mc.gui.setScreen(new AetheriaSkinScreen(AetheriaPauseScreen.this)); return; }
                 AetheriaSkinScreen.bypassOnce = true;
                 Screen s = openReflectiveScreen(mc, "net.minecraft.client.gui.screens.options.SkinCustomizationScreen");
-                mc.gui.setScreen(s != null ? s : new OptionsScreen(AetheriaPauseScreen.this, mc.options, false));
+                mc.gui.setScreen(s != null ? s : new OptionsScreen(AetheriaPauseScreen.this, mc.options));
             }
             @Override public void openResourcePacks() {
                 try {
@@ -229,7 +229,7 @@ public class AetheriaPauseScreen extends Screen {
 
     @Override public boolean keyPressed(KeyEvent event) {
         Minecraft mc = Minecraft.getInstance();
-        boolean ctrl = InputConstants.isKeyDown(mc.getWindow(), InputConstants.KEY_LCONTROL) || InputConstants.isKeyDown(mc.getWindow(), InputConstants.KEY_RCONTROL);
+        boolean ctrl = InputConstants.isKeyDown(InputConstants.KEY_LCONTROL) || InputConstants.isKeyDown(InputConstants.KEY_RCONTROL);
         if (pauseUi.keyPressedCode(event.key(), ctrl, McBridge.draw(null, mc), actions(mc))) return true;
         if (event.key() == InputConstants.KEY_ESCAPE) {
             mc.gui.setScreen(editorMode ? (mc.level != null ? new AetheriaPauseScreen(false) : new ModMenuScreen(null, "pause_screen")) : null);

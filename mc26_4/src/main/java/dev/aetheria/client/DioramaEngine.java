@@ -231,11 +231,19 @@ public final class DioramaEngine {
         } catch (Throwable ignored) { return null; }
     }
 
-    public static ChunkMesh buildChunkMesh(Chunk3D ch, int cx, int cz) {
-        return buildChunkMesh(ch, cx, cz, null, null, null, null);
+    private static int sampleTopAt(Chunk3D ch, Chunk3D chN, Chunk3D chS, Chunk3D chW, Chunk3D chE, int nx, int nz) {
+        if (nx >= 0 && nx < 16 && nz >= 0 && nz < 16) return ch.primaryTopY((nz << 4) | nx);
+        if (nz < 0 && nx >= 0 && nx < 16 && chN != null) return chN.primaryTopY(((16 + nz) << 4) | nx);
+        if (nz >= 16 && nx >= 0 && nx < 16 && chS != null) return chS.primaryTopY(((nz - 16) << 4) | nx);
+        if (nx < 0 && nz >= 0 && nz < 16 && chW != null) return chW.primaryTopY((nz << 4) | (16 + nx));
+        if (nx >= 16 && nz >= 0 && nz < 16 && chE != null) return chE.primaryTopY((nz << 4) | (nx - 16));
+        return Short.MIN_VALUE;
     }
 
-    public static ChunkMesh buildChunkMesh(Chunk3D ch, int cx, int cz, Chunk3D chN, Chunk3D chS, Chunk3D chW, Chunk3D chE) { return buildChunkMesh(ch, cx, cz, chN, chS, chW, chE, Integer.MAX_VALUE); }
+    public static ChunkMesh buildChunkMesh(Chunk3D ch, int cx, int cz, Chunk3D chN, Chunk3D chS, Chunk3D chW, Chunk3D chE) {
+        return buildChunkMesh(ch, cx, cz, chN, chS, chW, chE, Integer.MAX_VALUE);
+    }
+
     public static ChunkMesh buildChunkMesh(Chunk3D ch, int cx, int cz, Chunk3D chN, Chunk3D chS, Chunk3D chW, Chunk3D chE, int cutawayY) {
         int baseX = cx << 4, baseZ = cz << 4;
         int cap = 1600;
@@ -262,17 +270,17 @@ public final class DioramaEngine {
                         for (int ox = -1; ox <= 1; ox++) {
                             for (int oz = -1; oz <= 1; oz++) {
                                 if (ox == 0 && oz == 0) continue;
-                                int nx = lx + ox, nz = lz + oz;
-                                int nh = Short.MIN_VALUE;
-                                if (nx >= 0 && nx < 16 && nz >= 0 && nz < 16) nh = ch.primaryTopY((nz << 4) | nx);
-                                else if (nz < 0 && nx >= 0 && nx < 16 && chN != null) nh = chN.primaryTopY((15 << 4) | nx);
-                                else if (nz >= 16 && nx >= 0 && nx < 16 && chS != null) nh = chS.primaryTopY(nx);
-                                else if (nx < 0 && nz >= 0 && nz < 16 && chW != null) nh = chW.primaryTopY((nz << 4) | 15);
-                                else if (nx >= 16 && nz >= 0 && nz < 16 && chE != null) nh = chE.primaryTopY(nz << 4);
-                                if (nh > tY) ao -= 14;
+                                int nh = sampleTopAt(ch, chN, chS, chW, chE, lx + ox, lz + oz);
+                                if (nh > tY) ao -= 13;
                             }
                         }
-                        if (ao < 164) ao = 164;
+                        int sunShadow = 0;
+                        for (int s = 1; s <= 5; s++) {
+                            int shH = sampleTopAt(ch, chN, chS, chW, chE, lx + s, lz - s);
+                            if (shH > tY + s) sunShadow += (6 - s) * 8;
+                        }
+                        ao -= Math.min(72, sunShadow);
+                        if (ao < 124) ao = 124;
                     }
                     int packedLightAo = (blkL & 0xF) | (ao << 4);
 
@@ -284,7 +292,6 @@ public final class DioramaEngine {
                         putQuad(verts, meta, q++, wx, bY, wz, wx + 1, bY, wz, wx + 1, bY, wz + 1, wx, bY, wz + 1, mId, 1, tint, packedLightAo);
                     }
 
-                    // Watertight neighbor lookups across chunk borders
                     int nN = (lz > 0) ? Math.min(cutawayY, ch.occludingTopAt(((lz - 1) << 4) | lx, tY))
                                       : (chN != null ? Math.min(cutawayY, chN.occludingTopAt((15 << 4) | lx, tY)) : Integer.MIN_VALUE);
                     int nS = (lz < 15) ? Math.min(cutawayY, ch.occludingTopAt(((lz + 1) << 4) | lx, tY))
@@ -298,28 +305,28 @@ public final class DioramaEngine {
                         int yb = Math.max(bY, nN == Integer.MIN_VALUE ? bY : (nN + 1));
                         if (yb <= tY) {
                             if (q >= cap) { cap *= 2; verts = Arrays.copyOf(verts, cap * 12); meta = Arrays.copyOf(meta, cap * 4); }
-                            putQuad(verts, meta, q++, wx, yb, wz, wx + 1, yb, wz, wx + 1, tY + 1, wz, wx, tY + 1, wz, mId, 2, tint, (blkL & 0xF) | (232 << 4));
+                            putQuad(verts, meta, q++, wx, yb, wz, wx + 1, yb, wz, wx + 1, tY + 1, wz, wx, tY + 1, wz, mId, 2, tint, (blkL & 0xF) | (220 << 4));
                         }
                     }
                     if (nS < tY) {
                         int yb = Math.max(bY, nS == Integer.MIN_VALUE ? bY : (nS + 1));
                         if (yb <= tY) {
                             if (q >= cap) { cap *= 2; verts = Arrays.copyOf(verts, cap * 12); meta = Arrays.copyOf(meta, cap * 4); }
-                            putQuad(verts, meta, q++, wx + 1, yb, wz + 1, wx, yb, wz + 1, wx, tY + 1, wz + 1, wx + 1, tY + 1, wz + 1, mId, 3, tint, (blkL & 0xF) | (232 << 4));
+                            putQuad(verts, meta, q++, wx + 1, yb, wz + 1, wx, yb, wz + 1, wx, tY + 1, wz + 1, wx + 1, tY + 1, wz + 1, mId, 3, tint, (blkL & 0xF) | (234 << 4));
                         }
                     }
                     if (nW < tY) {
                         int yb = Math.max(bY, nW == Integer.MIN_VALUE ? bY : (nW + 1));
                         if (yb <= tY) {
                             if (q >= cap) { cap *= 2; verts = Arrays.copyOf(verts, cap * 12); meta = Arrays.copyOf(meta, cap * 4); }
-                            putQuad(verts, meta, q++, wx, yb, wz + 1, wx, yb, wz, wx, tY + 1, wz, wx, tY + 1, wz + 1, mId, 4, tint, (blkL & 0xF) | (232 << 4));
+                            putQuad(verts, meta, q++, wx, yb, wz + 1, wx, yb, wz, wx, tY + 1, wz, wx, tY + 1, wz + 1, mId, 4, tint, (blkL & 0xF) | (212 << 4));
                         }
                     }
                     if (nE < tY) {
                         int yb = Math.max(bY, nE == Integer.MIN_VALUE ? bY : (nE + 1));
                         if (yb <= tY) {
                             if (q >= cap) { cap *= 2; verts = Arrays.copyOf(verts, cap * 12); meta = Arrays.copyOf(meta, cap * 4); }
-                            putQuad(verts, meta, q++, wx + 1, yb, wz, wx + 1, yb, wz + 1, wx + 1, tY + 1, wz + 1, wx + 1, tY + 1, wz, mId, 5, tint, (blkL & 0xF) | (232 << 4));
+                            putQuad(verts, meta, q++, wx + 1, yb, wz, wx + 1, yb, wz + 1, wx + 1, tY + 1, wz + 1, wx + 1, tY + 1, wz, mId, 5, tint, (blkL & 0xF) | (240 << 4));
                         }
                     }
                 }
@@ -348,7 +355,7 @@ public final class DioramaEngine {
         m[mi] = mat; m[mi + 1] = face; m[mi + 2] = tint; m[mi + 3] = extra;
     }
 
-            private static void ensureTex(Minecraft mc, int guiW, int guiH) {
+    private static void ensureTex(Minecraft mc, int guiW, int guiH) {
         if (mc == null) return;
         int fbW = mc.getWindow() != null ? mc.getWindow().getWidth() : guiW;
         int fbH = mc.getWindow() != null ? mc.getWindow().getHeight() : guiH;
@@ -371,19 +378,13 @@ public final class DioramaEngine {
         }
     }
 
-    private static void uploadColorBuf(Minecraft mc) {
-        try (NativeImage ni = new NativeImage(NativeImage.Format.RGBA, texW, texH, true)) {
-            for (int py = 0; py < texH; py++) {
-                int row = py * texW;
-                for (int px = 0; px < texW; px++) ni.setPixel(px, py, colorBuf[row + px]);
-            }
-            dioramaRes = AetheriaTextures.replace(mc, TEX_ID, "aetheria_diorama_3d_hq", ni, false, dioramaRes);
-        }
-    }
-
-    public static boolean draw(GuiGraphicsExtractor g, Minecraft mc, int x, int y, int w, int h, double targetX, double targetY, double targetZ, double yawDeg, double pitchDeg, double distance, double fovDeg, int lightMode, boolean moving) {
+    public static boolean draw(GuiGraphicsExtractor g, Minecraft mc, int x, int y, int w, int h,
+                               double targetX, double targetY, double targetZ,
+                               double yawDeg, double pitchDeg, double distance, double fovDeg,
+                               int lightMode, boolean moving) {
         return draw(g, mc, x, y, w, h, targetX, targetY, targetZ, yawDeg, pitchDeg, distance, fovDeg, lightMode, moving, Integer.MAX_VALUE);
     }
+
     public static boolean draw(GuiGraphicsExtractor g, Minecraft mc, int x, int y, int w, int h,
                                double targetX, double targetY, double targetZ,
                                double yawDeg, double pitchDeg, double distance, double fovDeg,
@@ -402,7 +403,8 @@ public final class DioramaEngine {
             dirtyFlag = false;
             lastTx = targetX; lastTy = targetY; lastTz = targetZ;
             lastYaw = yawDeg; lastPitch = pitchDeg; lastDist = distance;
-            lastLightMode = lightMode; boolean sliceChanged = (cutawayY != lastCutawayY); lastCutawayY = cutawayY;
+            boolean sliceChanged = (cutawayY != lastCutawayY);
+            lastLightMode = lightMode; lastCutawayY = cutawayY;
             lastRenderW = texW; lastRenderH = texH;
             lastRenderMs = now;
 
@@ -418,12 +420,9 @@ public final class DioramaEngine {
                                          double targetX, double targetY, double targetZ,
                                          double yawDeg, double pitchDeg, double distance, double fovDeg, int lightMode, int cutawayY, boolean sliceChanged) {
         String dim = mc.level.dimension().identifier().toString();
-        boolean isNether = "minecraft:the_nether".equals(dim);
-        boolean isEnd = "minecraft:the_end".equals(dim);
-
         int tcx = ((int) Math.floor(targetX)) >> 4;
         int tcz = ((int) Math.floor(targetZ)) >> 4;
-        int chunkRad = Math.max(8, Math.min(20, (int) Math.ceil(distance / 10.0) + 5));
+        int chunkRad = Math.max(12, Math.min(28, (int) Math.ceil(distance / 8.0) + 8));
         MapEngine.prefetchDioramaArea(mc, tcx, tcz, chunkRad);
 
         int effLight = lightMode;
@@ -434,26 +433,15 @@ public final class DioramaEngine {
             else effLight = 1;
         }
 
-        int skyTop = isNether ? 0xFF280A0C : (isEnd ? 0xFF070510 : (effLight == 2 ? 0xFF1E1B4B : (effLight == 3 ? 0xFF050818 : 0xFF2B67D9)));
-        int skyHor = isNether ? 0xFF52181B : (isEnd ? 0xFF1A1030 : (effLight == 2 ? 0xFFFB923C : (effLight == 3 ? 0xFF172554 : 0xFF9AC8FC)));
-        double sunBri = isNether ? 0.45 : (isEnd ? 0.52 : (effLight == 2 ? 0.85 : (effLight == 3 ? 0.24 : 0.78)));
-        double ambBri = isNether ? 0.58 : (isEnd ? 0.52 : (effLight == 2 ? 0.42 : (effLight == 3 ? 0.26 : 0.56)));
-
         double yr = Math.toRadians(yawDeg), pr = Math.toRadians(pitchDeg);
         float fx = (float) (Math.sin(yr) * Math.cos(pr)), fy = (float) (-Math.sin(pr)), fz = (float) (-Math.cos(yr) * Math.cos(pr));
         float rx = (float) Math.cos(yr), rz = (float) Math.sin(yr);
-        float ux = (float) (Math.sin(yr) * Math.sin(pr)), uy = (float) Math.cos(pr), uz = (float) (-Math.cos(yr) * Math.sin(pr));
-
         float camX = (float) (targetX - fx * distance);
         float camY = (float) (targetY - fy * distance);
         float camZ = (float) (targetZ - fz * distance);
-
         float tanHalf = (float) Math.tan(Math.toRadians(fovDeg) * 0.5);
         float aspect = rw / (float) rh;
-        float projX = (rw * 0.5F) / (tanHalf * aspect);
-        float projY = (rh * 0.5F) / tanHalf;
-        float halfW = rw * 0.5F, halfH = rh * 0.5F;
-        float frustumMargin = 165.0F;
+        float frustumMargin = 175.0F;
 
         List<ChunkMesh> meshes = new ArrayList<ChunkMesh>();
         int totalQuads = 0;
@@ -483,14 +471,108 @@ public final class DioramaEngine {
             }
         }
 
+        float fogEnd = Math.max(76.0F, chunkRad * 16.0F - 14.0F);
+        float fogStart = fogEnd * 0.54F;
+        renderProjectedMeshes(rw, rh, PALETTE, meshes, totalQuads, dim, targetX, targetY, targetZ, yawDeg, pitchDeg, distance, fovDeg, effLight, fogStart, fogEnd, false, 0, null, 0.0F);
+    }
+
+    public static boolean drawScene(GuiGraphicsExtractor g, Minecraft mc, int x, int y, int w, int h,
+                                    Map<Long, Chunk3D> sceneChunks, List<BlockVisual> scenePalette, String dim,
+                                    double targetX, double targetY, double targetZ,
+                                    double yawDeg, double pitchDeg, double distance, double fovDeg,
+                                    int lightMode, boolean includePlayer, float playerYawDeg) {
+        if (g == null || mc == null || sceneChunks == null || sceneChunks.isEmpty()) return false;
+        ensureTex(mc, w, h);
+
+        long now = System.currentTimeMillis();
+        boolean camChanged = dirtyFlag || Math.abs(targetX - lastTx) > 0.02 || Math.abs(targetY - lastTy) > 0.02
+                || Math.abs(targetZ - lastTz) > 0.02 || Math.abs(yawDeg - lastYaw) > 0.04
+                || Math.abs(pitchDeg - lastPitch) > 0.04 || Math.abs(distance - lastDist) > 0.04
+                || lightMode != lastLightMode || texW != lastRenderW || texH != lastRenderH;
+
+        if (camChanged && (now - lastRenderMs >= 16L)) {
+            dirtyFlag = false;
+            lastTx = targetX; lastTy = targetY; lastTz = targetZ;
+            lastYaw = yawDeg; lastPitch = pitchDeg; lastDist = distance;
+            lastLightMode = lightMode; lastRenderW = texW; lastRenderH = texH;
+            lastRenderMs = now;
+
+            List<BlockVisual> pal = (scenePalette != null && !scenePalette.isEmpty()) ? scenePalette : PALETTE;
+            renderSceneInternal(mc, texW, texH, sceneChunks, pal, dim, targetX, targetY, targetZ, yawDeg, pitchDeg, distance, fovDeg, lightMode, includePlayer, playerYawDeg);
+            uploadColorBuf(mc);
+        }
+        if (dioramaRes != null) g.blit(GuiPipeline.TEXTURED, TEX_ID, x, y, 0.0F, 0.0F, w, h, texW, texH, texW, texH, 0xFFFFFFFF);
+        return true;
+    }
+
+    private static void renderSceneInternal(Minecraft mc, int rw, int rh,
+                                            Map<Long, Chunk3D> sceneChunks, List<BlockVisual> pal, String dim,
+                                            double targetX, double targetY, double targetZ,
+                                            double yawDeg, double pitchDeg, double distance, double fovDeg,
+                                            int lightMode, boolean includePlayer, float playerYawDeg) {
+        List<ChunkMesh> meshes = new ArrayList<ChunkMesh>();
+        int totalQuads = 0;
+        double maxDistSq = 64.0 * 64.0;
+        for (Map.Entry<Long, Chunk3D> e : sceneChunks.entrySet()) {
+            long ck = e.getKey().longValue();
+            int cx = (int) (ck >> 32), cz = (int) ck;
+            double ddx = (cx * 16 + 8.0) - targetX, ddz = (cz * 16 + 8.0) - targetZ;
+            maxDistSq = Math.max(maxDistSq, ddx * ddx + ddz * ddz);
+            Chunk3D ch = e.getValue();
+            if (ch.mesh == null) {
+                ch.mesh = buildChunkMesh(ch, cx, cz,
+                    sceneChunks.get(Long.valueOf((((long) cx) << 32) | ((cz - 1) & 0xFFFFFFFFL))),
+                    sceneChunks.get(Long.valueOf((((long) cx) << 32) | ((cz + 1) & 0xFFFFFFFFL))),
+                    sceneChunks.get(Long.valueOf((((long) (cx - 1)) << 32) | (cz & 0xFFFFFFFFL))),
+                    sceneChunks.get(Long.valueOf((((long) (cx + 1)) << 32) | (cz & 0xFFFFFFFFL))));
+            }
+            if (ch.mesh.quadCount > 0) { meshes.add(ch.mesh); totalQuads += ch.mesh.quadCount; }
+        }
+        float sceneRadius = (float) Math.sqrt(maxDistSq);
+        float fogEnd = Math.max(76.0F, (float) distance + sceneRadius - 10.0F);
+        float fogStart = fogEnd * 0.50F;
+        int effLight = lightMode <= 0 ? 1 : lightMode;
+        int[] skin64 = null;
+        int groundY = (int) Math.round(targetY - 1.0);
+        if (includePlayer) {
+            String uName = mc.getUser() != null ? mc.getUser().getName() : "Player";
+            String uId = mc.getUser() != null && mc.getUser().getProfileId() != null ? mc.getUser().getProfileId().toString() : "";
+            skin64 = PlayerHeadCache.getSkin64(mc, uName, uId);
+            int gx = (int) Math.floor(targetX), gz = (int) Math.floor(targetZ);
+            Chunk3D ch = sceneChunks.get(Long.valueOf((((long) (gx >> 4)) << 32) | ((gz >> 4) & 0xFFFFFFFFL)));
+            if (ch != null) {
+                int idx = ((gz & 15) << 4) | (gx & 15);
+                int best = Math.max(ch.primaryTopY(idx), ch.waterTopY[idx]);
+                if (best > Short.MIN_VALUE) groundY = best + 1;
+            }
+        }
+        renderProjectedMeshes(rw, rh, pal, meshes, totalQuads, dim, targetX, targetY, targetZ, yawDeg, pitchDeg, distance, fovDeg, effLight, fogStart, fogEnd, includePlayer, groundY, skin64, playerYawDeg);
+    }
+
+    private static void renderProjectedMeshes(int rw, int rh, List<BlockVisual> pal, List<ChunkMesh> meshes, int totalQuads, String dim,
+                                              double targetX, double targetY, double targetZ, double yawDeg, double pitchDeg, double distance, double fovDeg,
+                                              int effLight, float fogStart, float fogEnd, boolean includePlayer, int playerGroundY, int[] skin64, float playerYawDeg) {
+        boolean isNether = "minecraft:the_nether".equals(dim), isEnd = "minecraft:the_end".equals(dim);
+        int skyTop = isNether ? 0xFF280A0C : (isEnd ? 0xFF070510 : (effLight == 2 ? 0xFF1E1B4B : (effLight == 3 ? 0xFF050818 : 0xFF2B67D9)));
+        int skyHor = isNether ? 0xFF56181C : (isEnd ? 0xFF1A1030 : (effLight == 2 ? 0xFFFB923C : (effLight == 3 ? 0xFF172554 : 0xFF9AC8FC)));
+        double sunBri = isNether ? 0.50 : (isEnd ? 0.56 : (effLight == 2 ? 0.90 : (effLight == 3 ? 0.28 : 0.88)));
+        double ambBri = isNether ? 0.56 : (isEnd ? 0.50 : (effLight == 2 ? 0.42 : (effLight == 3 ? 0.28 : 0.54)));
+
         for (int py = 0; py < rh; py++) {
-            float t = (float) Math.pow(py / (float) Math.max(1, rh - 1), 1.6);
-            int rowCol = ClientState.lerpColor(skyTop, skyHor, t);
+            int rowCol = ClientState.lerpColor(skyTop, skyHor, (float) Math.pow(py / (float) Math.max(1, rh - 1), 1.6));
             int row = py * rw;
             Arrays.fill(colorBuf, row, row + rw, rowCol);
             Arrays.fill(depthBuf, row, row + rw, Float.MAX_VALUE);
         }
         if (totalQuads == 0) return;
+
+        double yr = Math.toRadians(yawDeg), pr = Math.toRadians(pitchDeg);
+        float fx = (float) (Math.sin(yr) * Math.cos(pr)), fy = (float) (-Math.sin(pr)), fz = (float) (-Math.cos(yr) * Math.cos(pr));
+        float rx = (float) Math.cos(yr), rz = (float) Math.sin(yr);
+        float ux = (float) (Math.sin(yr) * Math.sin(pr)), uy = (float) Math.cos(pr), uz = (float) (-Math.cos(yr) * Math.sin(pr));
+        float camX = (float) (targetX - fx * distance), camY = (float) (targetY - fy * distance), camZ = (float) (targetZ - fz * distance);
+        float tanHalf = (float) Math.tan(Math.toRadians(fovDeg) * 0.5), aspect = rw / (float) rh;
+        float projX = (rw * 0.5F) / (tanHalf * aspect), projY = (rh * 0.5F) / tanHalf, halfW = rw * 0.5F, halfH = rh * 0.5F;
 
         if (projDataBuf.length < totalQuads * 16) { int nq = Math.max(totalQuads, 4096); projDataBuf = new float[nq * 16]; projMetaBuf = new int[nq * 4]; }
         final float[] pData = projDataBuf;
@@ -502,11 +584,7 @@ public final class DioramaEngine {
             float[] v = cm.verts;
             int[] mt = cm.meta;
             for (int q = 0; q < cm.quadCount; q++) {
-                int mOff = q * 4;
-                int face = mt[mOff + 1];
-                int vi = q * 12;
-
-                // Fast backface culling before projecting 4 vertices
+                int mOff = q * 4, face = mt[mOff + 1], vi = q * 12;
                 if ((face == 0 || face == 6) && camY <= v[vi + 1]) continue;
                 if (face == 1 && camY >= v[vi + 1]) continue;
                 if (face == 2 && camZ >= v[vi + 2]) continue;
@@ -514,16 +592,12 @@ public final class DioramaEngine {
                 if (face == 4 && camX >= v[vi]) continue;
                 if (face == 5 && camX <= v[vi]) continue;
 
-                float dx0 = v[vi] - camX, dy0 = v[vi + 1] - camY, dz0 = v[vi + 2] - camZ;
-                float cz0 = dx0 * fx + dy0 * fy + dz0 * fz;
-                float dx1 = v[vi + 3] - camX, dy1 = v[vi + 4] - camY, dz1 = v[vi + 5] - camZ;
-                float cz1 = dx1 * fx + dy1 * fy + dz1 * fz;
-                float dx2 = v[vi + 6] - camX, dy2 = v[vi + 7] - camY, dz2 = v[vi + 8] - camZ;
-                float cz2 = dx2 * fx + dy2 * fy + dz2 * fz;
-                float dx3 = v[vi + 9] - camX, dy3 = v[vi + 10] - camY, dz3 = v[vi + 11] - camZ;
-                float cz3 = dx3 * fx + dy3 * fy + dz3 * fz;
+                float dx0 = v[vi] - camX, dy0 = v[vi + 1] - camY, dz0 = v[vi + 2] - camZ, cz0 = dx0 * fx + dy0 * fy + dz0 * fz;
+                float dx1 = v[vi + 3] - camX, dy1 = v[vi + 4] - camY, dz1 = v[vi + 5] - camZ, cz1 = dx1 * fx + dy1 * fy + dz1 * fz;
+                float dx2 = v[vi + 6] - camX, dy2 = v[vi + 7] - camY, dz2 = v[vi + 8] - camZ, cz2 = dx2 * fx + dy2 * fy + dz2 * fz;
+                float dx3 = v[vi + 9] - camX, dy3 = v[vi + 10] - camY, dz3 = v[vi + 11] - camZ, cz3 = dx3 * fx + dy3 * fy + dz3 * fz;
 
-                                if (cz0 <= 0.28F && cz1 <= 0.28F && cz2 <= 0.28F && cz3 <= 0.28F) continue;
+                if (cz0 <= 0.28F && cz1 <= 0.28F && cz2 <= 0.28F && cz3 <= 0.28F) continue;
                 if (cz0 < 0.28F || cz1 < 0.28F || cz2 < 0.28F || cz3 < 0.28F) {
                     float[] qx = {dx0, dx1, dx2, dx3}, qy = {dy0, dy1, dy2, dy3}, qz = {dz0, dz1, dz2, dz3}, qcz = {cz0, cz1, cz2, cz3};
                     for (int k = 0; k < 4; k++) {
@@ -541,14 +615,10 @@ public final class DioramaEngine {
                     dx3 = qx[3]; dy3 = qy[3]; dz3 = qz[3]; cz3 = qcz[3];
                 }
                 float iz0 = 1.0F / cz0, iz1 = 1.0F / cz1, iz2 = 1.0F / cz2, iz3 = 1.0F / cz3;
-                float sx0 = halfW + (dx0 * rx + dz0 * rz) * projX * iz0;
-                float sy0 = halfH - (dx0 * ux + dy0 * uy + dz0 * uz) * projY * iz0;
-                float sx1 = halfW + (dx1 * rx + dz1 * rz) * projX * iz1;
-                float sy1 = halfH - (dx1 * ux + dy1 * uy + dz1 * uz) * projY * iz1;
-                float sx2 = halfW + (dx2 * rx + dz2 * rz) * projX * iz2;
-                float sy2 = halfH - (dx2 * ux + dy2 * uy + dz2 * uz) * projY * iz2;
-                float sx3 = halfW + (dx3 * rx + dz3 * rz) * projX * iz3;
-                float sy3 = halfH - (dx3 * ux + dy3 * uy + dz3 * uz) * projY * iz3;
+                float sx0 = halfW + (dx0 * rx + dz0 * rz) * projX * iz0, sy0 = halfH - (dx0 * ux + dy0 * uy + dz0 * uz) * projY * iz0;
+                float sx1 = halfW + (dx1 * rx + dz1 * rz) * projX * iz1, sy1 = halfH - (dx1 * ux + dy1 * uy + dz1 * uz) * projY * iz1;
+                float sx2 = halfW + (dx2 * rx + dz2 * rz) * projX * iz2, sy2 = halfH - (dx2 * ux + dy2 * uy + dz2 * uz) * projY * iz2;
+                float sx3 = halfW + (dx3 * rx + dz3 * rz) * projX * iz3, sy3 = halfH - (dx3 * ux + dy3 * uy + dz3 * uz) * projY * iz3;
 
                 float minX = Math.min(Math.min(sx0, sx1), Math.min(sx2, sx3));
                 float maxX = Math.max(Math.max(sx0, sx1), Math.max(sx2, sx3));
@@ -570,62 +640,65 @@ public final class DioramaEngine {
         }
 
         final int fCount = pqCount;
-        final double fSunBri = sunBri, fAmbBri = ambBri;
-        final int fEffLight = effLight;
+        final float fFogStart = fogStart, fFogSpan = Math.max(16.0F, fogEnd - fogStart);
+        final int fogR = (skyHor >> 16) & 0xFF, fogG = (skyHor >> 8) & 0xFF, fogB = skyHor & 0xFF;
         final int strips = Math.max(4, Math.min(16, Runtime.getRuntime().availableProcessors() * 2));
 
         IntStream.range(0, strips).parallel().forEach(s -> {
-            int yStart = (s * rh) / strips;
-            int yEnd = ((s + 1) * rh) / strips;
+            int yStart = (s * rh) / strips, yEnd = ((s + 1) * rh) / strips;
             for (int q = 0; q < fCount; q++) {
                 int pi = q * 16, pmo = q * 4;
-                if (pMeta[pmo + 1] == 6) continue;
-                if (pData[pi + 13] < yStart || pData[pi + 12] >= yEnd) continue;
-                rasterizeQuad(pData, pi, pMeta[pmo], pMeta[pmo + 1], pMeta[pmo + 2], pMeta[pmo + 3], rw, yStart, yEnd, fSunBri, fAmbBri, fEffLight, false);
+                if (pMeta[pmo + 1] == 6 || pData[pi + 13] < yStart || pData[pi + 12] >= yEnd) continue;
+                rasterizeQuadWithPal(pal, pData, pi, pMeta[pmo], pMeta[pmo + 1], pMeta[pmo + 2], pMeta[pmo + 3], rw, yStart, yEnd, sunBri, ambBri, effLight, false, fFogStart, fFogSpan, fogR, fogG, fogB);
             }
             for (int q = 0; q < fCount; q++) {
                 int pi = q * 16, pmo = q * 4;
-                if (pMeta[pmo + 1] != 6) continue;
-                if (pData[pi + 13] < yStart || pData[pi + 12] >= yEnd) continue;
-                rasterizeQuad(pData, pi, pMeta[pmo], 6, pMeta[pmo + 2], pMeta[pmo + 3], rw, yStart, yEnd, fSunBri, fAmbBri, fEffLight, true);
+                if (pMeta[pmo + 1] != 6 || pData[pi + 13] < yStart || pData[pi + 12] >= yEnd) continue;
+                rasterizeQuadWithPal(pal, pData, pi, pMeta[pmo], 6, pMeta[pmo + 2], pMeta[pmo + 3], rw, yStart, yEnd, sunBri, ambBri, effLight, true, fFogStart, fFogSpan, fogR, fogG, fogB);
             }
         });
+
+        if (includePlayer && skin64 != null) {
+            drawVoxelPlayer3D(skin64, (float) targetX, (float) playerGroundY, (float) targetZ, playerYawDeg, camX, camY, camZ, fx, fy, fz, rx, rz, ux, uy, uz, projX, projY, halfW, halfH, rw, rh, fFogStart, fFogSpan, fogR, fogG, fogB);
+        }
     }
 
-    private static void rasterizeQuad(float[] p, int pi, int matId, int face, int tint, int extra,
-                                      int rw, int yStart, int yEnd, double sunBri, double ambBri, int effLight, boolean isWater) {
-        BlockVisual vis = (matId >= 0 && matId < PALETTE.size()) ? PALETTE.get(matId) : PALETTE.get(0);
+    private static void rasterizeQuadWithPal(List<BlockVisual> pal, float[] p, int pi, int matId, int face, int tint, int extra,
+                                             int rw, int yStart, int yEnd, double sunBri, double ambBri, int effLight, boolean isWater,
+                                             float fogStart, float fogSpan, int fogR, int fogG, int fogB) {
+        BlockVisual vis = (matId >= 0 && matId < pal.size()) ? pal.get(matId) : pal.get(0);
         int[] tex = (face <= 1 || face == 6) ? vis.topTex : vis.sideTex;
 
         double shade;
-        if (vis.emissive) shade = 1.05;
-        else if (face == 0) shade = ambBri + sunBri * 0.95;
-        else if (face == 1) shade = ambBri * 0.65;
-        else if (face == 2 || face == 3) shade = (ambBri + sunBri * 0.55) * 0.82;
-        else if (face == 6) shade = (ambBri + sunBri * 0.75) * Math.max(0.45, 1.0 - extra * 0.055);
-        else shade = (ambBri + sunBri * 0.45) * 0.74;
+        if (vis.emissive) shade = 1.08;
+        else if (face == 0) shade = ambBri + sunBri * 0.96;
+        else if (face == 1) shade = ambBri * 0.60;
+        else if (face == 3 || face == 5) shade = (ambBri + sunBri * 0.56) * 0.85;
+        else if (face == 6) shade = (ambBri + sunBri * 0.78) * Math.max(0.45, 1.0 - extra * 0.055);
+        else shade = (ambBri + sunBri * 0.36) * 0.69;
 
         int blkL = extra & 0xF, ao = (extra >> 4) & 0x1FF;
         if (!isWater && !vis.emissive) {
             if (ao > 0) shade *= (ao / 256.0);
-            if (blkL > 1) shade += (blkL / 15.0) * (effLight == 3 ? 0.90 : 0.40);
+            if (blkL > 1) shade += (blkL / 15.0) * (effLight == 3 ? 0.92 : 0.42);
         }
-        int shade256 = Math.max(24, Math.min(340, (int) Math.round(shade * 256.0)));
+        int shade256 = Math.max(24, Math.min(345, (int) Math.round(shade * 256.0)));
         boolean applyTint = !isWater && (vis.tintMode == 2 || (vis.tintMode == 1 && face == 0));
         int tr = (tint >> 16) & 0xFF, tg = (tint >> 8) & 0xFF, tb = tint & 0xFF;
         float wAlpha = isWater ? Math.max(0.42F, Math.min(0.84F, 0.36F + extra * 0.07F)) : 0.0F;
 
         rasterizeTri(p[pi], p[pi+1], p[pi+2], 0, 1, p[pi+3], p[pi+4], p[pi+5], 1, 1, p[pi+6], p[pi+7], p[pi+8], 1, 0,
-                tex, applyTint, tr, tg, tb, shade256, isWater, wAlpha, rw, yStart, yEnd);
+                tex, applyTint, tr, tg, tb, shade256, isWater, wAlpha, rw, yStart, yEnd, fogStart, fogSpan, fogR, fogG, fogB);
         rasterizeTri(p[pi], p[pi+1], p[pi+2], 0, 1, p[pi+6], p[pi+7], p[pi+8], 1, 0, p[pi+9], p[pi+10], p[pi+11], 0, 0,
-                tex, applyTint, tr, tg, tb, shade256, isWater, wAlpha, rw, yStart, yEnd);
+                tex, applyTint, tr, tg, tb, shade256, isWater, wAlpha, rw, yStart, yEnd, fogStart, fogSpan, fogR, fogG, fogB);
     }
 
     private static void rasterizeTri(float x0, float y0, float iz0, float u0, float v0,
                                      float x1, float y1, float iz1, float u1, float v1,
                                      float x2, float y2, float iz2, float u2, float v2,
                                      int[] tex, boolean applyTint, int tr, int tg, int tb, int shade256,
-                                     boolean isWater, float wAlpha, int rw, int yStart, int yEnd) {
+                                     boolean isWater, float wAlpha, int rw, int yStart, int yEnd,
+                                     float fogStart, float fogSpan, int fogR, int fogG, int fogB) {
         float area = (x1 - x0) * (y2 - y0) - (y1 - y0) * (x2 - x0);
         if (Math.abs(area) < 0.05F) return;
         float invArea = 1.0F / area;
@@ -636,18 +709,12 @@ public final class DioramaEngine {
         int maxY = Math.min(yEnd - 1, (int) Math.ceil(Math.max(y0, Math.max(y1, y2))));
         if (minX > maxX || minY > maxY) return;
 
-        float uw0 = u0 * iz0, vw0 = v0 * iz0;
-        float uw1 = u1 * iz1, vw1 = v1 * iz1;
-        float uw2 = u2 * iz2, vw2 = v2 * iz2;
-
-        float e0dx = y1 - y2, e0dy = x2 - x1;
-        float e1dx = y2 - y0, e1dy = x0 - x2;
-        float e2dx = y0 - y1, e2dy = x1 - x0;
-
+        float uw0 = u0 * iz0, vw0 = v0 * iz0, uw1 = u1 * iz1, vw1 = v1 * iz1, uw2 = u2 * iz2, vw2 = v2 * iz2;
+        float e0dx = y1 - y2, e0dy = x2 - x1, e1dx = y2 - y0, e1dy = x0 - x2, e2dx = y0 - y1, e2dy = x1 - x0;
         float s0 = e0dx * invArea, s1 = e1dx * invArea, s2 = e2dx * invArea;
+
         for (int py = minY; py <= maxY; py++) {
-            float cy = py + 0.5F;
-            float cx0 = minX + 0.5F;
+            float cy = py + 0.5F, cx0 = minX + 0.5F;
             float b0 = ((cx0 - x1) * e0dx + (cy - y1) * e0dy) * invArea;
             float b1 = ((cx0 - x2) * e1dx + (cy - y2) * e1dy) * invArea;
             float b2 = ((cx0 - x0) * e2dx + (cy - y0) * e2dy) * invArea;
@@ -670,65 +737,46 @@ public final class DioramaEngine {
             b0 += s0 * stepShift; b1 += s1 * stepShift; b2 += s2 * stepShift;
             int row = py * rw;
 
-            if (isWater) {
-                for (int px = rMinX; px <= rMaxX; px++) {
-                    float iz = b0 * iz0 + b1 * iz1 + b2 * iz2;
-                    float z = 1.0F / Math.max(1e-5F, iz);
-                    int pIdx = row + px;
-                    if (z < depthBuf[pIdx]) {
-                        float u = (b0 * uw0 + b1 * uw1 + b2 * uw2) * z;
-                        float v = (b0 * vw0 + b1 * vw1 + b2 * vw2) * z;
-                        int tx = Math.max(0, Math.min(15, (int) (u * 15.99F)));
-                        int ty = Math.max(0, Math.min(15, (int) (v * 15.99F)));
-                        int col = tex[(ty << 4) | tx];
-                        int r = Math.min(255, (((col >> 16) & 0xFF) * shade256) >> 8);
-                        int g = Math.min(255, (((col >> 8) & 0xFF) * shade256) >> 8);
-                        int b = Math.min(255, ((col & 0xFF) * shade256) >> 8);
-                        colorBuf[pIdx] = ClientState.lerpColor(colorBuf[pIdx], 0xFF000000 | (r << 16) | (g << 8) | b, wAlpha);
+            for (int px = rMinX; px <= rMaxX; px++) {
+                float iz = b0 * iz0 + b1 * iz1 + b2 * iz2;
+                float z = 1.0F / Math.max(1e-5F, iz);
+                int pIdx = row + px;
+                if (z < depthBuf[pIdx]) {
+                    float u = (b0 * uw0 + b1 * uw1 + b2 * uw2) * z;
+                    float v = (b0 * vw0 + b1 * vw1 + b2 * vw2) * z;
+                    int tx = Math.max(0, Math.min(15, (int) (u * 15.99F)));
+                    int ty = Math.max(0, Math.min(15, (int) (v * 15.99F)));
+                    int col = tex[(ty << 4) | tx];
+                    int r, g, b;
+                    if (applyTint) {
+                        r = Math.min(255, (((((col >> 16) & 0xFF) * tr) >> 8) * shade256) >> 8);
+                        g = Math.min(255, (((((col >> 8) & 0xFF) * tg) >> 8) * shade256) >> 8);
+                        b = Math.min(255, (((((col & 0xFF) * tb) >> 8) * shade256) >> 8));
+                    } else {
+                        r = Math.min(255, (((col >> 16) & 0xFF) * shade256) >> 8);
+                        g = Math.min(255, (((col >> 8) & 0xFF) * shade256) >> 8);
+                        b = Math.min(255, ((col & 0xFF) * shade256) >> 8);
                     }
-                    b0 += s0; b1 += s1; b2 += s2;
-                }
-            } else if (applyTint) {
-                for (int px = rMinX; px <= rMaxX; px++) {
-                    float iz = b0 * iz0 + b1 * iz1 + b2 * iz2;
-                    float z = 1.0F / Math.max(1e-5F, iz);
-                    int pIdx = row + px;
-                    if (z < depthBuf[pIdx]) {
+                    if (z > fogStart) {
+                        float ft = Math.min(1.0F, (z - fogStart) / fogSpan);
+                        int fi = (int) (ft * ft * 256.0F);
+                        r += ((fogR - r) * fi) >> 8;
+                        g += ((fogG - g) * fi) >> 8;
+                        b += ((fogB - b) * fi) >> 8;
+                    }
+                    int outRgb = 0xFF000000 | (r << 16) | (g << 8) | b;
+                    if (isWater) {
+                        colorBuf[pIdx] = ClientState.lerpColor(colorBuf[pIdx], outRgb, wAlpha);
+                    } else {
                         depthBuf[pIdx] = z;
-                        float u = (b0 * uw0 + b1 * uw1 + b2 * uw2) * z;
-                        float v = (b0 * vw0 + b1 * vw1 + b2 * vw2) * z;
-                        int tx = Math.max(0, Math.min(15, (int) (u * 15.99F)));
-                        int ty = Math.max(0, Math.min(15, (int) (v * 15.99F)));
-                        int col = tex[(ty << 4) | tx];
-                        int r = Math.min(255, (((((col >> 16) & 0xFF) * tr) >> 8) * shade256) >> 8);
-                        int g = Math.min(255, (((((col >> 8) & 0xFF) * tg) >> 8) * shade256) >> 8);
-                        int b = Math.min(255, (((((col & 0xFF) * tb) >> 8) * shade256) >> 8));
-                        colorBuf[pIdx] = 0xFF000000 | (r << 16) | (g << 8) | b;
+                        colorBuf[pIdx] = outRgb;
                     }
-                    b0 += s0; b1 += s1; b2 += s2;
                 }
-            } else {
-                for (int px = rMinX; px <= rMaxX; px++) {
-                    float iz = b0 * iz0 + b1 * iz1 + b2 * iz2;
-                    float z = 1.0F / Math.max(1e-5F, iz);
-                    int pIdx = row + px;
-                    if (z < depthBuf[pIdx]) {
-                        depthBuf[pIdx] = z;
-                        float u = (b0 * uw0 + b1 * uw1 + b2 * uw2) * z;
-                        float v = (b0 * vw0 + b1 * vw1 + b2 * vw2) * z;
-                        int tx = Math.max(0, Math.min(15, (int) (u * 15.99F)));
-                        int ty = Math.max(0, Math.min(15, (int) (v * 15.99F)));
-                        int col = tex[(ty << 4) | tx];
-                        int r = Math.min(255, (((col >> 16) & 0xFF) * shade256) >> 8);
-                        int g = Math.min(255, (((col >> 8) & 0xFF) * shade256) >> 8);
-                        int b = Math.min(255, ((col & 0xFF) * shade256) >> 8);
-                        colorBuf[pIdx] = 0xFF000000 | (r << 16) | (g << 8) | b;
-                    }
-                    b0 += s0; b1 += s1; b2 += s2;
-                }
+                b0 += s0; b1 += s1; b2 += s2;
             }
         }
     }
+
     public static int[] pickBlock(Minecraft mc, int sw, int sh, int mx, int my,
                                   double targetX, double targetY, double targetZ,
                                   double yawDeg, double pitchDeg, double distance, double fovDeg) {
@@ -783,207 +831,28 @@ public final class DioramaEngine {
         return null;
     }
 
-    public static boolean drawScene(GuiGraphicsExtractor g, Minecraft mc, int x, int y, int w, int h,
-                                    Map<Long, Chunk3D> sceneChunks, List<BlockVisual> scenePalette, String dim,
-                                    double targetX, double targetY, double targetZ,
-                                    double yawDeg, double pitchDeg, double distance, double fovDeg,
-                                    int lightMode, boolean includePlayer, float playerYawDeg) {
-        if (g == null || mc == null || sceneChunks == null || sceneChunks.isEmpty()) return false;
-        ensureTex(mc, w, h);
-
-        long now = System.currentTimeMillis();
-        boolean camChanged = dirtyFlag || Math.abs(targetX - lastTx) > 0.02 || Math.abs(targetY - lastTy) > 0.02
-                || Math.abs(targetZ - lastTz) > 0.02 || Math.abs(yawDeg - lastYaw) > 0.04
-                || Math.abs(pitchDeg - lastPitch) > 0.04 || Math.abs(distance - lastDist) > 0.04
-                || lightMode != lastLightMode || texW != lastRenderW || texH != lastRenderH;
-
-        if (camChanged && (now - lastRenderMs >= 16L)) {
-            dirtyFlag = false;
-            lastTx = targetX; lastTy = targetY; lastTz = targetZ;
-            lastYaw = yawDeg; lastPitch = pitchDeg; lastDist = distance;
-            lastLightMode = lightMode; lastRenderW = texW; lastRenderH = texH;
-            lastRenderMs = now;
-
-            List<BlockVisual> pal = (scenePalette != null && !scenePalette.isEmpty()) ? scenePalette : PALETTE;
-            renderSceneInternal(mc, texW, texH, sceneChunks, pal, dim, targetX, targetY, targetZ, yawDeg, pitchDeg, distance, fovDeg, lightMode, includePlayer, playerYawDeg);
-            uploadColorBuf(mc);
-        }
-        if (dioramaRes != null) g.blit(GuiPipeline.TEXTURED, TEX_ID, x, y, 0.0F, 0.0F, w, h, texW, texH, texW, texH, 0xFFFFFFFF);
-        return true;
-    }
-
-    private static void renderSceneInternal(Minecraft mc, int rw, int rh,
-                                            Map<Long, Chunk3D> sceneChunks, List<BlockVisual> pal, String dim,
-                                            double targetX, double targetY, double targetZ,
-                                            double yawDeg, double pitchDeg, double distance, double fovDeg,
-                                            int lightMode, boolean includePlayer, float playerYawDeg) {
-        boolean isNether = "minecraft:the_nether".equals(dim), isEnd = "minecraft:the_end".equals(dim);
-        int effLight = lightMode <= 0 ? 1 : lightMode;
-        int skyTop = isNether ? 0xFF280A0C : (isEnd ? 0xFF070510 : (effLight == 2 ? 0xFF1E1B4B : (effLight == 3 ? 0xFF050818 : 0xFF2B67D9)));
-        int skyHor = isNether ? 0xFF52181B : (isEnd ? 0xFF1A1030 : (effLight == 2 ? 0xFFFB923C : (effLight == 3 ? 0xFF172554 : 0xFF9AC8FC)));
-        double sunBri = isNether ? 0.45 : (isEnd ? 0.52 : (effLight == 2 ? 0.85 : (effLight == 3 ? 0.24 : 0.78)));
-        double ambBri = isNether ? 0.58 : (isEnd ? 0.52 : (effLight == 2 ? 0.42 : (effLight == 3 ? 0.26 : 0.56)));
-
-        double yr = Math.toRadians(yawDeg), pr = Math.toRadians(pitchDeg);
-        float fx = (float) (Math.sin(yr) * Math.cos(pr)), fy = (float) (-Math.sin(pr)), fz = (float) (-Math.cos(yr) * Math.cos(pr));
-        float rx = (float) Math.cos(yr), rz = (float) Math.sin(yr);
-        float ux = (float) (Math.sin(yr) * Math.sin(pr)), uy = (float) Math.cos(pr), uz = (float) (-Math.cos(yr) * Math.sin(pr));
-        float camX = (float) (targetX - fx * distance), camY = (float) (targetY - fy * distance), camZ = (float) (targetZ - fz * distance);
-        float tanHalf = (float) Math.tan(Math.toRadians(fovDeg) * 0.5), aspect = rw / (float) rh;
-        float projX = (rw * 0.5F) / (tanHalf * aspect), projY = (rh * 0.5F) / tanHalf, halfW = rw * 0.5F, halfH = rh * 0.5F;
-
-        for (int py = 0; py < rh; py++) {
-            int rowCol = ClientState.lerpColor(skyTop, skyHor, (float) Math.pow(py / (float) Math.max(1, rh - 1), 1.6));
-            int row = py * rw;
-            Arrays.fill(colorBuf, row, row + rw, rowCol);
-            Arrays.fill(depthBuf, row, row + rw, Float.MAX_VALUE);
-        }
-
-        List<ChunkMesh> meshes = new ArrayList<ChunkMesh>();
-        int totalQuads = 0;
-        for (Map.Entry<Long, Chunk3D> e : sceneChunks.entrySet()) {
-            long ck = e.getKey().longValue();
-            int cx = (int) (ck >> 32), cz = (int) ck;
-            Chunk3D ch = e.getValue();
-            if (ch.mesh == null) {
-                ch.mesh = buildChunkMesh(ch, cx, cz,
-                    sceneChunks.get(Long.valueOf((((long) cx) << 32) | ((cz - 1) & 0xFFFFFFFFL))),
-                    sceneChunks.get(Long.valueOf((((long) cx) << 32) | ((cz + 1) & 0xFFFFFFFFL))),
-                    sceneChunks.get(Long.valueOf((((long) (cx - 1)) << 32) | (cz & 0xFFFFFFFFL))),
-                    sceneChunks.get(Long.valueOf((((long) (cx + 1)) << 32) | (cz & 0xFFFFFFFFL))));
-            }
-            if (ch.mesh.quadCount > 0) { meshes.add(ch.mesh); totalQuads += ch.mesh.quadCount; }
-        }
-        if (totalQuads > 0) {
-            if (projDataBuf.length < totalQuads * 16) { int nq = Math.max(totalQuads, 4096); projDataBuf = new float[nq * 16]; projMetaBuf = new int[nq * 4]; }
-            final float[] pData = projDataBuf;
-            final int[] pMeta = projMetaBuf;
-            int pqCount = 0;
-            for (int mi = 0; mi < meshes.size(); mi++) {
-                ChunkMesh cm = meshes.get(mi); float[] v = cm.verts; int[] mt = cm.meta;
-                for (int q = 0; q < cm.quadCount; q++) {
-                    int mOff = q * 4;
-                    int face = mt[mOff + 1];
-                    int vi = q * 12;
-                    if ((face == 0 || face == 6) && camY <= v[vi + 1]) continue;
-                    if (face == 1 && camY >= v[vi + 1]) continue;
-                    if (face == 2 && camZ >= v[vi + 2]) continue;
-                    if (face == 3 && camZ <= v[vi + 2]) continue;
-                    if (face == 4 && camX >= v[vi]) continue;
-                    if (face == 5 && camX <= v[vi]) continue;
-
-                    float dx0 = v[vi] - camX, dy0 = v[vi + 1] - camY, dz0 = v[vi + 2] - camZ, cz0 = dx0 * fx + dy0 * fy + dz0 * fz;
-                    float dx1 = v[vi + 3] - camX, dy1 = v[vi + 4] - camY, dz1 = v[vi + 5] - camZ, cz1 = dx1 * fx + dy1 * fy + dz1 * fz;
-                    float dx2 = v[vi + 6] - camX, dy2 = v[vi + 7] - camY, dz2 = v[vi + 8] - camZ, cz2 = dx2 * fx + dy2 * fy + dz2 * fz;
-                    float dx3 = v[vi + 9] - camX, dy3 = v[vi + 10] - camY, dz3 = v[vi + 11] - camZ, cz3 = dx3 * fx + dy3 * fy + dz3 * fz;
-                                    if (cz0 <= 0.28F && cz1 <= 0.28F && cz2 <= 0.28F && cz3 <= 0.28F) continue;
-                if (cz0 < 0.28F || cz1 < 0.28F || cz2 < 0.28F || cz3 < 0.28F) {
-                    float[] qx = {dx0, dx1, dx2, dx3}, qy = {dy0, dy1, dy2, dy3}, qz = {dz0, dz1, dz2, dz3}, qcz = {cz0, cz1, cz2, cz3};
-                    for (int k = 0; k < 4; k++) {
-                        if (qcz[k] >= 0.28F) continue;
-                        int nb = (qcz[(k + 1) & 3] >= qcz[(k + 3) & 3]) ? ((k + 1) & 3) : ((k + 3) & 3);
-                        if (qcz[nb] < 0.28F) nb = (k + 2) & 3;
-                        float denom = Math.max(0.001F, qcz[nb] - qcz[k]);
-                        float tt = (0.28F - qcz[k]) / denom;
-                        qx[k] += (qx[nb] - qx[k]) * tt; qy[k] += (qy[nb] - qy[k]) * tt; qz[k] += (qz[nb] - qz[k]) * tt;
-                        qcz[k] = 0.28F;
-                    }
-                    dx0 = qx[0]; dy0 = qy[0]; dz0 = qz[0]; cz0 = qcz[0];
-                    dx1 = qx[1]; dy1 = qy[1]; dz1 = qz[1]; cz1 = qcz[1];
-                    dx2 = qx[2]; dy2 = qy[2]; dz2 = qz[2]; cz2 = qcz[2];
-                    dx3 = qx[3]; dy3 = qy[3]; dz3 = qz[3]; cz3 = qcz[3];
-                }
-                float iz0 = 1.0F / cz0, iz1 = 1.0F / cz1, iz2 = 1.0F / cz2, iz3 = 1.0F / cz3;
-                    float sx0 = halfW + (dx0 * rx + dz0 * rz) * projX * iz0, sy0 = halfH - (dx0 * ux + dy0 * uy + dz0 * uz) * projY * iz0;
-                    float sx1 = halfW + (dx1 * rx + dz1 * rz) * projX * iz1, sy1 = halfH - (dx1 * ux + dy1 * uy + dz1 * uz) * projY * iz1;
-                    float sx2 = halfW + (dx2 * rx + dz2 * rz) * projX * iz2, sy2 = halfH - (dx2 * ux + dy2 * uy + dz2 * uz) * projY * iz2;
-                    float sx3 = halfW + (dx3 * rx + dz3 * rz) * projX * iz3, sy3 = halfH - (dx3 * ux + dy3 * uy + dz3 * uz) * projY * iz3;
-                    float minX = Math.min(Math.min(sx0, sx1), Math.min(sx2, sx3)), maxX = Math.max(Math.max(sx0, sx1), Math.max(sx2, sx3));
-                    float minY = Math.min(Math.min(sy0, sy1), Math.min(sy2, sy3)), maxY = Math.max(Math.max(sy0, sy1), Math.max(sy2, sy3));
-                    if (maxX < 0 || minX >= rw || maxY < 0 || minY >= rh) continue;
-                    int pi = pqCount * 16;
-                    pData[pi] = sx0; pData[pi+1] = sy0; pData[pi+2] = iz0; pData[pi+3] = sx1; pData[pi+4] = sy1; pData[pi+5] = iz1;
-                    pData[pi+6] = sx2; pData[pi+7] = sy2; pData[pi+8] = iz2; pData[pi+9] = sx3; pData[pi+10] = sy3; pData[pi+11] = iz3;
-                    pData[pi+12] = minY; pData[pi+13] = maxY; pData[pi+14] = minX; pData[pi+15] = maxX;
-                    int pmo = pqCount * 4;
-                    pMeta[pmo] = mt[mOff]; pMeta[pmo+1] = face; pMeta[pmo+2] = mt[mOff+2]; pMeta[pmo+3] = mt[mOff+3];
-                    pqCount++;
-                }
-            }
-            final int fCount = pqCount, strips = 8;
-            IntStream.range(0, strips).parallel().forEach(s -> {
-                int yStart = (s * rh) / strips, yEnd = ((s + 1) * rh) / strips;
-                for (int q = 0; q < fCount; q++) {
-                    int pi = q * 16, pmo = q * 4;
-                    if (pMeta[pmo+1] == 6 || pData[pi+13] < yStart || pData[pi+12] >= yEnd) continue;
-                    rasterizeQuadWithPal(pal, pData, pi, pMeta[pmo], pMeta[pmo+1], pMeta[pmo+2], pMeta[pmo+3], rw, yStart, yEnd, sunBri, ambBri, effLight, false);
-                }
-                for (int q = 0; q < fCount; q++) {
-                    int pi = q * 16, pmo = q * 4;
-                    if (pMeta[pmo+1] != 6 || pData[pi+13] < yStart || pData[pi+12] >= yEnd) continue;
-                    rasterizeQuadWithPal(pal, pData, pi, pMeta[pmo], 6, pMeta[pmo+2], pMeta[pmo+3], rw, yStart, yEnd, sunBri, ambBri, effLight, true);
-                }
-            });
-        }
-
-        if (includePlayer) {
-            int gx = (int) Math.floor(targetX), gz = (int) Math.floor(targetZ);
-            Chunk3D ch = sceneChunks.get(Long.valueOf((((long) (gx >> 4)) << 32) | ((gz >> 4) & 0xFFFFFFFFL)));
-            int groundY = (int) Math.round(targetY - 1.0);
-            if (ch != null) {
-                int idx = ((gz & 15) << 4) | (gx & 15);
-                int ty = ch.primaryTopY(idx), wy = ch.waterTopY[idx];
-                int best = Math.max(ty, wy);
-                if (best > Short.MIN_VALUE) groundY = best + 1;
-            }
-            String uName = mc.getUser() != null ? mc.getUser().getName() : "Player";
-            String uId = mc.getUser() != null && mc.getUser().getProfileId() != null ? mc.getUser().getProfileId().toString() : "";
-            int[] skin64 = PlayerHeadCache.getSkin64(mc, uName, uId);
-            drawVoxelPlayer3D(skin64, (float) targetX, (float) groundY, (float) targetZ, playerYawDeg, camX, camY, camZ, fx, fy, fz, rx, rz, ux, uy, uz, projX, projY, halfW, halfH, rw, rh);
-        }
-    }
-
-    private static void rasterizeQuadWithPal(List<BlockVisual> pal, float[] p, int pi, int matId, int face, int tint, int extra,
-                                             int rw, int yStart, int yEnd, double sunBri, double ambBri, int effLight, boolean isWater) {
-        BlockVisual vis = (matId >= 0 && matId < pal.size()) ? pal.get(matId) : pal.get(0);
-        int[] tex = (face <= 1 || face == 6) ? vis.topTex : vis.sideTex;
-        double shade;
-        if (vis.emissive) shade = 1.05;
-        else if (face == 0) shade = ambBri + sunBri * 0.95;
-        else if (face == 1) shade = ambBri * 0.65;
-        else if (face == 2 || face == 3) shade = (ambBri + sunBri * 0.55) * 0.82;
-        else if (face == 6) shade = (ambBri + sunBri * 0.75) * Math.max(0.45, 1.0 - extra * 0.055);
-        else shade = (ambBri + sunBri * 0.45) * 0.74;
-        int blkL = extra & 0xF, ao = (extra >> 4) & 0x1FF;
-        if (!isWater && !vis.emissive) { if (ao > 0) shade *= (ao / 256.0); if (blkL > 1) shade += (blkL / 15.0) * (effLight == 3 ? 0.90 : 0.40); }
-        int shade256 = Math.max(24, Math.min(340, (int) Math.round(shade * 256.0)));
-        boolean applyTint = !isWater && (vis.tintMode == 2 || (vis.tintMode == 1 && face == 0));
-        int tr = (tint >> 16) & 0xFF, tg = (tint >> 8) & 0xFF, tb = tint & 0xFF;
-        float wAlpha = isWater ? Math.max(0.42F, Math.min(0.84F, 0.36F + extra * 0.07F)) : 0.0F;
-        rasterizeTri(p[pi], p[pi+1], p[pi+2], 0, 1, p[pi+3], p[pi+4], p[pi+5], 1, 1, p[pi+6], p[pi+7], p[pi+8], 1, 0, tex, applyTint, tr, tg, tb, shade256, isWater, wAlpha, rw, yStart, yEnd);
-        rasterizeTri(p[pi], p[pi+1], p[pi+2], 0, 1, p[pi+6], p[pi+7], p[pi+8], 1, 0, p[pi+9], p[pi+10], p[pi+11], 0, 0, tex, applyTint, tr, tg, tb, shade256, isWater, wAlpha, rw, yStart, yEnd);
-    }
-
     private static void drawVoxelPlayer3D(int[] skin64, float px, float py, float pz, float pYawDeg,
                                           float camX, float camY, float camZ, float fx, float fy, float fz,
                                           float rx, float rz, float ux, float uy, float uz,
-                                          float projX, float projY, float halfW, float halfH, int rw, int rh) {
+                                          float projX, float projY, float halfW, float halfH, int rw, int rh,
+                                          float fogStart, float fogSpan, int fogR, int fogG, int fogB) {
         double a = Math.toRadians(pYawDeg);
         float c = (float) Math.cos(a), s = (float) Math.sin(a);
         float breath = (float) Math.sin(System.currentTimeMillis() / 650.0) * 0.02F;
         float u = 0.05625F;
-        drawSkinBox(skin64, 4, 20, 4, 12, 4,  px, py, pz, -2*u, 6*u, 0, 4*u, 12*u, 4*u, c, s, camX, camY, camZ, fx, fy, fz, rx, rz, ux, uy, uz, projX, projY, halfW, halfH, rw, rh);
-        drawSkinBox(skin64, 20, 52, 4, 12, 4, px, py, pz,  2*u, 6*u, 0, 4*u, 12*u, 4*u, c, s, camX, camY, camZ, fx, fy, fz, rx, rz, ux, uy, uz, projX, projY, halfW, halfH, rw, rh);
-        drawSkinBox(skin64, 20, 20, 8, 12, 4, px, py, pz, 0, 18*u, 0, 8*u, 12*u, 4*u, c, s, camX, camY, camZ, fx, fy, fz, rx, rz, ux, uy, uz, projX, projY, halfW, halfH, rw, rh);
-        drawSkinBox(skin64, 44, 20, 4, 12, 4, px, py, pz, -6*u, 18*u + breath, 0, 4*u, 12*u, 4*u, c, s, camX, camY, camZ, fx, fy, fz, rx, rz, ux, uy, uz, projX, projY, halfW, halfH, rw, rh);
-        drawSkinBox(skin64, 36, 52, 4, 12, 4, px, py, pz,  6*u, 18*u - breath, 0, 4*u, 12*u, 4*u, c, s, camX, camY, camZ, fx, fy, fz, rx, rz, ux, uy, uz, projX, projY, halfW, halfH, rw, rh);
-        drawSkinBox(skin64, 8, 8, 8, 8, 8,    px, py, pz, 0, 28*u + breath * 0.5F, 0, 8*u, 8*u, 8*u, c, s, camX, camY, camZ, fx, fy, fz, rx, rz, ux, uy, uz, projX, projY, halfW, halfH, rw, rh);
+        drawSkinBox(skin64, 4, 20, 4, 12, 4,  px, py, pz, -2*u, 6*u, 0, 4*u, 12*u, 4*u, c, s, camX, camY, camZ, fx, fy, fz, rx, rz, ux, uy, uz, projX, projY, halfW, halfH, rw, rh, fogStart, fogSpan, fogR, fogG, fogB);
+        drawSkinBox(skin64, 20, 52, 4, 12, 4, px, py, pz,  2*u, 6*u, 0, 4*u, 12*u, 4*u, c, s, camX, camY, camZ, fx, fy, fz, rx, rz, ux, uy, uz, projX, projY, halfW, halfH, rw, rh, fogStart, fogSpan, fogR, fogG, fogB);
+        drawSkinBox(skin64, 20, 20, 8, 12, 4, px, py, pz, 0, 18*u, 0, 8*u, 12*u, 4*u, c, s, camX, camY, camZ, fx, fy, fz, rx, rz, ux, uy, uz, projX, projY, halfW, halfH, rw, rh, fogStart, fogSpan, fogR, fogG, fogB);
+        drawSkinBox(skin64, 44, 20, 4, 12, 4, px, py, pz, -6*u, 18*u + breath, 0, 4*u, 12*u, 4*u, c, s, camX, camY, camZ, fx, fy, fz, rx, rz, ux, uy, uz, projX, projY, halfW, halfH, rw, rh, fogStart, fogSpan, fogR, fogG, fogB);
+        drawSkinBox(skin64, 36, 52, 4, 12, 4, px, py, pz,  6*u, 18*u - breath, 0, 4*u, 12*u, 4*u, c, s, camX, camY, camZ, fx, fy, fz, rx, rz, ux, uy, uz, projX, projY, halfW, halfH, rw, rh, fogStart, fogSpan, fogR, fogG, fogB);
+        drawSkinBox(skin64, 8, 8, 8, 8, 8,    px, py, pz, 0, 28*u + breath * 0.5F, 0, 8*u, 8*u, 8*u, c, s, camX, camY, camZ, fx, fy, fz, rx, rz, ux, uy, uz, projX, projY, halfW, halfH, rw, rh, fogStart, fogSpan, fogR, fogG, fogB);
     }
 
     private static void drawSkinBox(int[] skin64, int texX, int texY, int tw, int th, int td,
                                     float px, float py, float pz, float ox, float oy, float oz, float bw, float bh, float bd,
                                     float c, float s, float camX, float camY, float camZ, float fx, float fy, float fz,
-                                    float rx, float rz, float ux, float uy, float uz, float projX, float projY, float halfW, float halfH, int rw, int rh) {
+                                    float rx, float rz, float ux, float uy, float uz, float projX, float projY, float halfW, float halfH, int rw, int rh,
+                                    float fogStart, float fogSpan, int fogR, int fogG, int fogB) {
         float hw = bw * 0.5F, hh = bh * 0.5F, hd = bd * 0.5F;
         float[][] faces = {
             {-hw,-hh, hd,  hw,-hh, hd,  hw, hh, hd, -hw, hh, hd, texX, texY, tw, th, 1.0F},
@@ -1017,8 +886,8 @@ public final class DioramaEngine {
                 }
             }
             int sh256 = Math.round(f[16] * 256.0F);
-            rasterizeTri(sx[0], sy[0], iz[0], 0, 1, sx[1], sy[1], iz[1], 1, 1, sx[2], sy[2], iz[2], 1, 0, subTex, false, 255, 255, 255, sh256, false, 0, rw, 0, rh);
-            rasterizeTri(sx[0], sy[0], iz[0], 0, 1, sx[2], sy[2], iz[2], 1, 0, sx[3], sy[3], iz[3], 0, 0, subTex, false, 255, 255, 255, sh256, false, 0, rw, 0, rh);
+            rasterizeTri(sx[0], sy[0], iz[0], 0, 1, sx[1], sy[1], iz[1], 1, 1, sx[2], sy[2], iz[2], 1, 0, subTex, false, 255, 255, 255, sh256, false, 0, rw, 0, rh, fogStart, fogSpan, fogR, fogG, fogB);
+            rasterizeTri(sx[0], sy[0], iz[0], 0, 1, sx[2], sy[2], iz[2], 1, 0, sx[3], sy[3], iz[3], 0, 0, subTex, false, 255, 255, 255, sh256, false, 0, rw, 0, rh, fogStart, fogSpan, fogR, fogG, fogB);
         }
     }
 

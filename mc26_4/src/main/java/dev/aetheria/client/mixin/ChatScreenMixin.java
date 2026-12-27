@@ -82,7 +82,7 @@ public class ChatScreenMixin {
     @Inject(method = "keyPressed", at = @At("HEAD"), cancellable = true, require = 0)
     private void aetheria$keyCoordPicker(KeyEvent event, CallbackInfoReturnable<Boolean> cir) {
         Minecraft mc = Minecraft.getInstance();
-        boolean ctrl = InputConstants.isKeyDown(mc.getWindow(), InputConstants.KEY_LCONTROL) || InputConstants.isKeyDown(mc.getWindow(), InputConstants.KEY_RCONTROL);
+        boolean ctrl = InputConstants.isKeyDown(InputConstants.KEY_LCONTROL) || InputConstants.isKeyDown(InputConstants.KEY_RCONTROL);
         if (ctrl && event.key() == InputConstants.KEY_F) {
             ChatCoordBridge.toggleSearch();
             cir.setReturnValue(Boolean.TRUE);

@@ -897,12 +897,12 @@ public final class SkyboxEngine {
                     if (showStars) {
                         int sx = (int) Math.floor((az / (Math.PI * 2.0) + 0.5) * 180.0);
                         int sy = (int) Math.floor((dy + 0.1) * 95.0);
-                        int h = sx * 374761393 + sy * 668265263;
-                        h = (h ^ (h >>> 13)) * 1274126177;
-                        double rVal = ((h ^ (h >>> 16)) & 0x7FFFFFFF) / (double) 0x7FFFFFFF;
+                        int hv = sx * 374761393 + sy * 668265263;
+                        hv = (hv ^ (hv >>> 13)) * 1274126177;
+                        double rVal = ((hv ^ (hv >>> 16)) & 0x7FFFFFFF) / (double) 0x7FFFFFFF;
                         if (rVal > starThresh) {
-                            double tw = 0.5 + 0.5 * Math.sin(nowSec * 2.6 + (h & 255));
-                            int sc = "custom".equals(sMode) ? starCust : ("chroma".equals(sMode) ? ClientState.getChromaColor(1.0, 0.9, 45.0, px / (double) pw, py / (double) ph) : ((h & 3) == 0 ? 0xFF7DD3FC : 0xFFFFFFFF));
+                            double tw = 0.5 + 0.5 * Math.sin(nowSec * 2.6 + (hv & 255));
+                            int sc = "custom".equals(sMode) ? starCust : ("chroma".equals(sMode) ? ClientState.getChromaColor(1.0, 0.9, 45.0, px / (double) pw, py / (double) ph) : ((hv & 3) == 0 ? 0xFF7DD3FC : 0xFFFFFFFF));
                             col = ClientState.lerpColor(col, sc, (float) Math.min(1.0, starVis * tw));
                         }
                     }

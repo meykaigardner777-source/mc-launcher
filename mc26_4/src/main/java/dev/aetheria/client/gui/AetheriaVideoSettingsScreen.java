@@ -229,7 +229,7 @@ public class AetheriaVideoSettingsScreen extends Screen {
     private void toggleVideoOpt(Minecraft mc, String key) {
         Options o = mc.options;
         if ("vsync".equals(key)) o.enableVsync().set(Boolean.valueOf(!o.enableVsync().get().booleanValue()));
-        else if ("fs".equals(key)) { o.fullscreen().set(Boolean.valueOf(!o.fullscreen().get().booleanValue())); mc.getWindow().toggleFullScreen(); }
+        else if ("fs".equals(key)) { boolean fs = !o.fullscreen().get().booleanValue(); o.fullscreen().set(Boolean.valueOf(fs)); mc.getWindow().setFullscreen(fs); }
         else if ("bob".equals(key)) o.bobView().set(Boolean.valueOf(!o.bobView().get().booleanValue()));
         else if ("ao".equals(key)) o.ambientOcclusion().set(Boolean.valueOf(!o.ambientOcclusion().get().booleanValue()));
         else if ("clouds".equals(key)) cycleEnumOption((OptionInstance) o.cloudStatus());

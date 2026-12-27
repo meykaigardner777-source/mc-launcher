@@ -39,7 +39,12 @@ public class ParticleEngineMixin {
 
         if (cfg.getBool("part_hide_rain", false) && path.contains("rain")) { cir.setReturnValue(null); return; }
         if (cfg.getBool("part_hide_portal", false) && path.contains("portal")) { cir.setReturnValue(null); return; }
-        if (cfg.getBool("part_hide_dust", false) && (path.equals("block") || path.contains("block_crumble") || path.contains("dust"))) { cir.setReturnValue(null); return; }
+                if (cfg.getBool("part_hide_dust", false) && (path.equals("block") || path.contains("block_crumble") || path.contains("dust"))) { cir.setReturnValue(null); return; }
+        if ("totem_of_undying".equals(path)) {
+            if (cfg.getBool("pvp_totem_part_hide", false)) { cir.setReturnValue(null); return; }
+            double tAmt = cfg.getDouble("pvp_totem_part_amount", 1.0);
+            if (tAmt < 0.99 && Math.random() > tAmt) { cir.setReturnValue(null); return; }
+        }
 
         if ("rain".equals(path)) {
             Minecraft mc = Minecraft.getInstance();
@@ -65,7 +70,7 @@ public class ParticleEngineMixin {
                 double yr = Math.toRadians(cam.yRot()), pr = Math.toRadians(cam.xRot());
                 double cosP = Math.cos(pr);
                 double fx = -Math.sin(yr) * cosP, fy = -Math.sin(pr), fz = Math.cos(yr) * cosP;
-                if (dx * fx + dy * fy + dz * fz < -3.5) {
+                +
                     cir.setReturnValue(null);
                 }
             }

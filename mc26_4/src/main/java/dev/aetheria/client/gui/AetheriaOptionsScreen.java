@@ -115,7 +115,7 @@ public class AetheriaOptionsScreen extends Screen {
                 mc.options.save(); mc.gui.setScreen(parent); return true;
             }
             if (drawScaledBtn(u, "opt_van", px + pw - 126, py + 8, 58, 18, "Vanilla", 0xFF1A1D2B, ClientState.UI_TEXT_MUTED, mx, my, click)) {
-                bypassOnce = true; mc.gui.setScreen(new OptionsScreen(parent, mc.options, false)); return true;
+                bypassOnce = true; mc.gui.setScreen(new OptionsScreen(parent, mc.options)); return true;
             }
 
             int fovVal = ((Number) mc.options.fov().get()).intValue();

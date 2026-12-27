@@ -738,8 +738,6 @@ public final class SharedHudRenderer {
 
         if (circle) g.drawCircleFilled(cx, cy, r, 0xFF0A0D14);
         else g.drawRoundedRect(mx0, my0, mapSz, mapSz, 8, 0xFF0A0D14);
-        if (circle) g.drawCircleFilled(cx, cy, r, 0xFF0A0D14);
-        else g.drawRoundedRect(mx0, my0, mapSz, mapSz, 8, 0xFF0A0D14);
         g.drawMinimapTerrain(mx0, my0, mapSz, circle, zoom);
         if (circle) {
             g.drawCircle(cx, cy, r, 2, 0xCC18181E);
@@ -913,7 +911,17 @@ public final class SharedHudRenderer {
         else if ("entity_counter".equals(id)) raw = new String[]{"Entities: " + d.renderedEntities() + "/" + d.totalEntities()};
         else if ("cps".equals(id)) raw = new String[]{"CPS: " + ClientState.getLeftCps() + " | " + ClientState.getRightCps()};
         else if ("combo".equals(id)) { int c = ClientState.getComboCount(); raw = new String[]{c > 0 ? (c + " Combo") : "No Combo"}; }
-        else if ("reach".equals(id)) raw = new String[]{("Reach: " + ClientState.formatFixed2(ClientState.getLastReach()) + " blocks")};
+        else if ("reach".equals(id)) {
+            double dist = ClientState.getLastReach();
+            double timeoutMs = cfg.getDouble("reach_timeout_sec", 5.0) * 1000.0;
+            if (timeoutMs > 0.0 && ClientState.getLastHitAgeMs() > timeoutMs) dist = 0.0;
+            if (cfg.getBool("reach_live_hover", true)) {
+                double live = d.targetEntityDistance(6.0);
+                if (live > 0.0) dist = live;
+            }
+            String num = ClientState.formatFixed2(dist);
+            raw = new String[]{cfg.getBool("reach_compact", false) ? (num + " b") : ("Reach: " + num + " blocks")};
+        }
         else if ("hit_accuracy".equals(id)) raw = new String[]{"Accuracy: " + ClientState.getHitAccuracyPct() + "%"};
         else if ("sprint_reset".equals(id)) raw = new String[]{d.isSprinting() ? "Sprint: Reset Ready" : "Sprint: Idle"};
         else if ("durability".equals(id)) raw = new String[]{d.heldToolDurability(), d.offhandDurability()};

@@ -54,7 +54,7 @@ public class ModMenuScreen extends Screen {
     @Override public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) { return (event.button() == InputConstants.MOUSE_BUTTON_LEFT && menu.mouseDragged(event.x(), event.y())) || super.mouseDragged(event, dx, dy); }
     @Override public boolean mouseReleased(MouseButtonEvent event) { return (event.button() == InputConstants.MOUSE_BUTTON_LEFT && menu.mouseReleased()) || super.mouseReleased(event); }
     @Override public boolean mouseScrolled(double mx, double my, double sx, double sy) { return menu.mouseScrolled(sy) || super.mouseScrolled(mx, my, sx, sy); }
-    @Override public boolean keyPressed(KeyEvent event) { boolean ctrl = InputConstants.isKeyDown(Minecraft.getInstance().getWindow(), InputConstants.KEY_LCONTROL) || InputConstants.isKeyDown(Minecraft.getInstance().getWindow(), InputConstants.KEY_RCONTROL);
+    @Override public boolean keyPressed(KeyEvent event) { boolean ctrl = InputConstants.isKeyDown(InputConstants.KEY_LCONTROL) || InputConstants.isKeyDown(InputConstants.KEY_RCONTROL);
                 if (menu.keyPressedCode(event.key(), ctrl) || menu.keyPressed(event.key() == InputConstants.KEY_BACKSPACE, event.key() == InputConstants.KEY_ESCAPE)) return true;
         if (event.key() == InputConstants.KEY_ESCAPE && menu.handleEscape()) return true;
         int mKey = ClientState.nameToGlfwKey(ClientConfig.get().menuKey, InputConstants.KEY_RSHIFT);

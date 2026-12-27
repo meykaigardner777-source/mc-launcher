@@ -29,6 +29,12 @@ public class SharedModMenu {
         "paperdoll", "zoom_indicator", "gamma_level", "fov_indicator", "watermark", "low_hp_vignette", "hotbar"
     ));
 
+    private static final Set<String> TWEAK_IDS = new HashSet<String>(Arrays.asList(
+        "ambient_fx", "block_break", "block_outline", "hitboxes", "hit_color", "totem_mod",
+        "low_fire", "low_shield", "viewmodel", "particles", "world_env", "view_bobbing",
+        "hurtcam", "fov_mod", "fullbright", "zoom", "freelook", "crosshair", "chat_mod", "low_hp_vignette"
+    ));
+
     private static final List<ModEntry> ALL_MODS = new ArrayList<ModEntry>();
     private static boolean initialized = false;
 
@@ -107,7 +113,7 @@ public class SharedModMenu {
     private final Set<String> foldedAccordions = new HashSet<String>();
     private final SharedScrollPhysics scrollPhys = new SharedScrollPhysics();
     private final SharedScrollPhysics sideScrollPhys = new SharedScrollPhysics();
-    private float sideIndY = -1.0F, sideExpandT = 0.0F, sideNotchY = -1.0F, sideNotchVel = 0.0F, modTabIndX = -1.0F, modTabIndW = 0.0F, setTabIndX = -1.0F, setTabIndW = 0.0F, pageFadeT = 1.0F;
+    private float sideExpandT = 0.0F, sideNotchY = -1.0F, sideNotchVel = 0.0F, pageFadeT = 1.0F;
     private int lastUmx = -1, lastUmy = -1, lastSideX1 = 0, lastSideY1 = 0, lastSideX2 = 0, lastSideY2 = 0;
     private boolean hsBgPanelOpen = false, psCfgPanelOpen = false;
     private int maxScrollPx = 0, sliderX, sliderW, scrollTrackY = 0, scrollTrackH = 100, lastSw = 854, colorSqX, colorSqY, colorSqW, colorSqH, colorHueX, colorHueW, pxGridX, pxGridY;
@@ -118,7 +124,7 @@ public class SharedModMenu {
     private final long openedNs = System.nanoTime();
     private long lastFrameNs = System.nanoTime();
     private float frameDt = 0.016F;
-    private final Map<String, Float> pillAnim = new HashMap<String, Float>(), hoverAnim = new HashMap<String, Float>();
+    private final Map<String, Float> hoverAnim = new HashMap<String, Float>();
     private String activeSliderId = null;
     private double sliderMin, sliderMax, sliderStep;
     private Actions hostActions = null;
@@ -607,7 +613,7 @@ public class SharedModMenu {
             int next = 0; for (int i = 0; i < MENU_LAYOUTS.length; i++) if (MENU_LAYOUTS[i].equalsIgnoreCase(layout)) next = (i + 1) % MENU_LAYOUTS.length;
             cfg.setOption("ui_menu_layout", MENU_LAYOUTS[next]); return true;
         }
-        String[][] cats = {{"all","All"},{"favorites","Fav"},{"pvp","PvP"},{"visuals","Vis"},{"world","World"},{"system","Sys"},{"utility","Util"},{"waypoints","WP"},{"skybox","Sky"},{"title_screen","Home"},{"pause_screen","Pause"},{"accounts","Acc"},{"profiles","Prof"},{"ui_engine","Set"}};
+        String[][] cats = {{"all","HUDs"},{"tweaks","FX/Tweaks"},{"favorites","Fav"},{"pvp","PvP"},{"visuals","Vis"},{"world","World"},{"system","Sys"},{"waypoints","WP"},{"skybox","Sky"},{"title_screen","Home"},{"pause_screen","Pause"},{"accounts","Acc"},{"profiles","Prof"},{"ui_engine","Set"}};
         int cx = px + 12, cy = py + topH + 8, cw = panelW - 24, ch = panelH - topH - 16;
         if ("sidebar".equals(layout)) {
             int maxCatW = 40;
@@ -742,12 +748,14 @@ public class SharedModMenu {
     }
 
     private boolean renderOneClientFrame(UiBridge.UiDraw g, int px, int py, int panelW, int panelH, int mx, int my, boolean click, Actions actions, int accent, int accentFg, int menuRad) {
-        String[][] modCats = {{"all","All Mods","all"},{"favorites","Favorites","favorites"},{"pvp","PvP & Combat","cps"},{"visuals","Visuals & HUD","fullbright"},{"world","World & Map","coords"},{"system","System & Perf","fps"},{"server","Server","ping"},{"utility","Utilities","crosshair"}};
-        String[][] pers = {{"title_screen","Homescreen","home"},{"pause_screen","Pause Screen","pause"},{"skybox","Sky Studio","skybox"},{"waypoints","Waypoints","waypoints"},{"profiles","HUD Profiles","scoreboard"}};
+        String[][] modCats = {{"all","All HUDs","all"},{"favorites","Favorites","favorites"},{"pvp","PvP HUDs","cps"},{"visuals","Visual HUDs","fullbright"},{"world","World HUDs","coords"},{"system","System & Perf","fps"},{"server","Server HUDs","ping"}};
+        String[][] fxCats = {{"tweaks","Effects & Tweaks","block_break"},{"ambient_fx","Ambient Effects","particles"},{"skybox","Sky Studio","skybox"}};
+        String[][] pers = {{"title_screen","Homescreen","home"},{"pause_screen","Pause Screen","pause"},{"waypoints","Waypoints","waypoints"},{"profiles","HUD Profiles","scoreboard"}};
         String[][] sets = {{"themes","Themes & UI","themes"},{"general","General & Perf","settings"},{"controls","Keybinds","keystrokes"}};
 
-        int maxLblW = g.textWidth("SCREENS & HUD");
+        int maxLblW = g.textWidth("EFFECTS & TWEAKS");
         for (String[] r : modCats) maxLblW = Math.max(maxLblW, g.textWidth(r[1]));
+        for (String[] r : fxCats) maxLblW = Math.max(maxLblW, g.textWidth(r[1]));
         for (String[] r : pers) maxLblW = Math.max(maxLblW, g.textWidth(r[1]));
         for (String[] r : sets) maxLblW = Math.max(maxLblW, g.textWidth(r[1]));
         maxLblW = Math.max(maxLblW, g.textWidth("Edit HUD Layout"));
@@ -786,7 +794,7 @@ public class SharedModMenu {
                 : "skybox".equals(activeMenu) ? "Screens > Sky Studio"
                 : "waypoints".equals(activeMenu) ? "Screens > Waypoints"
                 : "profiles".equals(activeMenu) ? "Screens > HUD Profiles"
-                : "ui_engine".equals(activeMenu) ? ("Settings > " + getSettingsTabLabel(settingsSubTab))
+                : "tweaks".equals(activeMenu) ? "Effects & Tweaks"
                 : ("Mods > " + getMenuTitle(activeMenu));
             g.text(trimToWidth(g, crumb, cw - 245), cx, py + 15, ClientState.UI_TEXT, false);
         }
@@ -834,6 +842,7 @@ public class SharedModMenu {
         int sideListTop = py + 31, sideListBot = py + panelH - accCardH - 8;
         int sideListH = Math.max(24, sideListBot - sideListTop);
         int totalSideH = 15 + (foldMods ? 0 : modCats.length * 17 + 4)
+            + 15 + fxCats.length * 17 + 4
             + 15 + (foldScreens ? 0 : (1 + pers.length) * 17 + 4)
             + 15 + (foldSettings ? 0 : sets.length * 17);
         sideScrollPhys.setMaxScroll(Math.max(0, totalSideH - sideListH));
@@ -880,6 +889,22 @@ public class SharedModMenu {
                         }
                         sy += 4;
                     }
+                    if (sy + 14 >= sideListTop && sy <= sideListBot) {
+                        drawSectionHeaderBtn(g, "1c_h_fx", sx, sy, sbW, 14, "EFFECTS & TWEAKS", true, sideExpandT, mx, my, false);
+                    }
+                    sy += 15;
+                    for (int i = 0; i < fxCats.length; i++) {
+                        boolean sel = ("ambient_fx".equals(fxCats[i][0]) && "ambient_fx".equals(editingModId))
+                            || ("tweaks".equals(fxCats[i][0]) && editingModId == null && editingWaypointId == null && "tweaks".equals(activeMenu))
+                            || ("skybox".equals(fxCats[i][0]) && editingModId == null && "skybox".equals(activeMenu));
+                        if (sy + 16 >= sideListTop && sy <= sideListBot) {
+                            if (sel) notchTgtY = sy + 8.0F;
+                            if (sideHov && my >= sy && my <= sy + 16) notchTgtY = sy + 8.0F;
+                            drawSideItem(g, "1cfx_" + fxCats[i][0], fxCats[i][2], sx, sy, sbW, 16, Math.max(3, menuRad / 2), fxCats[i][1], sel, sideExpandT, accent, mx, my, false);
+                        }
+                        sy += 17;
+                    }
+                    sy += 4;
                     if (sy + 14 >= sideListTop && sy <= sideListBot) {
                         drawSectionHeaderBtn(g, "1c_h_scr", sx, sy, sbW, 14, "SCREENS & HUD", !foldScreens, sideExpandT, mx, my, false);
                     }
@@ -962,6 +987,18 @@ public class SharedModMenu {
                     }
                     sy += 4;
                 }
+                sy += 15;
+                for (int i = 0; i < fxCats.length; i++) {
+                    if (sy + 16 >= sideListTop && sy <= sideListBot && drawSideItem(g, "1cfx_" + fxCats[i][0], fxCats[i][2], sx, sy, sbW, 16, Math.max(3, menuRad / 2), fxCats[i][1], false, sideExpandT, accent, mx, my, true)) {
+                        pageGlide.trigger(lastCatIdx, 8 + i); lastCatIdx = 8 + i;
+                        clearSubEdits();
+                        if ("ambient_fx".equals(fxCats[i][0])) { activeMenu = "tweaks"; editingModId = "ambient_fx"; }
+                        else { activeMenu = fxCats[i][0]; }
+                        resetScroll(); return true;
+                    }
+                    sy += 17;
+                }
+                sy += 4;
                 if (sy + 14 >= sideListTop && sy <= sideListBot && drawSectionHeaderBtn(g, "1c_h_scr", sx, sy, sbW, 14, "SCREENS & HUD", !foldScreens, sideExpandT, mx, my, true)) { foldScreens = !foldScreens; return true; }
                 sy += 15;
                 if (!foldScreens) {
@@ -2343,8 +2380,16 @@ public class SharedModMenu {
     private boolean renderModCardGrid(UiBridge.UiDraw g, int cx, int cy, int cw, int ch, int mx, int my, boolean click, int accent, int accentFg, int menuRad, boolean paletteList) {
         List<ModEntry> list = new ArrayList<ModEntry>(); String q = searchQuery.trim().toLowerCase();
         for (ModEntry m : ALL_MODS) {
-            if ("favorites".equals(activeMenu)) { ClientConfig.HudModule hm = ClientConfig.get().hudModules.get(m.id); if (hm == null || !hm.favorite) continue; }
-            else if (!"all".equals(activeMenu) && !m.category.equals(activeMenu)) continue;
+            if ("tweaks".equals(activeMenu)) {
+                if (!TWEAK_IDS.contains(m.id)) continue;
+            } else if ("favorites".equals(activeMenu)) {
+                ClientConfig.HudModule hm = ClientConfig.get().hudModules.get(m.id);
+                if (hm == null || !hm.favorite) continue;
+            } else if ("all".equals(activeMenu)) {
+                if (q.isEmpty() && TWEAK_IDS.contains(m.id)) continue;
+            } else {
+                if (TWEAK_IDS.contains(m.id) || !m.category.equals(activeMenu)) continue;
+            }
             if (onlyEnabledFilter && !isModEnabled(m.id)) continue;
             if (!q.isEmpty() && !m.name.toLowerCase().contains(q) && !m.desc.toLowerCase().contains(q) && !m.category.toLowerCase().contains(q)) continue;
             list.add(m);
@@ -2513,7 +2558,7 @@ public class SharedModMenu {
         else if ("view_bobbing".equals(editingModId)) buildViewBobbingRows(rows);
         else if ("low_fire".equals(editingModId)) buildLowFireRows(rows);
         else if ("low_shield".equals(editingModId)) buildLowShieldRows(rows);
-        else if ("viewmodel".equals(editingModId)) buildViewmodelRows(rows);
+        else if ("totem_mod".equals(editingModId)) buildTotemRows(rows);
         else if ("hit_color".equals(editingModId)) buildHitColorRows(rows);
         else if ("hitboxes".equals(editingModId)) buildHitboxRows(rows);
         else if ("block_break".equals(editingModId)) buildBlockBreakRows(rows);
@@ -2643,7 +2688,12 @@ public class SharedModMenu {
                 rows.add(boolRow("Low Armor Alert (<15%)", "Flash red warning on low durability armor", "armor_low_alert", true));
                 rows.add(boolRow("Break Warning Chime (<10%)", "Play alert sound & center banner before Elytra/armor breaks", "armor_break_alert", true));
             }
-            if ("togglesprint".equals(m.id)) { rows.add(boolRow("Hide HUD Badge", "Keep active without box", "togglesprint_hide_hud", false)); rows.add(boolRow("ToggleSneak", "Tap Sneak to lock crouch", "pvp_togglesneak", false)); }
+                        if ("togglesprint".equals(m.id)) { rows.add(boolRow("Hide HUD Badge", "Keep active without box", "togglesprint_hide_hud", false)); rows.add(boolRow("ToggleSneak", "Tap Sneak to lock crouch", "pvp_togglesneak", false)); }
+            if ("reach".equals(m.id)) {
+                rows.add(boolRow("Live Hover Reach", "Show live distance when aiming at an entity", "reach_live_hover", true));
+                rows.add(boolRow("Compact Format", "Show '2.84 b' instead of 'Reach: 2.84 blocks'", "reach_compact", false));
+                rows.add(sliderRow("Reset Timeout (sec)", "Reset reach readout after idle seconds (0 = never)", "reach_timeout_sec", 0.0, 15.0, 0.5, false));
+            }
             if ("pearl_cd".equals(m.id)) rows.add(boolRow("Auto-Hide When Ready", "Hide when ready", "pearl_auto_hide", true));
             if ("shield_cd".equals(m.id)) rows.add(boolRow("Auto-Hide When Ready", "Hide when shield is ready", "shield_auto_hide", true));
             if ("target_hud".equals(m.id)) rows.add(boolRow("Sticky Target (3.5s)", "Keep last attacked target visible for 3.5 seconds", "target_sticky", true));
@@ -2861,6 +2911,20 @@ public class SharedModMenu {
         rows.add(actionRow("Preset: Completely Still (0%)", "Zero camera shake and zero hand sway", "bob_pre_zero"));
     }
     private void buildLowFireRows(List<SettingRow> rows) { rows.add(lowFirePreviewRow()); rows.add(boolRow("Low Fire Overlay", "Lower first-person flame overlay", "pvp_low_fire", true)); rows.add(boolRow("Override Resource Pack", "Apply Low Fire even if a resource pack modifies fire", "pvp_low_fire_override_rp", true)); rows.add(sliderRow("Fire Vertical Offset", "Shift flame downward", "fire_offset", -0.70, 0.0, 0.02, false)); }
+        private void buildTotemRows(List<SettingRow> rows) {
+        rows.add(accordionRow("tot_hand", "IN-HAND TOTEM"));
+        if (!foldedAccordions.contains("tot_hand")) {
+            rows.add(boolRow("Small Totem in Hand", "Shrink Totem of Undying in first-person hand", "pvp_small_totem", false));
+            rows.add(sliderRow("In-Hand Totem Scale", "Totem size in hand (0.35x - 1.00x)", "pvp_small_totem_scale", 0.35, 1.00, 0.05, false));
+            rows.add(sliderRow("In-Hand Totem Y Offset", "Lower totem height (-0.45 to 0.15)", "pvp_small_totem_y", -0.45, 0.15, 0.02, false));
+        }
+        rows.add(accordionRow("tot_part", "TOTEM POP PARTICLES"));
+        if (!foldedAccordions.contains("tot_part")) {
+            rows.add(boolRow("Hide Totem Particles (Gone)", "Completely disable green/yellow totem pop particles", "pvp_totem_part_hide", false));
+            rows.add(sliderRow("Totem Particle Size", "Make totem particles smaller (0.15x - 1.00x)", "pvp_totem_part_scale", 0.15, 1.00, 0.05, false));
+            rows.add(sliderRow("Totem Particle Amount", "Reduce burst particle density (10% - 100%)", "pvp_totem_part_amount", 0.10, 1.00, 0.05, false));
+        }
+    }
     private void buildLowShieldRows(List<SettingRow> rows) { rows.add(lowShieldPreviewRow()); rows.add(boolRow("Enable Low Shield", "Lower & resize first-person shield", "pvp_low_shield", false)); rows.add(boolRow("Override Resource Pack", "Apply Low Shield even if a resource pack modifies shields", "pvp_low_shield_override_rp", true)); rows.add(boolRow("Only While Blocking", "Apply offset only when holding RMB", "pvp_low_shield_blocking", false)); rows.add(sliderRow("Shield Scale", "Resize shield (0.40x - 1.20x)", "pvp_low_shield_scale", 0.40, 1.20, 0.05, false)); rows.add(sliderRow("Vertical Y Offset", "Move shield down/up (-0.60 to 0.20)", "pvp_low_shield_y", -0.60, 0.20, 0.02, false)); rows.add(sliderRow("Horizontal X Offset", "Shift inward/outward (-0.30 to 0.30)", "pvp_low_shield_x", -0.30, 0.30, 0.02, false)); }
     private void buildViewmodelRows(List<SettingRow> rows) {
         rows.add(viewmodelPreviewRow()); rows.add(accordionRow("vm_totem", "SMALL TOTEM & GENERAL"));
@@ -3756,7 +3820,10 @@ public class SharedModMenu {
         if ("bo_line_width".equals(key)) return cfg.getDouble("bo_line_width", 2.0);
         if ("bo_fill_alpha".equals(key)) return cfg.getDouble("bo_fill_alpha", 0.12);
         if ("part_crit_mult".equals(key)) return cfg.getDouble("part_crit_mult", 1);
-        if ("pvp_small_totem_scale".equals(key)) return cfg.getDouble("pvp_small_totem_scale", 0.60);
+                if ("pvp_small_totem_scale".equals(key)) return cfg.getDouble("pvp_small_totem_scale", 0.60);
+        if ("pvp_totem_part_scale".equals(key)) return cfg.getDouble("pvp_totem_part_scale", 1.0);
+        if ("pvp_totem_part_amount".equals(key)) return cfg.getDouble("pvp_totem_part_amount", 1.0);
+        if ("reach_timeout_sec".equals(key)) return cfg.getDouble("reach_timeout_sec", 5.0);
         if ("pvp_small_totem_y".equals(key)) return cfg.getDouble("pvp_small_totem_y", -0.12);
         if (key.startsWith("vm_")) return cfg.getDouble(key, key.endsWith("_scale") ? 1.0 : 0.0);
         if (key.startsWith("mod_")) {
@@ -3818,7 +3885,7 @@ public class SharedModMenu {
         else if ("part_crit_mult".equals(key)) { optKey = "part_crit_mult"; optVal = Integer.valueOf((int) Math.round(snapped)); }
         else if ("bo_line_width".equals(key) || "bo_fill_alpha".equals(key)) { optKey = key; optVal = Double.valueOf(Math.round(snapped * 100.0) / 100.0); }
         else if ("fire_offset".equals(key)) { optKey = "pvp_low_fire_offset"; optVal = Double.valueOf(Math.round(snapped * 100.0) / 100.0); }
-        else if ("cam_fov_factor".equals(key) || "pvp_hurtcam_factor".equals(key) || key.startsWith("pvp_low_shield_") || "pvp_hit_color_alpha".equals(key) || key.startsWith("hb_") || key.startsWith("bb_") || key.startsWith("vm_") || key.startsWith("pvp_small_totem_")) {
+        else if ("cam_fov_factor".equals(key) || "pvp_hurtcam_factor".equals(key) || key.startsWith("pvp_low_shield_") || "pvp_hit_color_alpha".equals(key) || key.startsWith("hb_") || key.startsWith("bb_") || key.startsWith("vm_") || key.startsWith("pvp_small_totem_") || key.startsWith("pvp_totem_part_") || "reach_timeout_sec".equals(key)) {
             optKey = key; optVal = Double.valueOf(Math.round(snapped * 100.0) / 100.0);
         } else if (key.startsWith("mod_")) {
             ClientConfig.HudModule m = cfg.hudModules.get(key.substring(key.indexOf(':') + 1));
@@ -3887,7 +3954,7 @@ public class SharedModMenu {
         if ("view_bobbing".equals(id)) return cfg.getBool("vis_min_bobbing", false);
         if ("low_fire".equals(id)) return cfg.getBool("pvp_low_fire", true);
         if ("low_shield".equals(id)) return cfg.getBool("pvp_low_shield", false);
-        if ("viewmodel".equals(id)) return cfg.getBool("vm_enabled", false) || cfg.getBool("pvp_small_totem", false);
+        if ("totem_mod".equals(id)) return cfg.getBool("pvp_small_totem", false) || cfg.getBool("pvp_totem_part_hide", false) || cfg.getDouble("pvp_totem_part_scale", 1.0) < 0.99 || cfg.getDouble("pvp_totem_part_amount", 1.0) < 0.99;
         if ("hit_color".equals(id)) return cfg.getBool("pvp_hit_color", false);
         if ("hitboxes".equals(id)) return cfg.getBool("hb_enabled", false);
         if ("block_break".equals(id)) return cfg.getBool("bb_enabled", false);
@@ -3911,7 +3978,7 @@ public class SharedModMenu {
         else if ("view_bobbing".equals(id)) cfg.setOption("vis_min_bobbing", Boolean.valueOf(!cfg.getBool("vis_min_bobbing", false)));
         else if ("low_fire".equals(id)) cfg.setOption("pvp_low_fire", Boolean.valueOf(!cfg.getBool("pvp_low_fire", true)));
         else if ("low_shield".equals(id)) cfg.setOption("pvp_low_shield", Boolean.valueOf(!cfg.getBool("pvp_low_shield", false)));
-        else if ("viewmodel".equals(id)) cfg.setOption("vm_enabled", Boolean.valueOf(!cfg.getBool("vm_enabled", false)));
+        else if ("totem_mod".equals(id)) cfg.setOption("pvp_small_totem", Boolean.valueOf(!cfg.getBool("pvp_small_totem", false)));
         else if ("hit_color".equals(id)) cfg.setOption("pvp_hit_color", Boolean.valueOf(!cfg.getBool("pvp_hit_color", false)));
         else if ("hitboxes".equals(id)) cfg.setOption("hb_enabled", Boolean.valueOf(!cfg.getBool("hb_enabled", false)));
         else if ("block_break".equals(id)) cfg.setOption("bb_enabled", Boolean.valueOf(!cfg.getBool("bb_enabled", false)));
@@ -3925,7 +3992,7 @@ public class SharedModMenu {
     }
 
     private String getModTitle(String id) { for (ModEntry m : ALL_MODS) if (m.id.equals(id)) return m.name; return "Module Settings"; }
-    private String getMenuTitle(String id) { return "favorites".equals(id) ? "Favorites" : "title_screen".equals(id) ? "Homescreen" : "pause_screen".equals(id) ? "Pause Screen" : "waypoints".equals(id) ? "Waypoints" : "system".equals(id) ? "System & Perf" : "pvp".equals(id) ? "PvP & Combat" : "world".equals(id) ? "World & Survival" : "server".equals(id) ? "Server & Minigames" : "visuals".equals(id) ? "Visuals & HUD" : "utility".equals(id) ? "Core Utilities" : "All Mods"; }
+    private String getMenuTitle(String id) { return "tweaks".equals(id) ? "Effects & Tweaks" : "favorites".equals(id) ? "Favorites" : "title_screen".equals(id) ? "Homescreen" : "pause_screen".equals(id) ? "Pause Screen" : "waypoints".equals(id) ? "Waypoints" : "system".equals(id) ? "System & Perf" : "pvp".equals(id) ? "PvP & Combat" : "world".equals(id) ? "World & Survival" : "server".equals(id) ? "Server & Minigames" : "visuals".equals(id) ? "Visuals & HUD" : "utility".equals(id) ? "Core Utilities" : "All Mods"; }
     private String trimToWidth(UiBridge.UiDraw g, String s, int maxW) { if (g.textWidth(s) <= maxW) return s; while (s.length() > 3 && g.textWidth(s + "..") > maxW) s = s.substring(0, s.length() - 1); return s + ".."; }
     private List<String> wrapText(UiBridge.UiDraw g, String text, int maxW, int maxLines) {
         List<String> lines = new ArrayList<String>(); String[] words = text.split(" "); StringBuilder cur = new StringBuilder();

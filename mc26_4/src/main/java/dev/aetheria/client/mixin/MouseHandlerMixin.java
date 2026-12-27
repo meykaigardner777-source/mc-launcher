@@ -40,7 +40,7 @@ public class MouseHandlerMixin {
         }
         if (mc.gui.screen() == null && !mc.options.getCameraType().isFirstPerson()
                 && ClientConfig.get().getBool("cam_f5_scroll", false)
-                && (InputConstants.isKeyDown(mc.getWindow(), InputConstants.KEY_LCONTROL) || InputConstants.isKeyDown(mc.getWindow(), InputConstants.KEY_RCONTROL))) {
+                && (InputConstants.isKeyDown(InputConstants.KEY_LCONTROL) || InputConstants.isKeyDown(InputConstants.KEY_RCONTROL))) {
             ClientState.adjustThirdPersonDist(vertical);
             ci.cancel();
         }

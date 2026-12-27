@@ -20,7 +20,7 @@ public class AbstractClientPlayerMixin {
         Identifier customTex = PlayerHeadCache.getCustomSkinTex(name);
         if (customTex != null && cir.getReturnValue() != null) {
             PlayerSkin orig = cir.getReturnValue();
-            PlayerModelType model = PlayerHeadCache.isCustomSkinSlim(name) ? PlayerModelType.SLIM : PlayerModelType.CLASSIC;
+            PlayerModelType model = PlayerHeadCache.isCustomSkinSlim(name) ? PlayerModelType.SLIM : PlayerModelType.WIDE;
             cir.setReturnValue(PlayerSkin.insecure(new ClientAsset.ResourceTexture(customTex, customTex), orig.cape(), orig.elytra(), model));
         }
     }
