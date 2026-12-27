@@ -681,7 +681,8 @@
           break;
         }
       }
-      animId = requestAnimationFrame(renderAnimation);
+      if (activeGamePid) { animId = setTimeout(() => requestAnimationFrame(renderAnimation), 66); }
+      else { animId = requestAnimationFrame(renderAnimation); }
     }
 
     function applyBgPresetVisual(name) {
@@ -707,7 +708,7 @@
     const GRID_SIZE = 21, GRID_GAP = 6;
     let isWidgetEditMode = false, pointerDragState = null, scrollSyncQueued = false, pendingLogEntries = [], logFlushQueued = false;
 
-    const DEFAULT_ORYON = '-XX:+UseCompactObjectHeaders -XX:+UseG1GC -XX:+ParallelRefProcEnabled -XX:MaxGCPauseMillis=20 -XX:+UnlockExperimentalVMOptions -XX:+AlwaysPreTouch -XX:G1NewSizePercent=25';
+    const DEFAULT_ORYON = '-XX:+UseCompactObjectHeaders -XX:+UseG1GC -XX:+UseStringDeduplication -XX:+ParallelRefProcEnabled -XX:MaxGCPauseMillis=20 -XX:G1ReservePercent=15 -XX:InitiatingHeapOccupancyPercent=20 -XX:MaxInlineLevel=15 -XX:+UnlockExperimentalVMOptions -XX:+AlwaysPreTouch -XX:G1NewSizePercent=25';
     const DEFAULT_OVERVIEW_WIDGETS = [
       { id: 'hero', col: 5, row: 5, colSpan: 13, rowSpan: 5, borderRadius: 12, bgOpacity: 0.25, showBorder: true, settings: { showSubtitle: true, showConfigBtn: true } },
       { id: 'profile', col: 5, row: 11, colSpan: 8, rowSpan: 5, borderRadius: 12, bgOpacity: 0.55, showBorder: true, settings: {} },

@@ -108,9 +108,12 @@ public final class SharedHudRenderer {
 
     private static void renderWaypointsInWorld(UiBridge.UiDraw g, UiBridge.HudData d, ClientConfig cfg, int sw, int sh) {
         if (!d.hasWorld() || !cfg.cachedWpMarkers || cfg.waypoints.isEmpty()) return;
-        String globalStyle = cfg.getString("wp_style", "lunar").toLowerCase();
-        boolean netherSync = cfg.getBool("wp_nether_sync", true), showDist = cfg.getBool("wp_show_dist", true);
-        boolean beam = cfg.getBool("wp_beam_beacon", true), offscreen = cfg.getBool("wp_offscreen_arrows", true);
+        boolean anyWp = false;
+        for (int i = 0; i < cfg.waypoints.size(); i++) if (cfg.waypoints.get(i).enabled) { anyWp = true; break; }
+        if (!anyWp) return;
+        String globalStyle = cfg.cachedWpStyle.toLowerCase();
+        boolean netherSync = cfg.cachedWpNetherSync, showDist = cfg.cachedWpShowDist;
+        boolean beam = cfg.cachedWpBeacon, offscreen = cfg.cachedWpOffscreen;
 
         double camX = d.camX(), camY = d.camY(), camZ = d.camZ();
         double yawRad = Math.toRadians(d.camYaw()), pitchRad = Math.toRadians(d.camPitch());
@@ -118,12 +121,9 @@ public final class SharedHudRenderer {
         double fx = -sinY * cosP, fy = -sinP, fz = cosY * cosP, rx = -cosY, rz = -sinY, ux = -sinY * sinP, uy = cosP, uz = cosY * sinP;
         double effFov = Math.max(10.0, d.fovDegrees() / Math.max(1.0F, ClientState.getSmoothedZoomDivisor()));
         double tanHalf = Math.tan(Math.toRadians(effFov) * 0.5), halfH = sh * 0.5;
-        boolean anyWp = false;
-        for (int i = 0; i < cfg.waypoints.size(); i++) if (cfg.waypoints.get(i).enabled) { anyWp = true; break; }
-        if (!anyWp) return;
         String curDim = d.dimensionId();
-        boolean proxFade = cfg.getBool("wp_proximity_fade", true);
-        boolean declutter = cfg.getBool("wp_declutter", true);
+        boolean proxFade = cfg.cachedWpProxFade;
+        boolean declutter = cfg.cachedWpDeclutter;
         List<int[]> placedBoxes = declutter ? new ArrayList<int[]>() : null;
 
         for (int i = 0; i < cfg.waypoints.size(); i++) {
@@ -158,7 +158,7 @@ public final class SharedHudRenderer {
                 }
                 col = ClientState.scaleAlpha(col, fadeAlpha);
                 if (sx >= -30 && sx <= sw + 30 && sy >= -30 && sy <= sh + 30) {
-                    float wpScale = (float) Math.max(0.4, Math.min(2.5, wp.scale * cfg.getDouble("wp_scale", 1.0))); g.pushTransform((float) sx, (float) sy, wpScale);
+                    float wpScale = (float) Math.max(0.4, Math.min(2.5, wp.scale * cfg.cachedWpScale)); g.pushTransform((float) sx, (float) sy, wpScale);
                     try {
                         if ("beacon".equals(style) || (beam && "lunar".equals(style))) {
                             int beamH = "beacon".equals(style) ? 140 : Math.max(22, Math.min(95, (int) Math.round(800.0 / Math.max(8.0, dist))));
@@ -625,9 +625,11 @@ public final class SharedHudRenderer {
     private static void drawKeyBox(UiBridge.UiDraw g, int x, int y, int w, int h, int rad, String label, boolean pressed, int textCol, boolean shadow) {
         String k = label.startsWith("L:") ? "LMB" : (label.startsWith("R:") ? "RMB" : label);
         Float prev = KEY_FADE.get(k);
-        float cur = prev != null ? prev.floatValue() : (pressed ? 1.0F : 0.0F);
-        cur += ((pressed ? 1.0F : 0.0F) - cur) * 0.35F;
-        KEY_FADE.put(k, Float.valueOf(cur));
+        float prevVal = prev != null ? prev.floatValue() : (pressed ? 1.0F : 0.0F);
+        float target = pressed ? 1.0F : 0.0F;
+        float cur = prevVal + (target - prevVal) * 0.35F;
+        if (Math.abs(target - cur) < 0.005F) cur = target;
+        if (prev == null || Math.abs(cur - prevVal) > 0.0005F) KEY_FADE.put(k, Float.valueOf(cur));
         int bg = ClientState.lerpColor(0x44000000, ClientState.withAlpha(textCol, 200), cur);
         int brd = ClientState.lerpColor(0x33FFFFFF, textCol, cur);
         int fg = cur > 0.55F ? 0xFF09090B : textCol;
@@ -784,7 +786,7 @@ public final class SharedHudRenderer {
 
     private static void renderCrosshair(UiBridge.UiDraw g, UiBridge.HudData d, int sw, int sh) {
         if (d.hasWorld() && !d.isFirstPerson()) return;
-        ClientConfig cfg = ClientConfig.get(); String style = cfg.getString("pvp_xhair_style", "classic"); if ("vanilla".equalsIgnoreCase(style)) return;
+        ClientConfig cfg = ClientConfig.get(); String style = cfg.cachedXhairStyle; if ("vanilla".equalsIgnoreCase(style)) return;
         int size = Math.max(1, (int) Math.round(cfg.getDouble("pvp_xhair_size", 6.0))), gap = Math.max(0, (int) Math.round(cfg.getDouble("pvp_xhair_gap", 2.0))), thick = Math.max(1, Math.min(4, (int) Math.round(cfg.getDouble("pvp_xhair_thick", 1.0))));
         int col = ClientState.parseHexColor(cfg.getString("pvp_xhair_color", "#ffffff"), 0xFFFFFFFF); boolean useTargetCustom = false;
         if (cfg.getBool("pvp_xhair_target", true)) {
@@ -845,7 +847,7 @@ public final class SharedHudRenderer {
 
     private static String[] getFormattedLines(UiBridge.HudData d, ClientConfig.HudModule m) {
         ClientConfig cfg = ClientConfig.get(); String id = m.id; String[] raw;
-        boolean throttle = cfg.getBool("perf_hud_throttle", true);
+        boolean throttle = cfg.cachedPerfThrottle;
         if ("fps".equals(id)) { String l1 = (cfg.getBool("fps_show_label", true) ? "FPS: " : "") + d.fps(); raw = cfg.getBool("fps_detailed", false) ? new String[]{l1, "Min " + ClientState.getMinFps() + " | 1% " + ClientState.getOnePercentLowFps()} : new String[]{l1}; }
         else if ("armor".equals(id)) { String arm = d.armorStatus(); raw = cfg.getBool("armor_text_mode", false) ? new String[]{arm} : ((arm == null || arm.isEmpty()) ? new String[]{"Armor: None"} : arm.split(" \\| ")); }
         else if ("potions".equals(id)) { String[] pots = d.activePotions(); raw = (pots == null || pots.length == 0) ? new String[]{"No Potions"} : pots; }

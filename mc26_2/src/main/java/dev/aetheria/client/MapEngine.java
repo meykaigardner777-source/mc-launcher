@@ -81,6 +81,8 @@ public final class MapEngine {
     private static double lastWmCx = 1e9, lastWmCz = 1e9, lastWmBpp = -1.0;
     private static boolean lastWmGrid = false, lastWmSlime = false;
     private static volatile boolean miniTerrainDirty = true, worldTerrainDirty = true;
+    private static int[] miniMaskAlpha = null;
+    private static boolean miniMaskCircle = true;
 
     private static volatile long currentTaskVersion = 0L;
     private static volatile long viewRenderSeq = 0L;
@@ -1167,6 +1169,34 @@ public final class MapEngine {
 
     private static int getH(int wx, int wz, int defY) { int[] hgts = CHUNK_HEIGHTS.get(chunkKey(wx >> 4, wz >> 4)); return hgts != null ? hgts[((wz & 15) << 4) | (wx & 15)] : defY; }
 
+    private static int[] getMiniMask(boolean circle) {
+        if (miniMaskAlpha != null && miniMaskCircle == circle) return miniMaskAlpha;
+        int[] mask = new int[MINI_SZ * MINI_SZ];
+        double half = MINI_SZ * 0.5, rad = half - 1.2, sqCornerR = 16.0;
+        for (int py = 0; py < MINI_SZ; py++) {
+            for (int px = 0; px < MINI_SZ; px++) {
+                int a = 255;
+                if (circle) {
+                    double dist = Math.hypot(px + 0.5 - half, py + 0.5 - half);
+                    if (dist >= rad + 0.8) a = 0;
+                    else if (dist > rad - 0.8) a = Math.max(0, Math.min(255, (int) Math.round((rad + 0.8 - dist) / 1.6 * 255.0)));
+                } else {
+                    double cxDist = Math.max(0.0, Math.abs(px + 0.5 - half) - (half - sqCornerR));
+                    double cyDist = Math.max(0.0, Math.abs(py + 0.5 - half) - (half - sqCornerR));
+                    if (cxDist > 0.0 && cyDist > 0.0) {
+                        double cDist = Math.hypot(cxDist, cyDist);
+                        if (cDist >= sqCornerR + 0.6) a = 0;
+                        else if (cDist > sqCornerR - 0.8) a = Math.max(0, Math.min(255, (int) Math.round((sqCornerR + 0.6 - cDist) / 1.4 * 255.0)));
+                    }
+                }
+                mask[py * MINI_SZ + px] = a;
+            }
+        }
+        miniMaskCircle = circle;
+        miniMaskAlpha = mask;
+        return mask;
+    }
+
     public static void drawMinimap(GuiGraphicsExtractor g, Minecraft mc, int x, int y, int size, boolean circle, double zoom) {
         if (g == null || mc == null || mc.player == null || mc.level == null) return;
         ensureContext(mc); ensureMiniTex(mc);
@@ -1199,27 +1229,43 @@ public final class MapEngine {
             NativeImage ni = miniDyn.getPixels();
             if (ni != null) {
                 double blocksPerPx = (128.0 / Math.max(0.5, zoom)) / MINI_SZ;
-                double yRad = Math.toRadians(yaw), cosY = Math.cos(yRad), sinY = Math.sin(yRad), half = MINI_SZ * 0.5, rad = half - 1.2;
-                double sqCornerR = 16.0;
+                double yRad = Math.toRadians(yaw), cosB = Math.cos(yRad) * blocksPerPx, sinB = Math.sin(yRad) * blocksPerPx, half = MINI_SZ * 0.5;
+                int[] mask = getMiniMask(circle);
+                int cCx = Integer.MIN_VALUE, cCz = Integer.MIN_VALUE;
+                int[] cCols = null, cHgts = null;
+                Integer cSeedCol = null;
                 for (int py = 0; py < MINI_SZ; py++) {
-                    double dy = (py + 0.5 - half) * blocksPerPx;
+                    double dy = (py + 0.5 - half);
+                    double baseWx = px + dy * sinB, baseWz = pz - dy * cosB;
+                    int rowOff = py * MINI_SZ;
                     for (int ppx = 0; ppx < MINI_SZ; ppx++) {
-                        double dx = (ppx + 0.5 - half) * blocksPerPx; int alpha = 255;
-                        if (circle) {
-                            double dist = Math.hypot(ppx + 0.5 - half, py + 0.5 - half);
-                            if (dist >= rad + 0.8) { ni.setPixel(ppx, py, 0); continue; }
-                            if (dist > rad - 0.8) alpha = Math.max(0, Math.min(255, (int) Math.round((rad + 0.8 - dist) / 1.6 * 255.0)));
+                        int alpha = mask[rowOff + ppx];
+                        if (alpha == 0) { ni.setPixel(ppx, py, 0); continue; }
+                        double dx = (ppx + 0.5 - half);
+                        int wx = (int) Math.floor(baseWx - dx * cosB), wz = (int) Math.floor(baseWz - dx * sinB);
+                        int cx = wx >> 4, cz = wz >> 4;
+                        if (cx != cCx || cz != cCz) {
+                            cCx = cx; cCz = cz;
+                            long ck = chunkKey(cx, cz);
+                            cCols = CHUNK_PIXELS.get(ck);
+                            cHgts = cCols != null ? CHUNK_HEIGHTS.get(ck) : null;
+                            cSeedCol = cCols == null ? SEED_BIOME_CHUNKS.get(ck) : null;
+                        }
+                        int pix;
+                        if (cCols == null) {
+                            pix = cSeedCol != null ? cSeedCol.intValue() : 0xFF0A0D14;
                         } else {
-                            double cxDist = Math.max(0.0, Math.abs(ppx + 0.5 - half) - (half - sqCornerR));
-                            double cyDist = Math.max(0.0, Math.abs(py + 0.5 - half) - (half - sqCornerR));
-                            if (cxDist > 0.0 && cyDist > 0.0) {
-                                double cDist = Math.hypot(cxDist, cyDist);
-                                if (cDist >= sqCornerR + 0.6) { ni.setPixel(ppx, py, 0); continue; }
-                                if (cDist > sqCornerR - 0.8) alpha = Math.max(0, Math.min(255, (int) Math.round((sqCornerR + 0.6 - cDist) / 1.4 * 255.0)));
+                            int lx = wx & 15, lz = wz & 15, idx = (lz << 4) | lx, argb = cCols[idx];
+                            if (cHgts == null) pix = argb;
+                            else {
+                                int y0 = cHgts[idx];
+                                int yn = (lz > 0) ? cHgts[((lz - 1) << 4) | lx] : getH(wx, wz - 1, y0);
+                                int yw = (lx > 0) ? cHgts[(lz << 4) | (lx - 1)] : getH(wx - 1, wz, y0);
+                                int diff = Math.max(-28, Math.min(28, (y0 - yn) * 8 + (y0 - yw) * 5));
+                                if (diff == 0) pix = argb;
+                                else pix = 0xFF000000 | (clamp255(((argb >> 16) & 0xFF) + diff) << 16) | (clamp255(((argb >> 8) & 0xFF) + diff) << 8) | clamp255((argb & 0xFF) + diff);
                             }
                         }
-                        int wx = (int) Math.floor(px - dx * cosY + dy * sinY), wz = (int) Math.floor(pz - dx * sinY - dy * cosY);
-                        int pix = sampleShadedPixel(wx, wz, false, false, 0L, true);
                         ni.setPixel(ppx, py, (alpha << 24) | (pix & 0x00FFFFFF));
                     }
                 }

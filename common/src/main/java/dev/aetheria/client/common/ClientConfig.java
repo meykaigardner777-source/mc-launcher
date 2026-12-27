@@ -41,6 +41,7 @@ public class ClientConfig {
     public String cachedAnimPreset = "smooth";
     public String cachedToggleAnim = "glide";
     public boolean cachedHudAnims = true;
+    public int cachedAccentArgb = 0xFFA1A1AA, cachedAccentFgArgb = 0xFF09090B;
 
     public void refreshHotCache() {
         cachedHudShadow = getBool("hud_shadow", true);
@@ -65,6 +66,22 @@ public class ClientConfig {
         if (!"minimal".equalsIgnoreCase(cachedAnimPreset)) cachedAnimPreset = "smooth";
         cachedHudAnims = getBool("ui_hud_anims", true);
         cachedToggleAnim = getString("ui_toggle_anim", "glide");
+        String acc = getString("ui_accent", "custom");
+        int col = 0xFFFFFFFF;
+        if ("custom".equals(acc)) col = ClientState.parseHexColor(getString("ui_accent_custom", "#a1a1aa"), 0xFFA1A1AA);
+        else if ("crimson".equals(acc)) col = 0xFFFF3333;
+        else if ("cyan".equals(acc)) col = 0xFF22D3EE;
+        else if ("emerald".equals(acc)) col = 0xFF10B981;
+        else if ("amethyst".equals(acc)) col = 0xFFA855F7;
+        else if ("amber".equals(acc)) col = 0xFFF59E0B;
+        else if ("lime".equals(acc)) col = 0xFF84CC16;
+        else if ("rose".equals(acc)) col = 0xFFF43F5E;
+        else if ("cobalt".equals(acc)) col = 0xFF3B82F6;
+        else if ("mint".equals(acc)) col = 0xFF2DD4BF;
+        else if ("gold".equals(acc)) col = 0xFFFACC15;
+        cachedAccentArgb = col;
+        int cr = (col >>> 16) & 0xFF, cg = (col >>> 8) & 0xFF, cb = col & 0xFF;
+        cachedAccentFgArgb = (cr * 0.299 + cg * 0.587 + cb * 0.114) > 155.0 ? 0xFF09090B : 0xFFFFFFFF;
     }
 
     public static class ServerEntry {
@@ -637,6 +654,7 @@ public class ClientConfig {
                 if (o.has("bst")) m.borderStyle = o.get("bst").getAsString();
             }
         }
+        refreshHotCache();
     }
 
     public synchronized void snapshotActiveProfile() {
@@ -1006,6 +1024,7 @@ public class ClientConfig {
             options.put("ui_theme", new JsonPrimitive("obsidian"));
             options.put("ui_accent", new JsonPrimitive("custom"));
             options.put("ui_accent_custom", new JsonPrimitive("#a1a1aa"));
+            refreshHotCache();
         }
         else if ("Cinematic".equalsIgnoreCase(name)) enableOnly(new String[]{"zoom_indicator"});
     }
@@ -1311,9 +1330,12 @@ public class ClientConfig {
     public boolean getBool(String id, boolean def) { JsonElement el = options.get(id); return (el != null && el.isJsonPrimitive() && el.getAsJsonPrimitive().isBoolean()) ? el.getAsBoolean() : def; }
     public double getDouble(String id, double def) { JsonElement el = options.get(id); return (el != null && el.isJsonPrimitive() && el.getAsJsonPrimitive().isNumber()) ? el.getAsDouble() : def; }
     public String getString(String id, String def) { JsonElement el = options.get(id); return (el != null && el.isJsonPrimitive()) ? el.getAsString() : def; }
-    public void setOption(String id, Object val) {
+    public void setOptionLive(String id, Object val) {
         options.put(id, GSON.toJsonTree(val)); refreshHotCache();
         for (HudModule m : hudModules.values()) if (id.equals(m.optId) && val instanceof Boolean) m.enabled = ((Boolean) val).booleanValue();
+    }
+    public void setOption(String id, Object val) {
+        setOptionLive(id, val);
         if (getBool("profile_auto_world", true) && ClientState.getCurrentWorldKey() != null && !"global".equals(ClientState.getCurrentWorldKey())) { worldProfiles.put(ClientState.getCurrentWorldKey(), activeProfile); }
         save();
     }

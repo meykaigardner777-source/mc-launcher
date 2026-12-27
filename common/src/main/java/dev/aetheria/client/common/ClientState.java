@@ -246,21 +246,8 @@ public final class ClientState {
     public static int getBreakX() { return breakX; } public static int getBreakY() { return breakY; } public static int getBreakZ() { return breakZ; }
     public static float getBreakProgress() { return breakProgress; }
 
-    public static int getAccentColor() {
-        String t = ClientConfig.get().getString("ui_accent", "cyan");
-        if ("custom".equals(t)) return parseHexColor(ClientConfig.get().getString("ui_accent_custom", "#ff3333"), 0xFFFF3333);
-        if ("crimson".equals(t)) return 0xFFFF3333; if ("cyan".equals(t)) return 0xFF22D3EE; if ("emerald".equals(t)) return 0xFF10B981;
-        if ("amethyst".equals(t)) return 0xFFA855F7; if ("amber".equals(t)) return 0xFFF59E0B; if ("lime".equals(t)) return 0xFF84CC16;
-        if ("rose".equals(t)) return 0xFFF43F5E; if ("cobalt".equals(t)) return 0xFF3B82F6; if ("mint".equals(t)) return 0xFF2DD4BF;
-        if ("gold".equals(t)) return 0xFFFACC15;
-        return 0xFFFFFFFF;
-    }
-    public static int getAccentFg() {
-        int col = getAccentColor();
-        int r = (col >>> 16) & 0xFF, g = (col >>> 8) & 0xFF, b = col & 0xFF;
-        double lum = r * 0.299 + g * 0.587 + b * 0.114;
-        return lum > 155.0 ? 0xFF09090B : 0xFFFFFFFF;
-    }
+    public static int getAccentColor() { return ClientConfig.get().cachedAccentArgb; }
+    public static int getAccentFg() { return ClientConfig.get().cachedAccentFgArgb; }
 
     public static int getThemePanelRgb() {
         String th = ClientConfig.get().getString("ui_theme", "midnight");

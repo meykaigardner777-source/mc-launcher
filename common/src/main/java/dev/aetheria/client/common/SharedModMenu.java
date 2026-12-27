@@ -249,7 +249,7 @@ public class SharedModMenu {
         if (activeSliderId.startsWith("hsb_hue:")) { applyColorHue(activeSliderId.substring(8), umx); return true; }
         if ("px_paint".equals(activeSliderId)) { applyCrosshairPaintDrag(umx, (int) Math.round(my)); return true; }
         if ("scroll_bar".equals(activeSliderId)) { scrollPhys.setDragNormalized((umy - scrollTrackY) / (double) Math.max(1, scrollTrackH)); return true; }
-        applySliderValue(activeSliderId, umx);
+        applySliderValue(activeSliderId, umx, true);
         return true;
     }
     public boolean mouseReleased() {
@@ -3504,18 +3504,20 @@ public class SharedModMenu {
         return 0;
     }
 
-    private void applySliderValue(String key, int mx) {
+    private void applySliderValue(String key, int mx) { applySliderValue(key, mx, false); }
+    private void applySliderValue(String key, int mx, boolean liveOnly) {
         double pct = Math.max(0.0, Math.min(1.0, (mx - sliderX) / (double) Math.max(1, sliderW)));
         double snapped = Math.max(sliderMin, Math.min(sliderMax, Math.round((sliderMin + pct * (sliderMax - sliderMin)) / sliderStep) * sliderStep));
         ClientConfig cfg = ClientConfig.get();
-        if ("title_bg_dim".equals(key)) cfg.setOption("title_bg_dim", Double.valueOf(Math.round(snapped * 100.0) / 100.0));
-        else if ("title_bg_speed".equals(key)) cfg.setOption("title_bg_speed", Double.valueOf(Math.round(snapped * 10.0) / 10.0));
-        else if ("title_bg_blur".equals(key)) cfg.setOption("title_bg_blur", Double.valueOf(Math.round(snapped * 100.0) / 100.0));
-        else if ("title_bg_fov".equals(key) || "title_bg_pitch".equals(key)) cfg.setOption(key, Double.valueOf(Math.round(snapped)));
-        else if (key.startsWith("bg_ow_") || key.startsWith("bg_nether_") || key.startsWith("bg_end_")) cfg.setOption(key, Double.valueOf(Math.round(snapped * 100.0) / 100.0));
-        else if ("ui_pause_bg_dim".equals(key)) cfg.setOption("ui_pause_bg_dim", Double.valueOf(Math.round(snapped * 100.0) / 100.0));
-        else if ("vis_bob_camera".equals(key) || "vis_bob_hand".equals(key)) cfg.setOption(key, Double.valueOf(Math.round(snapped * 100.0) / 100.0));
-        else if (key.startsWith("wp_rad:")) { ClientConfig.Waypoint wp = findWaypoint(key.substring(7)); if (wp != null) { wp.borderRadius = (int) Math.round(snapped); cfg.save(); } }
+        String optKey = null; Object optVal = null;
+        if ("title_bg_dim".equals(key)) { optKey = "title_bg_dim"; optVal = Double.valueOf(Math.round(snapped * 100.0) / 100.0); }
+        else if ("title_bg_speed".equals(key)) { optKey = "title_bg_speed"; optVal = Double.valueOf(Math.round(snapped * 10.0) / 10.0); }
+        else if ("title_bg_blur".equals(key)) { optKey = "title_bg_blur"; optVal = Double.valueOf(Math.round(snapped * 100.0) / 100.0); }
+        else if ("title_bg_fov".equals(key) || "title_bg_pitch".equals(key)) { optKey = key; optVal = Double.valueOf(Math.round(snapped)); }
+        else if (key.startsWith("bg_ow_") || key.startsWith("bg_nether_") || key.startsWith("bg_end_")) { optKey = key; optVal = Double.valueOf(Math.round(snapped * 100.0) / 100.0); }
+        else if ("ui_pause_bg_dim".equals(key)) { optKey = "ui_pause_bg_dim"; optVal = Double.valueOf(Math.round(snapped * 100.0) / 100.0); }
+        else if ("vis_bob_camera".equals(key) || "vis_bob_hand".equals(key)) { optKey = key; optVal = Double.valueOf(Math.round(snapped * 100.0) / 100.0); }
+        else if (key.startsWith("wp_rad:")) { ClientConfig.Waypoint wp = findWaypoint(key.substring(7)); if (wp != null) { wp.borderRadius = (int) Math.round(snapped); if (!liveOnly) cfg.save(); } }
         else if (key.startsWith("tw_") || key.startsWith("pw_")) {
             Map<String, ClientConfig.TitleWidget> map = key.startsWith("pw_") ? cfg.pauseWidgets : cfg.titleWidgets;
             ClientConfig.TitleWidget tw = map.get(key.substring(key.indexOf(':') + 1));
@@ -3525,36 +3527,32 @@ public class SharedModMenu {
                 if (k.startsWith("scale:")) tw.scale = snapped; else if (k.startsWith("x:")) tw.x = snapped; else if (k.startsWith("y:")) tw.y = snapped;
                 else if (k.startsWith("rad:")) tw.borderRadius = iv; else if (k.startsWith("opac:")) tw.opacity = snapped;
                 else if (k.startsWith("topac:")) tw.textOpacity = snapped; else if (k.startsWith("bw:")) tw.borderWidth = iv;
-                cfg.save();
+                if (!liveOnly) cfg.save();
             }
-        } else if ("wp_scale".equals(key)) cfg.setOption("wp_scale", Double.valueOf(Math.round(snapped * 100.0) / 100.0));
-        else if (key.startsWith("wp_scale:")) { ClientConfig.Waypoint wp = findWaypoint(key.substring(9)); if (wp != null) { wp.scale = Math.round(snapped * 100.0) / 100.0; cfg.save(); } }
-        else if ("minimap_size".equals(key)) cfg.setOption("minimap_size", Integer.valueOf((int) Math.round(snapped)));
-        else if ("minimap_zoom".equals(key)) cfg.setOption("minimap_zoom", Double.valueOf(Math.round(snapped * 100.0) / 100.0));
-        else if ("global_hud_rounding".equals(key)) cfg.setOption("global_hud_rounding", Integer.valueOf(snapped < 0 ? -1 : (int) Math.round(snapped)));
-        else if ("global_hud_opacity".equals(key)) cfg.setOption("global_hud_opacity", Double.valueOf(snapped < 0 ? -1.0 : Math.round(snapped * 100.0) / 100.0));
-        else if ("ui_menu_scale".equals(key)) cfg.setOption("ui_menu_scale", Double.valueOf(Math.round(snapped * 100.0) / 100.0));
-        else if ("ui_pause_scale".equals(key)) cfg.setOption("ui_pause_scale", Double.valueOf(Math.round(snapped * 100.0) / 100.0));
-        else if ("ui_inventory_scale".equals(key)) cfg.setOption("ui_inventory_scale", Double.valueOf(Math.round(snapped * 100.0) / 100.0));
-        else if ("ui_menu_rounding".equals(key)) cfg.setOption("ui_menu_rounding", Integer.valueOf((int) Math.round(snapped)));
-        else if ("ui_card_width".equals(key)) cfg.setOption("ui_card_width", Integer.valueOf((int) Math.round(snapped)));
-        else if ("ui_anim_speed".equals(key)) cfg.setOption("ui_anim_speed", Double.valueOf(Math.round(snapped * 10.0) / 10.0));
-        else if ("ui_scroll_blur_strength".equals(key) || "ui_menu_tint_strength".equals(key) || "ui_menu_backdrop_dim".equals(key) || "ui_menu_opacity".equals(key)) cfg.setOption(key, Double.valueOf(Math.round(snapped * 100.0) / 100.0));
-        else if ("amb_bird_count".equals(key)) cfg.setOption(key, Integer.valueOf((int) Math.round(snapped)));
-        else if (key.startsWith("sky_")) cfg.setOption(key, Double.valueOf(Math.round(snapped * 100.0) / 100.0));
-        else if (key.startsWith("amb_")) cfg.setOption(key, Double.valueOf(Math.round(snapped * 100.0) / 100.0));
-        else if ("util_fullbright_level".equals(key)) cfg.setOption("util_fullbright_level", Double.valueOf(Math.round(snapped * 10.0) / 10.0));
-        else if ("xhair_pixel_scale".equals(key)) cfg.setOption("pvp_xhair_pixel_scale", Integer.valueOf((int) Math.round(snapped)));
-        else if ("xhair_size".equals(key)) cfg.setOption("pvp_xhair_size", Integer.valueOf((int) Math.round(snapped)));
-        else if ("xhair_gap".equals(key)) cfg.setOption("pvp_xhair_gap", Integer.valueOf((int) Math.round(snapped)));
-        else if ("xhair_thick".equals(key)) cfg.setOption("pvp_xhair_thick", Integer.valueOf((int) Math.round(snapped)));
-        else if ("xhair_range".equals(key)) cfg.setOption("pvp_xhair_target_range", Integer.valueOf((int) Math.round(snapped)));
-        else if ("zoom_fac".equals(key)) cfg.setOption("cam_zoom_fac", Integer.valueOf((int) Math.round(snapped)));
-        else if ("part_crit_mult".equals(key)) cfg.setOption("part_crit_mult", Integer.valueOf((int) Math.round(snapped)));
-        else if ("bo_line_width".equals(key) || "bo_fill_alpha".equals(key)) cfg.setOption(key, Double.valueOf(Math.round(snapped * 100.0) / 100.0));
-        else if ("fire_offset".equals(key)) cfg.setOption("pvp_low_fire_offset", Double.valueOf(Math.round(snapped * 100.0) / 100.0));
+        } else if ("wp_scale".equals(key)) { optKey = "wp_scale"; optVal = Double.valueOf(Math.round(snapped * 100.0) / 100.0); }
+        else if (key.startsWith("wp_scale:")) { ClientConfig.Waypoint wp = findWaypoint(key.substring(9)); if (wp != null) { wp.scale = Math.round(snapped * 100.0) / 100.0; if (!liveOnly) cfg.save(); } }
+        else if ("minimap_size".equals(key)) { optKey = "minimap_size"; optVal = Integer.valueOf((int) Math.round(snapped)); }
+        else if ("minimap_zoom".equals(key)) { optKey = "minimap_zoom"; optVal = Double.valueOf(Math.round(snapped * 100.0) / 100.0); }
+        else if ("global_hud_rounding".equals(key)) { optKey = "global_hud_rounding"; optVal = Integer.valueOf(snapped < 0 ? -1 : (int) Math.round(snapped)); }
+        else if ("global_hud_opacity".equals(key)) { optKey = "global_hud_opacity"; optVal = Double.valueOf(snapped < 0 ? -1.0 : Math.round(snapped * 100.0) / 100.0); }
+        else if ("ui_menu_scale".equals(key) || "ui_pause_scale".equals(key) || "ui_inventory_scale".equals(key)) { optKey = key; optVal = Double.valueOf(Math.round(snapped * 100.0) / 100.0); }
+        else if ("ui_menu_rounding".equals(key) || "ui_card_width".equals(key)) { optKey = key; optVal = Integer.valueOf((int) Math.round(snapped)); }
+        else if ("ui_anim_speed".equals(key)) { optKey = key; optVal = Double.valueOf(Math.round(snapped * 10.0) / 10.0); }
+        else if ("ui_scroll_blur_strength".equals(key) || "ui_menu_tint_strength".equals(key) || "ui_menu_backdrop_dim".equals(key) || "ui_menu_opacity".equals(key)) { optKey = key; optVal = Double.valueOf(Math.round(snapped * 100.0) / 100.0); }
+        else if ("amb_bird_count".equals(key)) { optKey = key; optVal = Integer.valueOf((int) Math.round(snapped)); }
+        else if (key.startsWith("sky_") || key.startsWith("amb_")) { optKey = key; optVal = Double.valueOf(Math.round(snapped * 100.0) / 100.0); }
+        else if ("util_fullbright_level".equals(key)) { optKey = key; optVal = Double.valueOf(Math.round(snapped * 10.0) / 10.0); }
+        else if ("xhair_pixel_scale".equals(key)) { optKey = "pvp_xhair_pixel_scale"; optVal = Integer.valueOf((int) Math.round(snapped)); }
+        else if ("xhair_size".equals(key)) { optKey = "pvp_xhair_size"; optVal = Integer.valueOf((int) Math.round(snapped)); }
+        else if ("xhair_gap".equals(key)) { optKey = "pvp_xhair_gap"; optVal = Integer.valueOf((int) Math.round(snapped)); }
+        else if ("xhair_thick".equals(key)) { optKey = "pvp_xhair_thick"; optVal = Integer.valueOf((int) Math.round(snapped)); }
+        else if ("xhair_range".equals(key)) { optKey = "pvp_xhair_target_range"; optVal = Integer.valueOf((int) Math.round(snapped)); }
+        else if ("zoom_fac".equals(key)) { optKey = "cam_zoom_fac"; optVal = Integer.valueOf((int) Math.round(snapped)); }
+        else if ("part_crit_mult".equals(key)) { optKey = "part_crit_mult"; optVal = Integer.valueOf((int) Math.round(snapped)); }
+        else if ("bo_line_width".equals(key) || "bo_fill_alpha".equals(key)) { optKey = key; optVal = Double.valueOf(Math.round(snapped * 100.0) / 100.0); }
+        else if ("fire_offset".equals(key)) { optKey = "pvp_low_fire_offset"; optVal = Double.valueOf(Math.round(snapped * 100.0) / 100.0); }
         else if ("cam_fov_factor".equals(key) || "pvp_hurtcam_factor".equals(key) || key.startsWith("pvp_low_shield_") || "pvp_hit_color_alpha".equals(key) || key.startsWith("hb_") || key.startsWith("bb_") || key.startsWith("vm_") || key.startsWith("pvp_small_totem_")) {
-            cfg.setOption(key, Double.valueOf(Math.round(snapped * 100.0) / 100.0));
+            optKey = key; optVal = Double.valueOf(Math.round(snapped * 100.0) / 100.0);
         } else if (key.startsWith("mod_")) {
             ClientConfig.HudModule m = cfg.hudModules.get(key.substring(key.indexOf(':') + 1));
             if (m != null) {
@@ -3566,6 +3564,10 @@ public class SharedModMenu {
                 else if (key.startsWith("mod_bw:")) m.borderWidth = iv; else if (key.startsWith("mod_cspeed:")) m.chromaSpeed = snapped;
                 else if (key.startsWith("mod_csat:")) m.chromaSat = snapped; else if (key.startsWith("mod_cang:")) m.chromaAngle = iv; else if (key.startsWith("mod_lspace:")) m.letterSpacing = iv;
             }
+        }
+        if (optKey != null) {
+            if (liveOnly) cfg.setOptionLive(optKey, optVal);
+            else cfg.setOption(optKey, optVal);
         }
     }
 

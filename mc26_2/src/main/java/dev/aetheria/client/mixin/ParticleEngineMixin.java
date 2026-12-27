@@ -16,21 +16,19 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-import java.util.IdentityHashMap;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 @Mixin(ParticleEngine.class)
 public class ParticleEngineMixin {
-    @Unique private static final Map<Object, String> AETHERIA_PARTICLE_PATHS = new IdentityHashMap<Object, String>();
+    @Unique private static final Map<Object, String> AETHERIA_PARTICLE_PATHS = new ConcurrentHashMap<Object, String>();
 
     @Unique
     private static String aetheria$pathOf(Object pType) {
-        synchronized (AETHERIA_PARTICLE_PATHS) {
-            return AETHERIA_PARTICLE_PATHS.computeIfAbsent(pType, k -> {
-                Identifier id = BuiltInRegistries.PARTICLE_TYPE.getKey((net.minecraft.core.particles.ParticleType<?>) k);
-                return id != null ? id.getPath() : "";
-            });
-        }
+        return AETHERIA_PARTICLE_PATHS.computeIfAbsent(pType, k -> {
+            Identifier id = BuiltInRegistries.PARTICLE_TYPE.getKey((net.minecraft.core.particles.ParticleType<?>) k);
+            return id != null ? id.getPath() : "";
+        });
     }
 
     @Inject(method = "createParticle", at = @At("HEAD"), cancellable = true, require = 0)
@@ -50,7 +48,7 @@ public class ParticleEngineMixin {
             }
         }
 
-        if (cfg.getBool("perf_cull_particles", true)) {
+        if (cfg.cachedPerfCullPart) {
             if (path.contains("explosion") || path.contains("totem") || path.contains("sonic") || path.contains("flash")) return;
             Minecraft mc = Minecraft.getInstance();
             if (mc == null || mc.gameRenderer == null || mc.level == null) return;

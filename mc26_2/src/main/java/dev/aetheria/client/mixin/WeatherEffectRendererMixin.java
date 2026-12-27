@@ -3,9 +3,9 @@ package dev.aetheria.client.mixin;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import dev.aetheria.client.AmbientEffectsEngine;
 import dev.aetheria.client.common.ClientConfig;
+import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.WeatherEffectRenderer;
 import net.minecraft.client.renderer.state.level.WeatherRenderState;
-import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
@@ -19,11 +19,11 @@ import java.util.List;
 
 @Mixin(WeatherEffectRenderer.class)
 public class WeatherEffectRendererMixin {
-    @Unique private List<WeatherEffectRenderer.ColumnInstance> aetheria$lastRainCols = null;
+    @Unique private List<?> aetheria$lastRainCols = null;
     @Unique private boolean aetheria$isRainPass = false;
 
-    @Inject(method = "extractRenderState", at = @At("RETURN"), require = 0)
-    private void aetheria$onExtractWeather(Level level, int ticks, float partialTicks, Vec3 cameraPos, WeatherRenderState renderState, CallbackInfo ci) {
+    @Inject(method = "extractRenderState(Lnet/minecraft/client/multiplayer/ClientLevel;FLnet/minecraft/world/phys/Vec3;Lnet/minecraft/client/renderer/state/level/WeatherRenderState;)V", at = @At("RETURN"), require = 0)
+    private void aetheria$onExtractWeather(ClientLevel level, float partialTicks, Vec3 cameraPos, WeatherRenderState renderState, CallbackInfo ci) {
         if (renderState == null) return;
         aetheria$lastRainCols = renderState.rainColumns;
         ClientConfig cfg = ClientConfig.get();
@@ -34,7 +34,7 @@ public class WeatherEffectRendererMixin {
 
         if (rainDens < 0.98 && renderState.rainColumns != null && !renderState.rainColumns.isEmpty()) {
             int keepThresh = Math.max(1, (int) Math.round(rainDens * 100.0));
-            Iterator<WeatherEffectRenderer.ColumnInstance> it = renderState.rainColumns.iterator();
+            Iterator<?> it = renderState.rainColumns.iterator();
             while (it.hasNext()) {
                 int h = Math.floorMod(it.next().hashCode(), 100);
                 if (h >= keepThresh) it.remove();
@@ -43,7 +43,7 @@ public class WeatherEffectRendererMixin {
     }
 
     @Inject(method = "renderInstances", at = @At("HEAD"), require = 0)
-    private void aetheria$trackColumns(VertexConsumer builder, List<WeatherEffectRenderer.ColumnInstance> columns, Vec3 cameraPos, float maxAlpha, int radius, float intensity, CallbackInfo ci) {
+    private void aetheria$trackColumns(VertexConsumer builder, List<?> columns, Vec3 cameraPos, float maxAlpha, int radius, float intensity, CallbackInfo ci) {
         aetheria$isRainPass = (columns != null && columns == aetheria$lastRainCols);
     }
 
@@ -84,11 +84,6 @@ public class WeatherEffectRendererMixin {
         @Override
         public VertexConsumer addVertex(float x, float y, float z) {
             return delegate.addVertex(x - y * sx, y, z - y * sz);
-        }
-
-        @Override
-        public VertexConsumer addVertex(float x, float y, float z, int color, float u, float v, int packedOverlay, int packedLight, float nx, float ny, float nz) {
-            return delegate.addVertex(x - y * sx, y, z - y * sz, color, u, v, packedOverlay, packedLight, nx, ny, nz);
         }
 
         @Override public VertexConsumer setColor(int r, int g, int b, int a) { delegate.setColor(r, g, b, a); return this; }

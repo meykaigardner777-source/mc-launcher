@@ -427,7 +427,7 @@ public final class DioramaEngine {
 
         int tcx = ((int) Math.floor(targetX)) >> 4;
         int tcz = ((int) Math.floor(targetZ)) >> 4;
-        int chunkRad = Math.max(13, Math.min(16, (int) Math.ceil(distance / 14.0) + 4)); // 27x27 up to 33x33 (~32 chunks!)
+        int chunkRad = Math.max(7, Math.min(16, (int) Math.ceil(distance / 12.0) + 4));
         MapEngine.prefetchDioramaArea(mc, tcx, tcz, chunkRad);
 
         int effLight = lightMode;
@@ -561,7 +561,7 @@ public final class DioramaEngine {
         final int fCount = pqCount;
         final double fSunBri = sunBri, fAmbBri = ambBri;
         final int fEffLight = effLight;
-        final int strips = 8;
+        final int strips = Math.max(4, Math.min(16, Runtime.getRuntime().availableProcessors() * 2));
 
         IntStream.range(0, strips).parallel().forEach(s -> {
             int yStart = (s * rh) / strips;

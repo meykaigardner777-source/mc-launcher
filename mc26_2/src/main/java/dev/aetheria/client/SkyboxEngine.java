@@ -1,7 +1,13 @@
 package dev.aetheria.client;
 
+import com.mojang.blaze3d.PrimitiveTopology;
 import com.mojang.blaze3d.buffers.GpuBuffer;
 import com.mojang.blaze3d.buffers.GpuBufferSlice;
+import com.mojang.blaze3d.pipeline.BlendFunction;
+import com.mojang.blaze3d.pipeline.ColorTargetState;
+import com.mojang.blaze3d.pipeline.DepthStencilState;
+import com.mojang.blaze3d.pipeline.RenderPipeline;
+import com.mojang.blaze3d.platform.CompareOp;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.systems.RenderPass;
 import com.mojang.blaze3d.systems.RenderSystem;
@@ -10,6 +16,7 @@ import com.mojang.blaze3d.textures.GpuSampler;
 import com.mojang.blaze3d.textures.GpuTextureView;
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.ByteBufferBuilder;
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.MeshData;
 import com.mojang.blaze3d.vertex.PoseStack;
 import dev.aetheria.client.common.ClientConfig;
@@ -17,6 +24,7 @@ import dev.aetheria.client.common.ClientState;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.renderer.BindGroupLayouts;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.renderer.state.level.SkyRenderState;
 import net.minecraft.client.renderer.texture.DynamicTexture;
@@ -33,19 +41,19 @@ import java.awt.geom.Path2D;
 import java.awt.image.BufferedImage;
 import java.io.File;
 import java.io.InputStream;
-import java.lang.reflect.Method;
 import java.nio.ByteBuffer;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.*;
 import java.util.List;
-import java.util.function.Supplier;
 
 public final class SkyboxEngine {
-    private static final Identifier ATLAS_ID = Identifier.fromNamespaceAndPath("aetheria", "skybox_atlas_512");
+    private static final Identifier ATLAS_ID = Identifier.fromNamespaceAndPath("aetheria", "skybox_atlas_1024");
     private static final Identifier IMG_TEX_ID = Identifier.fromNamespaceAndPath("aetheria", "skybox_custom_png");
-    private static final int ATLAS_W = 512, ATLAS_H = 128, CELL = 64, COLS = 8;
+    private static final int ATLAS_W = 1024, ATLAS_H = 256, CELL = 128, COLS = 8;
 
+    private static RenderPipeline SKY_TRANSLUCENT = null;
+    private static RenderPipeline SKY_ADDITIVE = null;
     private static DynamicTexture atlasTex = null, customImgTex = null;
     private static String loadedImgName = "";
     private static GpuSampler linearSampler = null;
@@ -54,8 +62,9 @@ public final class SkyboxEngine {
     private static final class StarPoint {
         final float x, y, z, rx, ry, rz, ux, uy, uz, size, phase;
         final int tile, color;
-        StarPoint(float x, float y, float z, float size, float phase, int tile, int color) {
-            this.x = x; this.y = y; this.z = z; this.size = size; this.phase = phase; this.tile = tile; this.color = color;
+        final boolean heroFlare;
+        StarPoint(float x, float y, float z, float size, float phase, int tile, int color, boolean heroFlare) {
+            this.x = x; this.y = y; this.z = z; this.size = size; this.phase = phase; this.tile = tile; this.color = color; this.heroFlare = heroFlare;
             float inv = 1.0F / Math.max(0.001F, (float) Math.sqrt(x * x + y * y + z * z));
             float fx = -x * inv, fy = -y * inv, fz = -z * inv;
             float upX = Math.abs(fy) > 0.95F ? 1.0F : 0.0F, upY = Math.abs(fy) > 0.95F ? 0.0F : 1.0F, upZ = 0.0F;
@@ -67,8 +76,9 @@ public final class SkyboxEngine {
     }
 
     private static StarPoint[] starField = new StarPoint[0];
-    private static double cachedDensity = -1.0;
+    private static double cachedDensity = -1.0, cachedGalaxyTilt = -999.0;
     private static String cachedShape = "", cachedColorMode = "", cachedStarCol = "";
+    private static final StarPoint[] GALAXY_RING = new StarPoint[40];
 
     private static final class Meteor {
         float x, y, z, dx, dy, dz, life, maxLife;
@@ -76,10 +86,6 @@ public final class SkyboxEngine {
     private static final List<Meteor> METEORS = new ArrayList<Meteor>();
     private static final Random RNG = new Random(260209L);
     private static long lastMeteorMs = 0L;
-
-    private static boolean gpuMethodsChecked = false;
-    private static Method mCreateBuf2 = null, mCreateBuf3 = null, mWriteTransform4 = null, mDrawIndexed5 = null, mDrawIndexed4 = null;
-    private static Method mBindDefaultUniforms = null;
 
     private static volatile int curZenithRgb = 0xFF3B82F6, curHorizonRgb = 0xFF93C5FD;
     private static volatile float curHorizonBlend = 0.0F;
@@ -94,10 +100,10 @@ public final class SkyboxEngine {
         m.x = (float) (Math.cos(a) * Math.cos(el) * 90.0);
         m.y = (float) (Math.sin(el) * 90.0);
         m.z = (float) (Math.sin(a) * Math.cos(el) * 90.0);
-        m.dx = (float) ((RNG.nextDouble() - 0.5) * 52.0);
+        m.dx = (float) ((RNG.nextDouble() - 0.5) * 56.0);
         m.dy = -16.0F - RNG.nextFloat() * 14.0F;
-        m.dz = (float) ((RNG.nextDouble() - 0.5) * 52.0);
-        m.maxLife = 0.85F + RNG.nextFloat() * 0.40F;
+        m.dz = (float) ((RNG.nextDouble() - 0.5) * 56.0);
+        m.maxLife = 0.90F + RNG.nextFloat() * 0.45F;
         synchronized (METEORS) {
             if (METEORS.size() > 6) METEORS.remove(0);
             METEORS.add(m);
@@ -130,12 +136,30 @@ public final class SkyboxEngine {
         } catch (Throwable ignored) {}
     }
 
-    private static synchronized void ensureAtlas(Minecraft mc) {
-        if (atlasTex != null || initFailed || mc == null) return;
+    private static RenderPipeline buildSkyPipeline(String name, BlendFunction blend) {
+        RenderPipeline built = RenderPipeline.builder()
+            .withLocation(Identifier.fromNamespaceAndPath("aetheria", "pipeline/" + name))
+            .withVertexShader(Identifier.withDefaultNamespace("core/position_tex_color"))
+            .withFragmentShader(Identifier.withDefaultNamespace("core/position_tex_color"))
+            .withBindGroupLayout(BindGroupLayouts.MATRICES_PROJECTION)
+            .withBindGroupLayout(BindGroupLayouts.SAMPLER0)
+            .withColorTargetState(new ColorTargetState(blend))
+            .withDepthStencilState(new DepthStencilState(CompareOp.ALWAYS_PASS, false))
+            .withVertexBinding(0, DefaultVertexFormat.POSITION_TEX_COLOR)
+            .withPrimitiveTopology(PrimitiveTopology.QUADS)
+            .withCull(false)
+            .build();
+        try { return RenderPipelines.register(built); } catch (Throwable ignored) { return built; }
+    }
+
+    private static synchronized void ensureAtlasAndPipelines(Minecraft mc) {
+        if (initFailed || mc == null) return;
         try {
-            if (linearSampler == null) {
-                linearSampler = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR);
-            }
+            if (SKY_TRANSLUCENT == null) SKY_TRANSLUCENT = buildSkyPipeline("sky_translucent", BlendFunction.TRANSLUCENT);
+            if (SKY_ADDITIVE == null) SKY_ADDITIVE = buildSkyPipeline("sky_additive", BlendFunction.LIGHTNING);
+            if (linearSampler == null) linearSampler = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR);
+            if (atlasTex != null) return;
+
             BufferedImage bi = new BufferedImage(ATLAS_W, ATLAS_H, BufferedImage.TYPE_INT_ARGB);
             Graphics2D g = bi.createGraphics();
             g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
@@ -143,25 +167,22 @@ public final class SkyboxEngine {
 
             g.setColor(Color.WHITE);
             g.fillRect(0, 0, CELL, CELL);
-            drawRadialGlow(bi, CELL, 0, CELL);
-
-            g.setColor(new Color(255, 255, 255, 110));
-            g.fillRect(2 * CELL + 16, 16, 32, 32);
+            drawRadialGlow(bi, CELL, 0, CELL, 1.75);
+            drawRadialGlow(bi, 2 * CELL, 0, CELL, 2.5);
             g.setColor(Color.WHITE);
-            g.fillRect(2 * CELL + 20, 20, 24, 24);
-
+            g.fillRect(2 * CELL + 44, 44, 40, 40);
+            drawRadialGlow(bi, 3 * CELL, 0, CELL, 2.3);
             drawDiamond(g, 3 * CELL, 0);
+            drawRadialGlow(bi, 4 * CELL, 0, CELL, 2.4);
             drawSparkle(g, 4 * CELL, 0);
-
-            drawRadialGlow(bi, 5 * CELL, 0, CELL);
+            drawRadialGlow(bi, 5 * CELL, 0, CELL, 2.1);
             g.setColor(Color.WHITE);
-            g.fill(new Ellipse2D.Double(5 * CELL + 18, 18, 28, 28));
-
+            g.fill(new Ellipse2D.Double(5 * CELL + 38, 38, 52, 52));
+            drawRadialGlow(bi, 6 * CELL, 0, CELL, 2.2);
             drawStarburst(g, 6 * CELL, 0);
-
             for (int y = 0; y < CELL; y++) {
                 float ny = y / (float) (CELL - 1);
-                float a = (float) Math.pow(Math.sin(ny * Math.PI), 1.35) * (1.0F - ny * 0.25F);
+                float a = (float) Math.pow(Math.sin(ny * Math.PI), 1.15) * (1.0F - ny * 0.22F);
                 int col = (Math.max(0, Math.min(255, Math.round(a * 255.0F))) << 24) | 0x00FFFFFF;
                 for (int x = 0; x < CELL; x++) bi.setRGB(7 * CELL + x, y, col);
             }
@@ -169,22 +190,23 @@ public final class SkyboxEngine {
 
             NativeImage ni = new NativeImage(NativeImage.Format.RGBA, ATLAS_W, ATLAS_H, false);
             for (int y = 0; y < ATLAS_H; y++) for (int x = 0; x < ATLAS_W; x++) ni.setPixel(x, y, bi.getRGB(x, y));
-            atlasTex = new DynamicTexture(() -> "aetheria_skybox_atlas_512", ni);
+            atlasTex = new DynamicTexture(() -> "aetheria_skybox_atlas_1024", ni);
             AetheriaCleanFont.enableLinearFilter(atlasTex);
             mc.getTextureManager().register(ATLAS_ID, atlasTex);
         } catch (Throwable t) {
             initFailed = true;
-            System.err.println("[Aetheria SkyboxEngine] Atlas init error: " + t.getMessage());
+            System.err.println("[Aetheria SkyboxEngine] Init error: " + t);
+            t.printStackTrace();
         }
     }
 
-    private static void drawRadialGlow(BufferedImage bi, int ox, int oy, int sz) {
+    private static void drawRadialGlow(BufferedImage bi, int ox, int oy, int sz, double falloff) {
         double c = sz * 0.5;
         for (int y = 0; y < sz; y++) {
             for (int x = 0; x < sz; x++) {
                 double d = Math.hypot(x + 0.5 - c, y + 0.5 - c) / c;
                 if (d >= 1.0) continue;
-                double a = Math.pow(1.0 - d, 2.1);
+                double a = Math.pow(1.0 - d, falloff);
                 bi.setRGB(ox + x, oy + y, (Math.round((float) (a * 255.0)) << 24) | 0x00FFFFFF);
             }
         }
@@ -192,28 +214,28 @@ public final class SkyboxEngine {
 
     private static void drawDiamond(Graphics2D g, int ox, int oy) {
         Path2D p = new Path2D.Double();
-        p.moveTo(ox + 32, oy + 6); p.lineTo(ox + 58, oy + 32); p.lineTo(ox + 32, oy + 58); p.lineTo(ox + 6, oy + 32); p.closePath();
-        g.setColor(new Color(255, 255, 255, 130)); g.fill(p);
+        p.moveTo(ox + 64, oy + 14); p.lineTo(ox + 114, oy + 64); p.lineTo(ox + 64, oy + 114); p.lineTo(ox + 14, oy + 64); p.closePath();
+        g.setColor(new Color(255, 255, 255, 195)); g.fill(p);
         Path2D p2 = new Path2D.Double();
-        p2.moveTo(ox + 32, oy + 14); p2.lineTo(ox + 50, oy + 32); p2.lineTo(ox + 32, oy + 50); p2.lineTo(ox + 14, oy + 32); p2.closePath();
+        p2.moveTo(ox + 64, oy + 28); p2.lineTo(ox + 100, oy + 64); p2.lineTo(ox + 64, oy + 100); p2.lineTo(ox + 28, oy + 64); p2.closePath();
         g.setColor(Color.WHITE); g.fill(p2);
     }
 
     private static void drawSparkle(Graphics2D g, int ox, int oy) {
-        g.setColor(new Color(255, 255, 255, 160));
-        g.fillRoundRect(ox + 29, oy + 6, 6, 52, 4, 4);
-        g.fillRoundRect(ox + 6, oy + 29, 52, 6, 4, 4);
+        g.setColor(new Color(255, 255, 255, 215));
+        g.fillRoundRect(ox + 58, oy + 10, 12, 108, 8, 8);
+        g.fillRoundRect(ox + 10, oy + 58, 108, 12, 8, 8);
         g.setColor(Color.WHITE);
-        g.fill(new Ellipse2D.Double(ox + 22, oy + 22, 20, 20));
+        g.fill(new Ellipse2D.Double(ox + 44, oy + 44, 40, 40));
     }
 
     private static void drawStarburst(Graphics2D g, int ox, int oy) {
         Path2D p = new Path2D.Double();
-        p.moveTo(ox + 32, oy + 4);
-        p.quadTo(ox + 35, oy + 29, ox + 60, oy + 32);
-        p.quadTo(ox + 35, oy + 35, ox + 32, oy + 60);
-        p.quadTo(ox + 29, oy + 35, ox + 4, oy + 32);
-        p.quadTo(ox + 29, oy + 29, ox + 32, oy + 4);
+        p.moveTo(ox + 64, oy + 6);
+        p.quadTo(ox + 70, oy + 58, ox + 122, oy + 64);
+        p.quadTo(ox + 70, oy + 70, ox + 64, oy + 122);
+        p.quadTo(ox + 58, oy + 70, ox + 6, oy + 64);
+        p.quadTo(ox + 58, oy + 58, ox + 64, oy + 6);
         p.closePath();
         g.setColor(Color.WHITE);
         g.fill(p);
@@ -339,16 +361,16 @@ public final class SkyboxEngine {
 
         rawNightFactor = Math.max((float) (1.0 - dayT), state.starBrightness);
         if (!cfg.getBool("sky_stars_show", true)) {
-            state.starBrightness = (cfg.getBool("sky_galaxy_enabled", true) || cfg.getBool("sky_shooting_stars", true)) && rawNightFactor > 0.05F ? 0.004F : 0.0F;
+            state.starBrightness = (cfg.getBool("sky_galaxy_enabled", true) || cfg.getBool("sky_shooting_stars", true)) && rawNightFactor > 0.05F ? 0.02F : 0.0F;
         } else {
-            float sb = (float) (Math.max(state.starBrightness, (1.0 - dayT) * 0.85) * cfg.getDouble("sky_star_brightness", 1.35));
+            float sb = (float) (Math.max(state.starBrightness, (1.0 - dayT) * 0.95) * cfg.getDouble("sky_star_brightness", 1.35));
             if (cfg.getBool("sky_day_stars", false)) {
                 sb = Math.max(sb, (float) cfg.getDouble("sky_day_star_alpha", 0.35));
             }
             state.starBrightness = Math.max(0.0F, Math.min(2.0F, sb));
         }
         synchronized (METEORS) {
-            if (!METEORS.isEmpty() && state.starBrightness < 0.02F) state.starBrightness = 0.02F;
+            if (!METEORS.isEmpty() && state.starBrightness < 0.04F) state.starBrightness = 0.04F;
         }
     }
 
@@ -384,7 +406,7 @@ public final class SkyboxEngine {
             return;
         }
         cachedDensity = dens; cachedShape = shape; cachedColorMode = colMode; cachedStarCol = customHex;
-        int count = Math.max(120, Math.min(4500, (int) Math.round(1150 * dens)));
+        int count = Math.max(180, Math.min(4800, (int) Math.round(1350 * dens)));
         starField = new StarPoint[count];
         Random rng = new Random(133742L);
         int customRgb = ClientState.parseHexColor(customHex, 0xFFE0F2FE);
@@ -393,17 +415,18 @@ public final class SkyboxEngine {
             double rx = rng.nextDouble() * 2.0 - 1.0, ry = rng.nextDouble() * 2.0 - 1.0, rz = rng.nextDouble() * 2.0 - 1.0;
             double len = Math.sqrt(rx * rx + ry * ry + rz * rz);
             if (len < 0.01 || len > 1.0) { i--; continue; }
-            double inv = 96.0 / len;
-            float sz = (float) (0.28 + rng.nextDouble() * 0.42);
+            double inv = 95.0 / len;
+            boolean hero = (i % 14 == 0);
+            float sz = hero ? (float) (0.72 + rng.nextDouble() * 0.45) : (float) (0.34 + rng.nextDouble() * 0.44);
             float ph = rng.nextFloat() * 6.283F;
-            int tile = fixedTile >= 0 ? fixedTile : (2 + rng.nextInt(5));
+            int tile = fixedTile >= 0 ? (hero && fixedTile != 4 ? 6 : fixedTile) : (2 + rng.nextInt(5));
             int col = 0xFFFFFFFF;
             if ("custom".equals(colMode)) col = customRgb;
             else if ("realistic".equals(colMode)) {
                 double rPick = rng.nextDouble();
-                col = rPick < 0.18 ? 0xFFBAE6FD : (rPick < 0.34 ? 0xFFFEF08A : (rPick < 0.44 ? 0xFFFED7AA : 0xFFFFFFFF));
+                col = rPick < 0.22 ? 0xFF7DD3FC : (rPick < 0.42 ? 0xFFFDE047 : (rPick < 0.58 ? 0xFFFDBA74 : (rPick < 0.68 ? 0xFFE9D5FF : 0xFFFFFFFF)));
             }
-            starField[i] = new StarPoint((float) (rx * inv), (float) (ry * inv), (float) (rz * inv), sz, ph, tile, col);
+            starField[i] = new StarPoint((float) (rx * inv), (float) (ry * inv), (float) (rz * inv), sz, ph, tile, col, hero);
         }
     }
 
@@ -416,16 +439,15 @@ public final class SkyboxEngine {
         return -1;
     }
 
-    // World-horizon anchored layers: Horizon Dome, Aurora Borealis, PNG Skybox, End Void Tint
     public static void renderHorizonLayers(boolean isEnd) {
         Minecraft mc = Minecraft.getInstance();
         if (mc == null || mc.level == null) return;
         ClientConfig cfg = ClientConfig.get();
         if (!cfg.getBool("sky_enabled", false)) return;
-        ensureAtlas(mc);
-        if (initFailed || atlasTex == null) return;
+        ensureAtlasAndPipelines(mc);
+        if (initFailed || atlasTex == null || SKY_TRANSLUCENT == null) return;
 
-        Matrix4f worldCamMat = new Matrix4f(RenderSystem.getModelViewStack());
+        Matrix4f worldCamMat = new Matrix4f(RenderSystem.getModelViewMatrixCopy());
 
         if (cfg.getBool("sky_img_enabled", false)) {
             GpuTextureView imgView = ensureCustomImage(mc, cfg.getString("sky_img_file", ""));
@@ -436,11 +458,7 @@ public final class SkyboxEngine {
                 imgMat.rotateX((float) Math.toRadians(cfg.getDouble("sky_img_tilt", 0.0)));
                 int tint = ClientState.scaleAlpha(ClientState.parseHexColor(cfg.getString("sky_img_tint", "#ffffff"), 0xFFFFFFFF), cfg.getDouble("sky_img_alpha", 0.85));
                 try (ByteBufferBuilder imgAlloc = new ByteBufferBuilder(16384)) {
-                    BufferBuilder bb = new BufferBuilder(
-                        imgAlloc,
-                        RenderPipelines.CELESTIAL.getPrimitiveTopology(),
-                        RenderPipelines.CELESTIAL.getVertexFormatBinding(0)
-                    );
+                    BufferBuilder bb = new BufferBuilder(imgAlloc, PrimitiveTopology.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
                     int segs = 24;
                     float r = 98.0F, h = 76.0F;
                     for (int s = 0; s < segs; s++) {
@@ -450,22 +468,18 @@ public final class SkyboxEngine {
                         float x1 = (float) Math.cos(a1) * r, z1 = (float) Math.sin(a1) * r;
                         addSkyQuadDouble(bb, x0, -h, z0, x1, -h, z1, x1, h, z1, x0, h, z0, u0, 1.0F, u1, 0.0F, tint);
                     }
-                    drawMesh(mc, imgMat, bb.build(), imgView);
+                    drawMesh(mc, imgMat, bb.build(), imgView, SKY_TRANSLUCENT);
                 }
             }
         }
 
-        try (ByteBufferBuilder alloc = new ByteBufferBuilder(256 * 1024)) {
-            BufferBuilder bb = new BufferBuilder(
-                alloc,
-                RenderPipelines.CELESTIAL.getPrimitiveTopology(),
-                RenderPipelines.CELESTIAL.getVertexFormatBinding(0)
-            );
+        try (ByteBufferBuilder alloc = new ByteBufferBuilder(128 * 1024)) {
+            BufferBuilder bb = new BufferBuilder(alloc, PrimitiveTopology.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
             boolean any = false;
             double nowSec = System.currentTimeMillis() / 1000.0;
 
             if (isEnd && cfg.getBool("sky_end_custom", false)) {
-                int eTint = ClientState.scaleAlpha(ClientState.parseHexColor(cfg.getString("sky_end_tint", "#3b0764"), 0xFF3B0764), 0.72);
+                int eTint = ClientState.scaleAlpha(ClientState.parseHexColor(cfg.getString("sky_end_tint", "#3b0764"), 0xFF3B0764), 0.78);
                 float u0 = 0.0F, u1 = 1.0F / COLS;
                 float r = 98.0F;
                 int segs = 20;
@@ -484,7 +498,7 @@ public final class SkyboxEngine {
 
             double gradStr = cfg.getDouble("sky_dome_grad", 0.75);
             if (gradStr > 0.04) {
-                int hCol = ClientState.scaleAlpha(curHorizonRgb, gradStr * 0.75);
+                int hCol = ClientState.scaleAlpha(curHorizonRgb, gradStr * 0.85);
                 float u0 = 7.0F / COLS, u1 = 8.0F / COLS;
                 int segs = 24;
                 float r = 97.0F;
@@ -493,8 +507,8 @@ public final class SkyboxEngine {
                     addSkyQuadDouble(bb,
                         (float) Math.cos(a0) * r, -16.0F, (float) Math.sin(a0) * r,
                         (float) Math.cos(a1) * r, -16.0F, (float) Math.sin(a1) * r,
-                        (float) Math.cos(a1) * r, 52.0F, (float) Math.sin(a1) * r,
-                        (float) Math.cos(a0) * r, 52.0F, (float) Math.sin(a0) * r,
+                        (float) Math.cos(a1) * r, 58.0F, (float) Math.sin(a1) * r,
+                        (float) Math.cos(a0) * r, 58.0F, (float) Math.sin(a0) * r,
                         u0, 1.0F, u1, 0.0F, hCol);
                 }
                 any = true;
@@ -506,17 +520,16 @@ public final class SkyboxEngine {
                 int aCol1 = ClientState.parseHexColor(cfg.getString("sky_aurora_col1", "#10b981"), 0xFF10B981);
                 int aCol2 = ClientState.parseHexColor(cfg.getString("sky_aurora_col2", "#a855f7"), 0xFFA855F7);
                 float nightMul = (isEnd || cfg.getBool("sky_aurora_always", false)) ? 1.0F : Math.min(1.0F, rawNightFactor * 1.4F);
-                float aAlpha = (float) (cfg.getDouble("sky_aurora_alpha", 0.55) * nightMul);
+                float aAlpha = (float) Math.min(1.0, cfg.getDouble("sky_aurora_alpha", 0.55) * 1.15 * nightMul);
                 double aSpd = cfg.getDouble("sky_aurora_speed", 1.0);
-                float aH = (float) (32.0 * cfg.getDouble("sky_aurora_height", 0.45));
+                float aH = (float) (36.0 * cfg.getDouble("sky_aurora_height", 0.45));
                 float u0 = 7.0F / COLS, u1 = 8.0F / COLS;
-                int segs = 28;
-                // Render 2 layered aurora curtains across the sky dome
+                int segs = 32;
                 for (int layer = 0; layer < 2; layer++) {
                     double baseAz = layer == 0 ? -2.4 : 0.7;
                     float baseR = layer == 0 ? 84.0F : 90.0F;
-                    float baseY = layer == 0 ? 22.0F : 30.0F;
-                    float layerAlpha = layer == 0 ? aAlpha : (aAlpha * 0.65F);
+                    float baseY = layer == 0 ? 20.0F : 28.0F;
+                    float layerAlpha = layer == 0 ? aAlpha : (aAlpha * 0.72F);
                     for (int s = 0; s < segs; s++) {
                         double f0 = s / (double) segs, f1 = (s + 1) / (double) segs;
                         double a0 = baseAz + f0 * 3.1, a1 = baseAz + f1 * 3.1;
@@ -536,16 +549,14 @@ public final class SkyboxEngine {
                 any = true;
             }
 
-            if (any) drawMesh(mc, worldCamMat, bb.build(), atlasTex.getTextureView());
+            if (any) drawMesh(mc, worldCamMat, bb.build(), atlasTex.getTextureView(), showAurora ? SKY_ADDITIVE : SKY_TRANSLUCENT);
         }
 
-        // In The End, vanilla never calls renderStars(), so render End stars/galaxy/meteors here!
         if (isEnd) {
             renderCustomSkyLayers(new PoseStack(), 1.0F);
         }
     }
 
-    // Sun & Moon Glow Halos + Color Tints
     public static void renderCelestialOverlay(PoseStack poseStack, boolean isSun, float rainBrightness) {
         Minecraft mc = Minecraft.getInstance();
         if (mc == null || mc.level == null) return;
@@ -557,25 +568,24 @@ public final class SkyboxEngine {
         double haloAmt = cfg.getDouble(isSun ? "sky_sun_halo" : "sky_moon_halo", isSun ? 0.55 : 0.45);
         if (haloAmt <= 0.02) return;
 
-        ensureAtlas(mc);
-        if (initFailed || atlasTex == null) return;
+        ensureAtlasAndPipelines(mc);
+        if (initFailed || atlasTex == null || SKY_ADDITIVE == null) return;
 
         int col = ClientState.parseHexColor(cfg.getString(isSun ? "sky_sun_color" : "sky_moon_color", isSun ? "#fffbeb" : "#e2e8f0"), isSun ? 0xFFFFFBEB : 0xFFE2E8F0);
         float alpha = (float) Math.max(0.0, Math.min(1.0, haloAmt * (1.0F - rainBrightness * 0.65F)));
-        int finalCol = ClientState.scaleAlpha(col, alpha);
+        int outerCol = ClientState.scaleAlpha(col, alpha * 0.72);
+        int coreCol = ClientState.scaleAlpha(ClientState.lerpColor(col, 0xFFFFFFFF, 0.45F), alpha);
         float y = isSun ? 99.6F : -99.6F;
-        float r = isSun ? 52.0F : 36.0F;
+        float rOuter = isSun ? 64.0F : 44.0F;
+        float rCore = isSun ? 30.0F : 22.0F;
         float u0 = 1.0F / COLS, u1 = 2.0F / COLS;
 
-        Matrix4f mat = new Matrix4f(RenderSystem.getModelViewStack()).mul(poseStack.last().pose());
+        Matrix4f mat = new Matrix4f(RenderSystem.getModelViewMatrixCopy()).mul(poseStack.last().pose());
         try (ByteBufferBuilder alloc = new ByteBufferBuilder(4096)) {
-            BufferBuilder bb = new BufferBuilder(
-                alloc,
-                RenderPipelines.CELESTIAL.getPrimitiveTopology(),
-                RenderPipelines.CELESTIAL.getVertexFormatBinding(0)
-            );
-            addSkyQuadDouble(bb, -r, y, -r, r, y, -r, r, y, r, -r, y, r, u0, 0.0F, u1, 1.0F, finalCol);
-            drawMesh(mc, mat, bb.build(), atlasTex.getTextureView());
+            BufferBuilder bb = new BufferBuilder(alloc, PrimitiveTopology.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
+            addSkyQuadDouble(bb, -rOuter, y, -rOuter, rOuter, y, -rOuter, rOuter, y, rOuter, -rOuter, y, rOuter, u0, 0.0F, u1, 1.0F, outerCol);
+            addSkyQuadDouble(bb, -rCore, y, -rCore, rCore, y, -rCore, rCore, y, rCore, -rCore, y, rCore, u0, 0.0F, u1, 1.0F, coreCol);
+            drawMesh(mc, mat, bb.build(), atlasTex.getTextureView(), SKY_ADDITIVE);
         }
     }
 
@@ -584,8 +594,8 @@ public final class SkyboxEngine {
         if (mc == null || mc.level == null) return;
         ClientConfig cfg = ClientConfig.get();
         if (!cfg.getBool("sky_enabled", false)) return;
-        ensureAtlas(mc);
-        if (initFailed || atlasTex == null) return;
+        ensureAtlasAndPipelines(mc);
+        if (initFailed || atlasTex == null || SKY_ADDITIVE == null) return;
 
         float effStarBri = curIsEnd ? 1.0F : starBrightness;
         boolean showStars = cfg.getBool("sky_stars_show", true) && (curIsEnd || cfg.getBool("sky_day_stars", false) || rawNightFactor > 0.04F) && effStarBri > 0.01F;
@@ -593,50 +603,58 @@ public final class SkyboxEngine {
         boolean showMeteors = cfg.getBool("sky_shooting_stars", true) || !METEORS.isEmpty();
         if (!showStars && !showGalaxy && !showMeteors) return;
 
-        Matrix4f starMat = new Matrix4f(RenderSystem.getModelViewStack());
+        if (showStars) ensureStarField(cfg);
+
+        Matrix4f starMat = new Matrix4f(RenderSystem.getModelViewMatrixCopy());
         if (poseStack != null) starMat.mul(poseStack.last().pose());
 
-        try (ByteBufferBuilder atlasAlloc = new ByteBufferBuilder(2 * 1024 * 1024)) {
-            BufferBuilder bb = new BufferBuilder(
-                atlasAlloc,
-                RenderPipelines.CELESTIAL.getPrimitiveTopology(),
-                RenderPipelines.CELESTIAL.getVertexFormatBinding(0)
-            );
+        int allocSize = Math.max(96 * 1024, (showStars ? starField.length * 420 : 16384) + 32768);
+        try (ByteBufferBuilder atlasAlloc = new ByteBufferBuilder(allocSize)) {
+            BufferBuilder bb = new BufferBuilder(atlasAlloc, PrimitiveTopology.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
             boolean any = false;
             double nowSec = System.currentTimeMillis() / 1000.0;
 
             if (showGalaxy) {
                 int gCol1 = ClientState.parseHexColor(cfg.getString("sky_galaxy_col1", "#7c3aed"), 0xFF7C3AED);
                 int gCol2 = ClientState.parseHexColor(cfg.getString("sky_galaxy_col2", "#22d3ee"), 0xFF22D3EE);
-                double gAlpha = cfg.getDouble("sky_galaxy_alpha", 0.42) * Math.min(1.0, Math.max(0.25, effStarBri));
-                double tilt = Math.toRadians(cfg.getDouble("sky_galaxy_tilt", 38.0));
-                float cosT = (float) Math.cos(tilt), sinT = (float) Math.sin(tilt);
+                double gAlpha = Math.min(1.0, cfg.getDouble("sky_galaxy_alpha", 0.42) * 1.20 * Math.min(1.0, Math.max(0.32, effStarBri)));
+                double tiltDeg = cfg.getDouble("sky_galaxy_tilt", 38.0);
+                if (GALAXY_RING[0] == null || Math.abs(tiltDeg - cachedGalaxyTilt) > 0.05) {
+                    cachedGalaxyTilt = tiltDeg;
+                    double tilt = Math.toRadians(tiltDeg);
+                    float cosT = (float) Math.cos(tilt), sinT = (float) Math.sin(tilt);
+                    for (int i = 0; i < GALAXY_RING.length; i++) {
+                        double ang = (i / (double) GALAXY_RING.length) * Math.PI * 2.0;
+                        float lx = (float) Math.cos(ang) * 96.0F, lz = (float) Math.sin(ang) * 96.0F;
+                        GALAXY_RING[i] = new StarPoint(lx, lz * sinT, lz * cosT, 20.0F, (float) (0.5 + 0.5 * Math.sin(ang * 2.0)), 1, 0xFFFFFFFF, false);
+                    }
+                }
                 float u0 = 1.0F / COLS, u1 = 2.0F / COLS;
-                for (int i = 0; i < 32; i++) {
-                    double ang = (i / 32.0) * Math.PI * 2.0;
-                    float lx = (float) Math.cos(ang) * 95.0F, lz = (float) Math.sin(ang) * 95.0F;
-                    float gx = lx, gy = lz * sinT, gz = lz * cosT;
-                    StarPoint sp = new StarPoint(gx, gy, gz, 18.0F, 0.0F, 1, 0xFFFFFFFF);
-                    int c = ClientState.scaleAlpha(ClientState.lerpColor(gCol1, gCol2, 0.5F + 0.5F * (float) Math.sin(ang * 2.0)), gAlpha);
-                    addBillboardQuad(bb, sp, 17.5F, u0, 0.0F, u1, 1.0F, c);
+                for (int i = 0; i < GALAXY_RING.length; i++) {
+                    StarPoint sp = GALAXY_RING[i];
+                    int c = ClientState.scaleAlpha(ClientState.lerpColor(gCol1, gCol2, sp.phase), gAlpha);
+                    addBillboardQuad(bb, sp, 21.0F, u0, 0.0F, u1, 1.0F, c);
                 }
                 any = true;
             }
 
             if (showStars) {
-                ensureStarField(cfg);
                 float szMul = (float) cfg.getDouble("sky_star_size", 1.15);
                 double twSpd = cfg.getDouble("sky_star_twinkle_speed", 1.2);
                 double twDep = cfg.getDouble("sky_star_twinkle_depth", 0.55);
                 boolean chroma = "chroma".equalsIgnoreCase(cfg.getString("sky_star_color_mode", "realistic"));
+                double briBoost = Math.min(1.0, effStarBri * 1.15);
                 for (int i = 0; i < starField.length; i++) {
                     StarPoint st = starField[i];
                     double tw = 1.0 - twDep * (0.5 + 0.5 * Math.sin(nowSec * twSpd * 2.5 + st.phase));
-                    double a = Math.max(0.05, Math.min(1.0, effStarBri * tw));
-                    int baseCol = chroma ? ClientState.getChromaColor(1.0, 0.85, 45.0, (st.x + 100) / 200.0, (st.z + 100) / 200.0) : st.color;
+                    double a = Math.max(0.12, Math.min(1.0, briBoost * tw));
+                    int baseCol = chroma ? ClientState.getChromaColor(1.0, 0.90, 45.0, (st.x + 100) / 200.0, (st.z + 100) / 200.0) : st.color;
                     int col = ClientState.scaleAlpha(baseCol, a);
                     float u0 = st.tile / (float) COLS, u1 = (st.tile + 1) / (float) COLS;
                     addBillboardQuad(bb, st, st.size * szMul, u0, 0.0F, u1, 1.0F, col);
+                    if (st.heroFlare) {
+                        addBillboardQuad(bb, st, st.size * szMul * 1.65F, 1.0F / COLS, 0.0F, 2.0F / COLS, 1.0F, ClientState.scaleAlpha(baseCol, a * 0.42));
+                    }
                 }
                 any = true;
             }
@@ -657,15 +675,15 @@ public final class SkyboxEngine {
                         if (m.life >= m.maxLife) { METEORS.remove(i); continue; }
                         float t = m.life / m.maxLife;
                         float cx = m.x + m.dx * m.life, cy = m.y + m.dy * m.life, cz = m.z + m.dz * m.life;
-                        float tx = cx - m.dx * 0.14F * mLen, ty = cy - m.dy * 0.14F * mLen, tz = cz - m.dz * 0.14F * mLen;
-                        int col = ClientState.scaleAlpha(mCol, Math.sin(t * Math.PI) * Math.max(0.45F, Math.min(1.0F, effStarBri)));
-                        addSkyQuadDouble(bb, cx - 0.30F, cy, cz, cx + 0.30F, cy, cz, tx + 0.08F, ty, tz, tx - 0.08F, ty, tz, 0.0F, 0.0F, 1.0F / COLS, 1.0F, col);
+                        float tx = cx - m.dx * 0.16F * mLen, ty = cy - m.dy * 0.16F * mLen, tz = cz - m.dz * 0.16F * mLen;
+                        int col = ClientState.scaleAlpha(mCol, Math.sin(t * Math.PI) * Math.max(0.60F, Math.min(1.0F, effStarBri)));
+                        addSkyQuadDouble(bb, cx - 0.42F, cy, cz, cx + 0.42F, cy, cz, tx + 0.10F, ty, tz, tx - 0.10F, ty, tz, 0.0F, 0.0F, 1.0F / COLS, 1.0F, col);
                         any = true;
                     }
                 }
             }
 
-            if (any) drawMesh(mc, starMat, bb.build(), atlasTex.getTextureView());
+            if (any) drawMesh(mc, starMat, bb.build(), atlasTex.getTextureView(), SKY_ADDITIVE);
         }
     }
 
@@ -695,128 +713,37 @@ public final class SkyboxEngine {
         bb.addVertex(x0, y0, z0).setUv(u0, v0).setColor(col);
     }
 
-    private static ByteBuffer extractVertexBytes(MeshData mesh) throws Exception {
-        for (String name : new String[]{"vertexBuffer", "vertexBufferSlice"}) {
-            try {
-                Method m = mesh.getClass().getMethod(name);
-                Object res = m.invoke(mesh);
-                if (res instanceof ByteBuffer bb) return bb;
-                if (res != null) {
-                    for (String bName : new String[]{"byteBuffer", "buffer"}) {
-                        try {
-                            Object inner = res.getClass().getMethod(bName).invoke(res);
-                            if (inner instanceof ByteBuffer bb) return bb;
-                        } catch (NoSuchMethodException ignored) {}
-                    }
-                }
-            } catch (NoSuchMethodException ignored) {}
-        }
-        return null;
-    }
-
-    private static RenderPass openRenderPass(Object encoder, GpuTextureView colorView, GpuTextureView depthView) throws Exception {
-        try {
-            Class<?> rpdCls = Class.forName("com.mojang.blaze3d.systems.RenderPassDescriptor");
-            Object desc = rpdCls.getMethod("create", Supplier.class).invoke(null, (Supplier<String>) () -> "aetheria_skybox");
-            for (Method m : rpdCls.getMethods()) {
-                if ("withColorAttachment".equals(m.getName()) && m.getParameterCount() >= 1 && m.getParameterTypes()[0].isAssignableFrom(GpuTextureView.class)) {
-                    Class<?>[] pt = m.getParameterTypes();
-                    if (pt.length == 1) desc = m.invoke(desc, colorView);
-                    else if (pt.length == 2 && pt[1] == Optional.class) desc = m.invoke(desc, colorView, Optional.empty());
-                    else if (pt.length == 2 && pt[1] == OptionalInt.class) desc = m.invoke(desc, colorView, OptionalInt.empty());
-                    break;
-                }
-            }
-            if (depthView != null) {
-                for (Method m : rpdCls.getMethods()) {
-                    if ("withDepthAttachment".equals(m.getName()) && m.getParameterCount() >= 1 && m.getParameterTypes()[0].isAssignableFrom(GpuTextureView.class)) {
-                        Class<?>[] pt = m.getParameterTypes();
-                        if (pt.length == 1) desc = m.invoke(desc, depthView);
-                        else if (pt.length == 2 && pt[1] == OptionalDouble.class) desc = m.invoke(desc, depthView, OptionalDouble.empty());
-                        break;
-                    }
-                }
-            }
-            return (RenderPass) encoder.getClass().getMethod("createRenderPass", rpdCls).invoke(encoder, desc);
-        } catch (ClassNotFoundException ignored) {}
-
-        for (Method m : encoder.getClass().getMethods()) {
-            if ("createRenderPass".equals(m.getName()) && m.getParameterCount() == 5) {
-                Class<?>[] pt = m.getParameterTypes();
-                Object clearColor = (pt[2] == Optional.class) ? Optional.empty() : OptionalInt.empty();
-                return (RenderPass) m.invoke(encoder, (Supplier<String>) () -> "aetheria_skybox", colorView, clearColor, depthView, OptionalDouble.empty());
-            }
-        }
-        return null;
-    }
-
-    private static void drawMesh(Minecraft mc, Matrix4fc poseMat, MeshData mesh, GpuTextureView texView) {
-        if (mesh == null || texView == null) return;
+    private static void drawMesh(Minecraft mc, Matrix4fc poseMat, MeshData mesh, GpuTextureView texView, RenderPipeline pipeline) {
+        if (mesh == null || texView == null || pipeline == null) return;
         GpuBuffer vbuf = null;
         try {
+            ByteBuffer vbData = mesh.vertexBuffer();
+            if (vbData == null || vbData.remaining() == 0) return;
+
             var device = RenderSystem.getDevice();
-            var encoder = device.createCommandEncoder();
-            if (!gpuMethodsChecked) {
-                gpuMethodsChecked = true;
-                for (Method m : device.getClass().getMethods()) {
-                    if ("createBuffer".equals(m.getName())) {
-                        Class<?>[] pt = m.getParameterTypes();
-                        if (pt.length == 2 && pt[0] == int.class && pt[1] == ByteBuffer.class) mCreateBuf2 = m;
-                        else if (pt.length == 3 && pt[1] == int.class && pt[2] == ByteBuffer.class) mCreateBuf3 = m;
-                    }
-                }
-                var du = RenderSystem.getDynamicUniforms();
-                for (Method m : du.getClass().getMethods()) {
-                    if ("writeTransform".equals(m.getName()) && m.getParameterCount() == 4) { mWriteTransform4 = m; break; }
-                }
-                for (Method m : RenderSystem.class.getMethods()) {
-                    if ("bindDefaultUniforms".equals(m.getName()) && m.getParameterCount() == 1) { mBindDefaultUniforms = m; break; }
-                }
-            }
-
-            ByteBuffer vbData = extractVertexBytes(mesh);
-            if (vbData == null) return;
-            if (mCreateBuf2 != null) vbuf = (GpuBuffer) mCreateBuf2.invoke(device, Integer.valueOf(GpuBuffer.USAGE_VERTEX), vbData);
-            else if (mCreateBuf3 != null) vbuf = (GpuBuffer) mCreateBuf3.invoke(device, (Object) null, Integer.valueOf(GpuBuffer.USAGE_VERTEX), vbData);
-            if (vbuf == null) return;
-
+            vbuf = device.createBuffer(() -> "aetheria_skybox_vbo", GpuBuffer.USAGE_VERTEX, vbData);
             var ds = mesh.drawState();
-            Object topo = null;
-            for (String mName : new String[]{"topology", "mode"}) {
-                try { topo = ds.getClass().getMethod(mName).invoke(ds); break; } catch (NoSuchMethodException ignored) {}
-            }
-            if (topo == null) return;
-            Method getSeqM = null;
-            for (Method m : RenderSystem.class.getMethods()) {
-                if ("getSequentialBuffer".equals(m.getName()) && m.getParameterCount() == 1) { getSeqM = m; break; }
-            }
-            if (getSeqM == null) return;
-            var seq = (RenderSystem.AutoStorageIndexBuffer) getSeqM.invoke(null, topo);
+            var seq = RenderSystem.getSequentialBuffer(ds.mode());
             GpuBuffer idxBuf = seq.getBuffer(ds.indexCount());
-            GpuBufferSlice dyn = mWriteTransform4 != null
-                ? (GpuBufferSlice) mWriteTransform4.invoke(RenderSystem.getDynamicUniforms(), new Matrix4f(poseMat), new Vector4f(1, 1, 1, 1), new Vector3f(0, 0, 0), new Matrix4f())
-                : RenderSystem.getDynamicUniforms().writeTransform(new Matrix4f(poseMat), new Vector4f(1, 1, 1, 1), new Vector3f(0, 0, 0), new Matrix4f());
+            GpuBufferSlice dyn = RenderSystem.getDynamicUniforms().writeTransform(
+                new Matrix4f(poseMat), new Vector4f(1, 1, 1, 1), new Vector3f(0, 0, 0), new Matrix4f()
+            );
 
             var target = mc.gameRenderer.mainRenderTarget();
-            try (RenderPass pass = openRenderPass(encoder, target.getColorTextureView(), target.getDepthTextureView())) {
-                if (pass == null) return;
-                pass.setPipeline(RenderPipelines.CELESTIAL);
-                if (mBindDefaultUniforms != null) mBindDefaultUniforms.invoke(null, pass);
+            var encoder = device.createCommandEncoder();
+            try (RenderPass pass = encoder.createRenderPass(
+                    () -> "aetheria_skybox",
+                    target.getColorTextureView(),
+                    OptionalInt.empty(),
+                    target.getDepthTextureView(),
+                    OptionalDouble.empty())) {
+                pass.setPipeline(pipeline);
+                RenderSystem.bindDefaultUniforms(pass);
                 pass.setUniform("DynamicTransforms", dyn);
                 pass.bindTexture("Sampler0", texView, linearSampler);
                 pass.setVertexBuffer(0, vbuf.slice());
                 pass.setIndexBuffer(idxBuf, seq.type());
-
-                if (mDrawIndexed5 == null && mDrawIndexed4 == null) {
-                    for (Method m : pass.getClass().getMethods()) {
-                        if ("drawIndexed".equals(m.getName())) {
-                            if (m.getParameterCount() == 5) mDrawIndexed5 = m;
-                            else if (m.getParameterCount() == 4) mDrawIndexed4 = m;
-                        }
-                    }
-                }
-                if (mDrawIndexed5 != null) mDrawIndexed5.invoke(pass, Integer.valueOf(ds.indexCount()), Integer.valueOf(1), Integer.valueOf(0), Integer.valueOf(0), Integer.valueOf(0));
-                else if (mDrawIndexed4 != null) mDrawIndexed4.invoke(pass, Integer.valueOf(0), Integer.valueOf(0), Integer.valueOf(ds.indexCount()), Integer.valueOf(1));
+                pass.drawIndexed(0, 0, ds.indexCount(), 1);
             }
         } catch (Throwable t) {
             if (!gpuErrorLogged) {

@@ -17,40 +17,48 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 
 public final class WorldOverlaysEngine {
+    private static final java.util.List<double[]> CACHED_LIGHT_X = new java.util.ArrayList<double[]>();
+    private static int lightCachePx = Integer.MIN_VALUE, lightCachePy = Integer.MIN_VALUE, lightCachePz = Integer.MIN_VALUE;
+    private static int lightCacheTick = -100;
     private WorldOverlaysEngine() {}
 
     public static void emitGizmos(Minecraft mc) {
         if (mc == null || mc.player == null || mc.level == null) return;
         ClientConfig cfg = ClientConfig.get();
 
-        // 1. Mob Spawn Light-Level X Overlay
+        // 1. Mob Spawn Light-Level X Overlay (cached until player moves block or every 4 ticks)
         if (cfg.getBool("vis_light_overlay", false)) {
             int px = mc.player.blockPosition().getX();
             int py = mc.player.blockPosition().getY();
             int pz = mc.player.blockPosition().getZ();
-            BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
-            BlockPos.MutableBlockPos above = new BlockPos.MutableBlockPos();
-            for (int dx = -9; dx <= 9; dx++) {
-                for (int dz = -9; dz <= 9; dz++) {
-                    for (int dy = -4; dy <= 3; dy++) {
-                        pos.set(px + dx, py + dy, pz + dz);
-                        above.set(px + dx, py + dy + 1, pz + dz);
-                        BlockState st = mc.level.getBlockState(pos);
-                        if (st.isAir() || st.getCollisionShape(mc.level, pos).isEmpty()) continue;
-                        BlockState ab = mc.level.getBlockState(above);
-                        if (!ab.isAir() || !mc.level.getFluidState(above).isEmpty()) continue;
-                        int blkL = mc.level.getBrightness(LightLayer.BLOCK, above);
-                        if (blkL == 0) {
-                            int skyL = mc.level.getBrightness(LightLayer.SKY, above);
-                            int col = (skyL == 0) ? 0xCCEF4444 : 0xCCFACC15;
-                            double y0 = py + dy + 1.02;
-                            double x0 = px + dx + 0.16, x1 = px + dx + 0.84;
-                            double z0 = pz + dz + 0.16, z1 = pz + dz + 0.84;
-                            Gizmos.line(new Vec3(x0, y0, z0), new Vec3(x1, y0, z1), col, 2.0F);
-                            Gizmos.line(new Vec3(x1, y0, z0), new Vec3(x0, y0, z1), col, 2.0F);
+            if (px != lightCachePx || py != lightCachePy || pz != lightCachePz || Math.abs(mc.player.tickCount - lightCacheTick) >= 4) {
+                lightCachePx = px; lightCachePy = py; lightCachePz = pz; lightCacheTick = mc.player.tickCount;
+                CACHED_LIGHT_X.clear();
+                BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
+                BlockPos.MutableBlockPos above = new BlockPos.MutableBlockPos();
+                for (int dx = -9; dx <= 9; dx++) {
+                    for (int dz = -9; dz <= 9; dz++) {
+                        for (int dy = -4; dy <= 3; dy++) {
+                            pos.set(px + dx, py + dy, pz + dz);
+                            above.set(px + dx, py + dy + 1, pz + dz);
+                            BlockState st = mc.level.getBlockState(pos);
+                            if (st.isAir() || st.getCollisionShape(mc.level, pos).isEmpty()) continue;
+                            BlockState ab = mc.level.getBlockState(above);
+                            if (!ab.isAir() || !mc.level.getFluidState(above).isEmpty()) continue;
+                            if (mc.level.getBrightness(LightLayer.BLOCK, above) == 0) {
+                                int skyL = mc.level.getBrightness(LightLayer.SKY, above);
+                                CACHED_LIGHT_X.add(new double[]{px + dx, py + dy + 1.02, pz + dz, skyL == 0 ? 0 : 1});
+                            }
                         }
                     }
                 }
+            }
+            for (int i = 0; i < CACHED_LIGHT_X.size(); i++) {
+                double[] e = CACHED_LIGHT_X.get(i);
+                int col = e[3] == 0 ? 0xCCEF4444 : 0xCCFACC15;
+                double x0 = e[0] + 0.16, x1 = e[0] + 0.84, y0 = e[1], z0 = e[2] + 0.16, z1 = e[2] + 0.84;
+                Gizmos.line(new Vec3(x0, y0, z0), new Vec3(x1, y0, z1), col, 2.0F);
+                Gizmos.line(new Vec3(x1, y0, z0), new Vec3(x0, y0, z1), col, 2.0F);
             }
         }
 
