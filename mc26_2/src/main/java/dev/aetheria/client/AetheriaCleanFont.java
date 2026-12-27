@@ -1,17 +1,14 @@
 package dev.aetheria.client;
 
 import com.mojang.blaze3d.platform.NativeImage;
-import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.textures.FilterMode;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.renderer.RenderPipelines;
-import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.client.gui.GuiPipeline;
+import net.minecraft.client.renderer.texture.TextureResources;
 import net.minecraft.resources.Identifier;
 
 import java.awt.*;
 import java.awt.image.BufferedImage;
-import java.lang.reflect.Field;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -34,27 +31,13 @@ public final class AetheriaCleanFont {
     private static Graphics2D atlasG2;
     private static Font mainFont, emojiFont;
     private static FontMetrics mainFm, emojiFm;
-    private static DynamicTexture dynTex;
+    private static TextureResources fontRes;
     private static int nextSlot = 0, cellTopPad = 6, dirtyUploads = 0;
     private static boolean init = false, failed = false;
 
     private AetheriaCleanFont() {}
 
-    static void enableLinearFilter(DynamicTexture tex) {
-        try {
-            Object cache = RenderSystem.getSamplerCache();
-            Object linear = cache.getClass().getMethod("getClampToEdge", FilterMode.class).invoke(cache, FilterMode.LINEAR);
-            for (Class<?> c = tex.getClass(); c != null; c = c.getSuperclass()) {
-                for (Field f : c.getDeclaredFields()) {
-                    if (f.getType().isAssignableFrom(linear.getClass())) {
-                        f.setAccessible(true);
-                        f.set(tex, linear);
-                        return;
-                    }
-                }
-            }
-        } catch (Throwable ignored) {}
-    }
+    
 
     private static synchronized void ensureInit(Minecraft mc) {
         if (init || failed || mc == null) return;
@@ -76,10 +59,7 @@ public final class AetheriaCleanFont {
             emojiFm = atlasG2.getFontMetrics(emojiFont);
             cellTopPad = 6;
 
-            NativeImage ni = new NativeImage(NativeImage.Format.RGBA, TEX_W, TEX_H, false);
-            dynTex = new DynamicTexture(() -> "aetheria_clean_font_unicode_4x", ni);
-            enableLinearFilter(dynTex);
-            mc.getTextureManager().register(ATLAS_TEX, dynTex);
+
 
             for (int c = 32; c <= 126; c++) bakeCodePoint(c, false);
             bakeCodePoint('\u00b0', false);
@@ -113,26 +93,17 @@ public final class AetheriaCleanFont {
         if (cp >= 0 && cp < 128) ASCII_FAST[cp] = g;
         GLYPHS.put(Integer.valueOf(cp), g);
 
-        if (uploadNow && dynTex != null && dynTex.getPixels() != null) {
-            NativeImage ni = dynTex.getPixels();
-            for (int py = oy; py < oy + CELL; py++) {
-                for (int px = ox; px < ox + CELL; px++) {
-                    ni.setPixel(px, py, atlasImg.getRGB(px, py));
-                }
-            }
-            if (++dirtyUploads <= 8) dynTex.upload();
-            else dynTex.upload();
-        }
+        if (uploadNow) uploadFull();
         return g;
     }
 
-    private static void uploadFull() {
-        if (dynTex == null || dynTex.getPixels() == null) return;
-        NativeImage ni = dynTex.getPixels();
-        for (int y = 0; y < TEX_H; y++) {
-            for (int x = 0; x < TEX_W; x++) ni.setPixel(x, y, atlasImg.getRGB(x, y));
+        private static void uploadFull() {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc == null || atlasImg == null) return;
+        try (NativeImage ni = new NativeImage(NativeImage.Format.RGBA, TEX_W, TEX_H, false)) {
+            for (int y = 0; y < TEX_H; y++) for (int x = 0; x < TEX_W; x++) ni.setPixel(x, y, atlasImg.getRGB(x, y));
+            fontRes = AetheriaTextures.replace(mc, ATLAS_TEX, "aetheria_clean_font_unicode_4x", ni, true, fontRes);
         }
-        dynTex.upload();
     }
 
     public static int width(Minecraft mc, String txt) {
@@ -182,8 +153,8 @@ public final class AetheriaCleanFont {
             float u = (gl.idx % COLS) * CELL, v = (gl.idx / COLS) * CELL + cellTopPad;
             int dw = gl.drawW, uW = dw * 4;
             if (cp != ' ') {
-                if (shadow) g.blit(RenderPipelines.GUI_TEXTURED, ATLAS_TEX, cx + 1, dy + 1, u, v, dw, 11, uW, 44, TEX_W, TEX_H, shCol);
-                g.blit(RenderPipelines.GUI_TEXTURED, ATLAS_TEX, cx, dy, u, v, dw, 11, uW, 44, TEX_W, TEX_H, curCol);
+                if (shadow) g.blit(GuiPipeline.TEXTURED, ATLAS_TEX, cx + 1, dy + 1, u, v, dw, 11, uW, 44, TEX_W, TEX_H, shCol);
+                g.blit(GuiPipeline.TEXTURED, ATLAS_TEX, cx, dy, u, v, dw, 11, uW, 44, TEX_W, TEX_H, curCol);
             }
             cx += gl.advW;
             i += cc;

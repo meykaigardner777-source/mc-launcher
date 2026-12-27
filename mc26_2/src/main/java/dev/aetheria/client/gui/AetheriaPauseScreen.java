@@ -26,6 +26,7 @@ public class AetheriaPauseScreen extends Screen {
         this.editorMode = editorMode;
         this.pauseUi = new SharedPauseScreen(editorMode);
     }
+    @Override public boolean isInputCaptured() { return pauseUi.isCapturingInput(); }
     @Override public boolean isPauseScreen() { return !editorMode; }
 
     private Screen openReflectiveScreen(Minecraft mc, String... classNames) {
@@ -200,7 +201,8 @@ public class AetheriaPauseScreen extends Screen {
         };
     }
 
-    @Override public void extractRenderState(GuiGraphicsExtractor g, int mx, int my, float pt) {
+    @Override public void extractRenderState(GuiGraphicsExtractor g) {
+        int mx = g.mouseX(), my = g.mouseY();
         Minecraft mc = Minecraft.getInstance();
         pauseUi.render(McBridge.draw(g, mc), McBridge.data(mc), this.width, this.height, mx, my);
     }

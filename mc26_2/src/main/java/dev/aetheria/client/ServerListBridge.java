@@ -9,8 +9,7 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.client.multiplayer.ServerList;
 import net.minecraft.client.multiplayer.resolver.ServerAddress;
-import net.minecraft.client.renderer.RenderPipelines;
-import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.resources.Identifier;
 
 import java.io.ByteArrayInputStream;
@@ -146,9 +145,7 @@ public final class ServerListBridge {
                 if (w > 0 && h > 0) {
                     String safeName = "srv_icon_" + Math.abs(key.hashCode());
                     Identifier id = Identifier.fromNamespaceAndPath("aetheria", safeName);
-                    DynamicTexture dt = new DynamicTexture(() -> "aetheria_" + safeName, ni);
-                    AetheriaCleanFont.enableLinearFilter(dt);
-                    mc.getTextureManager().register(id, dt);
+                    AetheriaTextures.replace(mc, id, "aetheria_" + safeName, ni, true, null);
                     cached = new IconCache(id, hashKey, w);
                     ICON_CACHE.put(key, cached);
                 }
@@ -157,7 +154,7 @@ public final class ServerListBridge {
             }
         }
         if (cached == null) return false;
-        g.blit(RenderPipelines.GUI_TEXTURED, cached.texId, x, y, 0.0F, 0.0F, size, size, cached.texSize, cached.texSize, cached.texSize, cached.texSize, 0xFFFFFFFF);
+        g.blit(GuiPipeline.TEXTURED, cached.texId, x, y, 0.0F, 0.0F, size, size, cached.texSize, cached.texSize, cached.texSize, cached.texSize, 0xFFFFFFFF);
         return true;
     }
 

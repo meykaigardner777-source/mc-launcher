@@ -25,9 +25,9 @@ tasks.register('buildAllModern') {
             copy {
                 from candidates[0]
                 into outModsDir
-                rename { "aetheria-client-mod-26.2.jar" }
+                rename { "aetheria-client-mod-26.4.jar" }
             }
-            println "Exported ${outModsDir}/aetheria-client-mod-26.2.jar"
+            println "Exported ${outModsDir}/aetheria-client-mod-26.4.jar"
         }
     }
 }

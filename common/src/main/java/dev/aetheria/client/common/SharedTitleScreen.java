@@ -62,6 +62,7 @@ public class SharedTitleScreen {
     private final SharedAnimationEngine.HoverScaleHelper hoverScale = new SharedAnimationEngine.HoverScaleHelper();
     private final SharedAnimationEngine.FoldDownController listFold = new SharedAnimationEngine.FoldDownController();
 
+    public boolean isCapturingInput() { return accInputFocused || srvInputFocus != 0; }
     public SharedTitleScreen() { this(false); }
     public SharedTitleScreen(boolean editorMode) {
         this.editorMode = editorMode;
@@ -294,11 +295,11 @@ public class SharedTitleScreen {
     }
 
     public boolean keyPressedCode(int keyCode) {
-        if (accInputFocused && (keyCode == 257 || keyCode == 335)) {
+        if (accInputFocused && (ClientState.isKey(keyCode, "ENTER", 257) || ClientState.isKey(keyCode, "KP_ENTER", 335))) {
             if (!accInput.trim().isEmpty()) { ClientConfig.get().addAccount(accInput.trim(), "offline", "Alt"); accInput = ""; }
             return true;
         }
-        if (srvInputFocus != 0 && (keyCode == 257 || keyCode == 335)) {
+        if (srvInputFocus != 0 && (ClientState.isKey(keyCode, "ENTER", 257) || ClientState.isKey(keyCode, "KP_ENTER", 335))) {
             if (!srvAddrInput.trim().isEmpty()) {
                 ClientConfig.get().addServer(srvNameInput.trim(), srvAddrInput.trim());
                 srvNameInput = ""; srvAddrInput = ""; srvInputFocus = 0;
@@ -308,10 +309,10 @@ public class SharedTitleScreen {
         if (editorMode && selectedId != null) {
             ClientConfig.TitleWidget tw = ClientConfig.get().titleWidgets.get(selectedId); if (tw == null) return false;
             double stepX = 1.0 / lastSw, stepY = 1.0 / lastSh;
-            if (keyCode == 262) tw.x = Math.min(0.98, tw.x + stepX);
-            else if (keyCode == 263) tw.x = Math.max(0.02, tw.x - stepX);
-            else if (keyCode == 264) tw.y = Math.min(0.97, tw.y + stepY);
-            else if (keyCode == 265) tw.y = Math.max(0.03, tw.y - stepY);
+            if (ClientState.isKey(keyCode, "RIGHT", 262)) tw.x = Math.min(0.98, tw.x + stepX);
+            else if (ClientState.isKey(keyCode, "LEFT", 263)) tw.x = Math.max(0.02, tw.x - stepX);
+            else if (ClientState.isKey(keyCode, "DOWN", 264)) tw.y = Math.min(0.97, tw.y + stepY);
+            else if (ClientState.isKey(keyCode, "UP", 265)) tw.y = Math.max(0.03, tw.y - stepY);
             else return false;
             ClientConfig.get().save(); return true;
         }

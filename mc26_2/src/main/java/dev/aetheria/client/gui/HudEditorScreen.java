@@ -28,7 +28,8 @@ public class HudEditorScreen extends Screen {
         else mc.gui.setScreen(mc.level != null ? new ModMenuScreen() : new AetheriaTitleScreen(false));
     }
 
-    @Override public void extractRenderState(GuiGraphicsExtractor g, int mx, int my, float pt) {
+    @Override public void extractRenderState(GuiGraphicsExtractor g) {
+        int mx = g.mouseX(), my = g.mouseY();
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null) {
             AetheriaScreenHelper.drawBackdrop(g, mc, this.width, this.height, mx, my);

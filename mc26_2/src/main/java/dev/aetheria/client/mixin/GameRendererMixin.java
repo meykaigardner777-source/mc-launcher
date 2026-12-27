@@ -2,7 +2,6 @@ package dev.aetheria.client.mixin;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import dev.aetheria.client.common.ClientConfig;
-import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
 import org.joml.Matrix4f;
@@ -21,8 +20,8 @@ public class GameRendererMixin {
     @Unique private float aetheria$curBobPct = 1.0F;
     @Unique private float aetheria$curRotPct = 1.0F;
 
-    @Inject(method = "renderLevel", at = @At("HEAD"), require = 0)
-    private void aetheria$resetBobCounter(DeltaTracker deltaTracker, CallbackInfo ci) {
+    @Inject(method = "renderLevel()V", at = @At("HEAD"), require = 0)
+    private void aetheria$resetBobCounter(CallbackInfo ci) {
         aetheria$bobIdx = 0;
     }
 

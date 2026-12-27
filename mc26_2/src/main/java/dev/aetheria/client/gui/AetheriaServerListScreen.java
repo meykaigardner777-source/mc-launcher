@@ -22,6 +22,7 @@ public class AetheriaServerListScreen extends Screen {
         ServerListBridge.syncFromGame(Minecraft.getInstance());
     }
 
+    @Override public boolean isInputCaptured() { return listUi.isInputFocused(); }
     @Override public boolean isPauseScreen() { return false; }
 
     private SharedServerList.HostActions actions(Minecraft mc) {
@@ -37,7 +38,8 @@ public class AetheriaServerListScreen extends Screen {
         };
     }
 
-    @Override public void extractRenderState(GuiGraphicsExtractor g, int mx, int my, float pt) {
+    @Override public void extractRenderState(GuiGraphicsExtractor g) {
+        int mx = g.mouseX(), my = g.mouseY();
         Minecraft mc = Minecraft.getInstance();
         listUi.render(McBridge.draw(g, mc), this.width, this.height, mx, my, actions(mc));
     }
@@ -58,7 +60,7 @@ public class AetheriaServerListScreen extends Screen {
     @Override public boolean keyPressed(KeyEvent event) {
         Minecraft mc = Minecraft.getInstance();
         if (listUi.keyPressed(event.key() == InputConstants.KEY_BACKSPACE, event.key() == InputConstants.KEY_ESCAPE,
-                event.key() == 257 || event.key() == 335, McBridge.draw(null, mc), actions(mc))) return true;
+                event.key() == InputConstants.KEY_RETURN || event.key() == InputConstants.KEY_NUMPADENTER, McBridge.draw(null, mc), actions(mc))) return true;
         if (event.key() == InputConstants.KEY_ESCAPE) {
             mc.gui.setScreen(parent != null ? parent : new AetheriaTitleScreen(false));
             return true;

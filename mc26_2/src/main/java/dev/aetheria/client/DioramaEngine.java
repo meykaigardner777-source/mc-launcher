@@ -1,13 +1,11 @@
 package dev.aetheria.client;
 
 import com.mojang.blaze3d.platform.NativeImage;
-import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.textures.FilterMode;
-import com.mojang.blaze3d.textures.GpuSampler;
 import dev.aetheria.client.common.ClientState;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.client.gui.GuiPipeline;
+import net.minecraft.client.renderer.texture.TextureResources;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.resources.Resource;
 
@@ -21,10 +19,9 @@ public final class DioramaEngine {
 
     private static final List<BlockVisual> PALETTE = new ArrayList<BlockVisual>();
     private static final Map<String, Short> PALETTE_MAP = new ConcurrentHashMap<String, Short>();
-    private static GpuSampler nearestSampler = null;
 
     private static final Identifier TEX_ID = Identifier.fromNamespaceAndPath("aetheria", "diorama_3d_hq");
-    private static DynamicTexture dynTex = null;
+    private static TextureResources dioramaRes = null;
     private static int texW = 0, texH = 0;
     private static int[] colorBuf = new int[0];
     private static float[] depthBuf = new float[0];
@@ -351,27 +348,27 @@ public final class DioramaEngine {
         m[mi] = mat; m[mi + 1] = face; m[mi + 2] = tint; m[mi + 3] = extra;
     }
 
-    private static void ensureTex(Minecraft mc, int guiW, int guiH) {
+        private static void ensureTex(Minecraft mc, int guiW, int guiH) {
         if (mc == null) return;
-        if (nearestSampler == null) {
-            try { nearestSampler = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST); } catch (Throwable ignored) {}
-        }
         int fbW = mc.getWindow() != null ? mc.getWindow().getWidth() : guiW;
         int fbH = mc.getWindow() != null ? mc.getWindow().getHeight() : guiH;
         int w = Math.max(480, Math.min(960, fbW));
         int h = Math.max(270, Math.min(540, fbH));
-        if (dynTex != null && texW == w && texH == h) return;
-
-        if (dynTex != null) {
-            try { dynTex.close(); } catch (Throwable ignored) {}
-        }
+        if (dioramaRes != null && texW == w && texH == h) return;
         texW = w; texH = h;
         colorBuf = new int[w * h];
         depthBuf = new float[w * h];
-        NativeImage ni = new NativeImage(NativeImage.Format.RGBA, w, h, true);
-        dynTex = new DynamicTexture(() -> "aetheria_diorama_3d_hq", ni);
-        mc.getTextureManager().register(TEX_ID, dynTex);
         dirtyFlag = true;
+    }
+
+    private static void uploadColorBuf(Minecraft mc) {
+        try (NativeImage ni = new NativeImage(NativeImage.Format.RGBA, texW, texH, true)) {
+            for (int py = 0; py < texH; py++) {
+                int row = py * texW;
+                for (int px = 0; px < texW; px++) ni.setPixel(px, py, colorBuf[row + px]);
+            }
+            dioramaRes = AetheriaTextures.replace(mc, TEX_ID, "aetheria_diorama_3d_hq", ni, false, dioramaRes);
+        }
     }
 
     public static boolean draw(GuiGraphicsExtractor g, Minecraft mc, int x, int y, int w, int h, double targetX, double targetY, double targetZ, double yawDeg, double pitchDeg, double distance, double fovDeg, int lightMode, boolean moving) {
@@ -400,21 +397,10 @@ public final class DioramaEngine {
             lastRenderMs = now;
 
             renderRasterized(mc, texW, texH, targetX, targetY, targetZ, yawDeg, pitchDeg, distance, fovDeg, lightMode, cutawayY, sliceChanged);
-            NativeImage ni = dynTex.getPixels();
-            if (ni != null) {
-                for (int py = 0; py < texH; py++) {
-                    int row = py * texW;
-                    for (int px = 0; px < texW; px++) ni.setPixel(px, py, colorBuf[row + px]);
-                }
-                dynTex.upload();
-            }
+            uploadColorBuf(mc);
         }
 
-        if (nearestSampler != null) {
-            g.blit(dynTex.getTextureView(), nearestSampler, x, y, x + w, y + h, 0.0F, 1.0F, 0.0F, 1.0F);
-        } else {
-            g.blit(net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED, TEX_ID, x, y, 0.0F, 0.0F, w, h, texW, texH, texW, texH, 0xFFFFFFFF);
-        }
+        if (dioramaRes != null) g.blit(GuiPipeline.TEXTURED, TEX_ID, x, y, 0.0F, 0.0F, w, h, texW, texH, texW, texH, 0xFFFFFFFF);
         return true;
     }
 
@@ -795,17 +781,9 @@ public final class DioramaEngine {
 
             List<BlockVisual> pal = (scenePalette != null && !scenePalette.isEmpty()) ? scenePalette : PALETTE;
             renderSceneInternal(mc, texW, texH, sceneChunks, pal, dim, targetX, targetY, targetZ, yawDeg, pitchDeg, distance, fovDeg, lightMode, includePlayer, playerYawDeg);
-            NativeImage ni = dynTex.getPixels();
-            if (ni != null) {
-                for (int py = 0; py < texH; py++) {
-                    int row = py * texW;
-                    for (int px = 0; px < texW; px++) ni.setPixel(px, py, colorBuf[row + px]);
-                }
-                dynTex.upload();
-            }
+            uploadColorBuf(mc);
         }
-        if (nearestSampler != null) g.blit(dynTex.getTextureView(), nearestSampler, x, y, x + w, y + h, 0.0F, 1.0F, 0.0F, 1.0F);
-        else g.blit(net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED, TEX_ID, x, y, 0.0F, 0.0F, w, h, texW, texH, texW, texH, 0xFFFFFFFF);
+        if (dioramaRes != null) g.blit(GuiPipeline.TEXTURED, TEX_ID, x, y, 0.0F, 0.0F, w, h, texW, texH, texW, texH, 0xFFFFFFFF);
         return true;
     }
 

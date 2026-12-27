@@ -1,6 +1,7 @@
 package dev.aetheria.client.mixin;
 
 import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.renderpearl.api.commands.RenderPass;
 import dev.aetheria.client.SkyboxEngine;
 import dev.aetheria.client.common.ClientConfig;
 import net.minecraft.client.Camera;
@@ -8,6 +9,8 @@ import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.SkyRenderer;
 import net.minecraft.client.renderer.state.level.SkyRenderState;
 import net.minecraft.world.level.MoonPhase;
+import org.joml.Vector3fc;
+import org.joml.Vector4fc;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -21,23 +24,23 @@ public class SkyRendererMixin {
         SkyboxEngine.onExtractSkyState(level, state);
     }
 
-    @ModifyVariable(method = "renderSkyDisc", at = @At("HEAD"), ordinal = 0, argsOnly = true, require = 0)
-    private int aetheria$customSkyDiscColor(int skyColor) {
-        return ClientConfig.get().getBool("sky_enabled", false) ? SkyboxEngine.currentZenithColor() : skyColor;
+    @ModifyVariable(method = "renderSkyDisc(Lcom/mojang/renderpearl/api/commands/RenderPass;Lorg/joml/Vector3fc;)V", at = @At("HEAD"), ordinal = 0, argsOnly = true, require = 0)
+    private Vector3fc aetheria$customSkyDiscColor(Vector3fc skyColor) {
+        return ClientConfig.get().getBool("sky_enabled", false) ? SkyboxEngine.currentZenithVec3fc() : skyColor;
     }
 
-    @Inject(method = "renderSkyDisc", at = @At("RETURN"), require = 0)
-    private void aetheria$horizonLayersOverworld(int skyColor, CallbackInfo ci) {
-        SkyboxEngine.renderHorizonLayers(false);
+    @Inject(method = "renderSkyDisc(Lcom/mojang/renderpearl/api/commands/RenderPass;Lorg/joml/Vector3fc;)V", at = @At("RETURN"), require = 0)
+    private void aetheria$horizonLayersOverworld(RenderPass renderPass, Vector3fc skyColor, CallbackInfo ci) {
+        SkyboxEngine.renderHorizonLayers(renderPass, false);
     }
 
-    @Inject(method = "renderEndSky", at = @At("RETURN"), require = 0)
-    private void aetheria$horizonAndStarsEnd(CallbackInfo ci) {
-        SkyboxEngine.renderHorizonLayers(true);
+    @Inject(method = "renderEndSky(Lcom/mojang/renderpearl/api/commands/RenderPass;)V", at = @At("RETURN"), require = 0)
+    private void aetheria$horizonAndStarsEnd(RenderPass renderPass, CallbackInfo ci) {
+        SkyboxEngine.renderHorizonLayers(renderPass, true);
     }
 
-    @Inject(method = "renderSunriseAndSunset", at = @At("HEAD"), cancellable = true, require = 0)
-    private void aetheria$customSunset(PoseStack poseStack, float sunAngle, int color, CallbackInfo ci) {
+    @Inject(method = "renderSunriseAndSunset(Lcom/mojang/renderpearl/api/commands/RenderPass;Lcom/mojang/blaze3d/vertex/PoseStack;FLorg/joml/Vector4fc;)V", at = @At("HEAD"), cancellable = true, require = 0)
+    private void aetheria$customSunset(RenderPass renderPass, PoseStack poseStack, float sunAngle, Vector4fc color, CallbackInfo ci) {
         ClientConfig cfg = ClientConfig.get();
         if (!cfg.getBool("sky_enabled", false)) return;
         if (!cfg.getBool("sky_sunset_show", true)) { ci.cancel(); return; }
@@ -45,8 +48,8 @@ public class SkyRendererMixin {
         if (Math.abs(sp - 1.0F) > 0.02F) poseStack.scale(sp, 1.0F, sp);
     }
 
-    @Inject(method = "renderSun", at = @At("HEAD"), cancellable = true, require = 0)
-    private void aetheria$customSun(float rainBrightness, PoseStack poseStack, CallbackInfo ci) {
+    @Inject(method = "renderSun(Lcom/mojang/renderpearl/api/commands/RenderPass;FLcom/mojang/blaze3d/vertex/PoseStack;)V", at = @At("HEAD"), cancellable = true, require = 0)
+    private void aetheria$customSun(RenderPass renderPass, float rainBrightness, PoseStack poseStack, CallbackInfo ci) {
         ClientConfig cfg = ClientConfig.get();
         if (!cfg.getBool("sky_enabled", false)) return;
         if (!cfg.getBool("sky_sun_show", true) || (cfg.getBool("sky_img_enabled", false) && cfg.getBool("sky_img_hide_celestials", false))) {
@@ -55,11 +58,11 @@ public class SkyRendererMixin {
         }
         float sc = (float) Math.max(0.25, Math.min(4.0, cfg.getDouble("sky_sun_scale", 1.15)));
         if (Math.abs(sc - 1.0F) > 0.02F) poseStack.scale(sc, 1.0F, sc);
-        SkyboxEngine.renderCelestialOverlay(poseStack, true, rainBrightness);
+        SkyboxEngine.renderCelestialOverlay(renderPass, poseStack, true, rainBrightness);
     }
 
-    @Inject(method = "renderMoon", at = @At("HEAD"), cancellable = true, require = 0)
-    private void aetheria$customMoon(MoonPhase phase, float rainBrightness, PoseStack poseStack, CallbackInfo ci) {
+    @Inject(method = "renderMoon(Lcom/mojang/renderpearl/api/commands/RenderPass;Lnet/minecraft/world/level/MoonPhase;FLcom/mojang/blaze3d/vertex/PoseStack;)V", at = @At("HEAD"), cancellable = true, require = 0)
+    private void aetheria$customMoon(RenderPass renderPass, MoonPhase phase, float rainBrightness, PoseStack poseStack, CallbackInfo ci) {
         ClientConfig cfg = ClientConfig.get();
         if (!cfg.getBool("sky_enabled", false)) return;
         if (!cfg.getBool("sky_moon_show", true) || (cfg.getBool("sky_img_enabled", false) && cfg.getBool("sky_img_hide_celestials", false))) {
@@ -68,13 +71,13 @@ public class SkyRendererMixin {
         }
         float sc = (float) Math.max(0.25, Math.min(4.0, cfg.getDouble("sky_moon_scale", 1.20)));
         if (Math.abs(sc - 1.0F) > 0.02F) poseStack.scale(sc, 1.0F, sc);
-        SkyboxEngine.renderCelestialOverlay(poseStack, false, rainBrightness);
+        SkyboxEngine.renderCelestialOverlay(renderPass, poseStack, false, rainBrightness);
     }
 
-    @Inject(method = "renderStars", at = @At("HEAD"), cancellable = true, require = 0)
-    private void aetheria$customStars(float starBrightness, PoseStack poseStack, CallbackInfo ci) {
+    @Inject(method = "renderStars(Lcom/mojang/renderpearl/api/commands/RenderPass;FLcom/mojang/blaze3d/vertex/PoseStack;)V", at = @At("HEAD"), cancellable = true, require = 0)
+    private void aetheria$customStars(RenderPass renderPass, float starBrightness, PoseStack poseStack, CallbackInfo ci) {
         if (SkyboxEngine.shouldOverrideVanillaStars()) {
-            SkyboxEngine.renderCustomSkyLayers(poseStack, starBrightness);
+            SkyboxEngine.renderCustomSkyLayers(renderPass, poseStack, starBrightness);
             ci.cancel();
         }
     }

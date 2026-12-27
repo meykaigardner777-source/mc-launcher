@@ -3,8 +3,7 @@ package dev.aetheria.client;
 import com.mojang.blaze3d.platform.NativeImage;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.renderer.RenderPipelines;
-import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.resources.Identifier;
 
 import java.awt.*;
@@ -73,13 +72,10 @@ public final class AetheriaIcons {
             }
             g.dispose();
 
-            NativeImage ni = new NativeImage(NativeImage.Format.RGBA, ATLAS_W, ATLAS_H, false);
-            for (int y = 0; y < ATLAS_H; y++) {
-                for (int x = 0; x < ATLAS_W; x++) ni.setPixel(x, y, bi.getRGB(x, y));
+            try (NativeImage ni = new NativeImage(NativeImage.Format.RGBA, ATLAS_W, ATLAS_H, false)) {
+                for (int y = 0; y < ATLAS_H; y++) for (int x = 0; x < ATLAS_W; x++) ni.setPixel(x, y, bi.getRGB(x, y));
+                AetheriaTextures.replace(mc, ATLAS_TEX, "aetheria_mod_icons_128_v2", ni, true, null);
             }
-            DynamicTexture dyn = new DynamicTexture(() -> "aetheria_mod_icons_128_v2", ni);
-            AetheriaCleanFont.enableLinearFilter(dyn);
-            mc.getTextureManager().register(ATLAS_TEX, dyn);
         } catch (Throwable t) {
             failed = true;
         }
@@ -365,7 +361,7 @@ public final class AetheriaIcons {
         g.pose().pushMatrix();
         g.pose().translate(x, y);
         g.pose().scale(scale, scale);
-        g.blit(RenderPipelines.GUI_TEXTURED, ATLAS_TEX, 0, 0, u, v, 16, 16, CELL, CELL, ATLAS_W, ATLAS_H, col);
+        g.blit(GuiPipeline.TEXTURED, ATLAS_TEX, 0, 0, u, v, 16, 16, CELL, CELL, ATLAS_W, ATLAS_H, col);
         g.pose().popMatrix();
     }
 
@@ -381,7 +377,7 @@ public final class AetheriaIcons {
         g.pose().translate(cx, cy);
         if (Math.abs(rotRad) > 0.0001F) g.pose().rotate(rotRad);
         g.pose().scale(sc, sc);
-        g.blit(RenderPipelines.GUI_TEXTURED, ATLAS_TEX, -8, -8, u, v, 16, 16, CELL, CELL, ATLAS_W, ATLAS_H, col);
+        g.blit(GuiPipeline.TEXTURED, ATLAS_TEX, -8, -8, u, v, 16, 16, CELL, CELL, ATLAS_W, ATLAS_H, col);
         g.pose().popMatrix();
     }
 }

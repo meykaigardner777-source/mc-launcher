@@ -17,10 +17,12 @@ public class ModMenuScreen extends Screen {
     public ModMenuScreen() { this(null, "all"); }
     public ModMenuScreen(String initialModId) { this(initialModId, "all"); }
     public ModMenuScreen(String initialModId, String initialTab) { super(Component.literal("Aetheria Client")); this.menu = new SharedModMenu(initialModId, initialTab); }
+    @Override public boolean isInputCaptured() { return menu.isCapturingInput(); }
     @Override public boolean isPauseScreen() { return false; }
     @Override public void onClose() { ClientConfig.get().save(); super.onClose(); }
 
-    @Override public void extractRenderState(GuiGraphicsExtractor g, int mx, int my, float pt) {
+    @Override public void extractRenderState(GuiGraphicsExtractor g) {
+        int mx = g.mouseX(), my = g.mouseY();
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null) {
             ClientConfig cfg = ClientConfig.get();

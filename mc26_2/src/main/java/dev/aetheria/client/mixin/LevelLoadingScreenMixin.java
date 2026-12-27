@@ -15,7 +15,8 @@ import java.lang.reflect.Field;
 @Mixin(LevelLoadingScreen.class)
 public class LevelLoadingScreenMixin {
     @Inject(method = "extractRenderState", at = @At("HEAD"), cancellable = true, require = 0)
-    private void aetheria$renderLevelLoading(GuiGraphicsExtractor g, int mx, int my, float pt, CallbackInfo ci) {
+    private void aetheria(GuiGraphicsExtractor g, CallbackInfo ci) {
+        int mx = g.mouseX(), my = g.mouseY();
         if (!ClientConfig.get().getBool("ui_custom_loading", true)) return;
         float pct = -1.0F;
         try {

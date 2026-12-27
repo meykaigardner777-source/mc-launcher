@@ -19,6 +19,7 @@ public class AetheriaTitleScreen extends Screen {
     private final SharedTitleScreen titleUi;
     public AetheriaTitleScreen() { this(false); }
     public AetheriaTitleScreen(boolean editorMode) { super(Component.literal("Aetheria Title")); this.titleUi = new SharedTitleScreen(editorMode); }
+    @Override public boolean isInputCaptured() { return titleUi.isCapturingInput(); }
     @Override public boolean isPauseScreen() { return false; }
 
     private SharedTitleScreen.HostActions actions(Minecraft mc) {
@@ -46,7 +47,8 @@ public class AetheriaTitleScreen extends Screen {
         };
     }
 
-    @Override public void extractRenderState(GuiGraphicsExtractor g, int mx, int my, float pt) { titleUi.render(McBridge.draw(g, Minecraft.getInstance()), this.width, this.height, mx, my); }
+    @Override public void extractRenderState(GuiGraphicsExtractor g) {
+        int mx = g.mouseX(), my = g.mouseY(); titleUi.render(McBridge.draw(g, Minecraft.getInstance()), this.width, this.height, mx, my); }
     @Override public boolean mouseClicked(MouseButtonEvent event, boolean dbl) {
         if (event.button() == InputConstants.MOUSE_BUTTON_LEFT && titleUi.mouseClicked(McBridge.draw(null, Minecraft.getInstance()), this.width, this.height, event.x(), event.y(), actions(Minecraft.getInstance()))) return true;
         return super.mouseClicked(event, dbl);

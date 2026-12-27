@@ -17,6 +17,7 @@ public class WorldMapScreen extends Screen {
     private final SharedWorldMap map = new SharedWorldMap();
 
     public WorldMapScreen() { super(Component.literal("Aetheria Worldmap")); }
+    @Override public boolean isInputCaptured() { return map.isCapturingInput(); }
     @Override public boolean isPauseScreen() { return false; }
 
     private SharedWorldMap.Actions actions(Minecraft mc) {
@@ -26,7 +27,8 @@ public class WorldMapScreen extends Screen {
         };
     }
 
-    @Override public void extractRenderState(GuiGraphicsExtractor g, int mx, int my, float pt) {
+    @Override public void extractRenderState(GuiGraphicsExtractor g) {
+        int mx = g.mouseX(), my = g.mouseY();
         Minecraft mc = Minecraft.getInstance();
         map.render(McBridge.draw(g, mc), McBridge.data(mc), this.width, this.height, mx, my);
     }
@@ -61,7 +63,7 @@ public class WorldMapScreen extends Screen {
         Minecraft mc = Minecraft.getInstance();
         boolean ctrl = InputConstants.isKeyDown(mc.getWindow(), InputConstants.KEY_LCONTROL) || InputConstants.isKeyDown(mc.getWindow(), InputConstants.KEY_RCONTROL);
         if (map.keyPressedCode(event.key(), ctrl, McBridge.draw(null, mc), actions(mc))) return true;
-        if (map.keyPressed(event.key() == InputConstants.KEY_BACKSPACE, event.key() == InputConstants.KEY_ESCAPE, event.key() == 257 || event.key() == 335, McBridge.data(mc), McBridge.draw(null, mc))) return true;
+        if (map.keyPressed(event.key() == InputConstants.KEY_BACKSPACE, event.key() == InputConstants.KEY_ESCAPE, event.key() == InputConstants.KEY_RETURN || event.key() == InputConstants.KEY_NUMPADENTER, McBridge.data(mc), McBridge.draw(null, mc))) return true;
         int mapKey = ClientState.nameToGlfwKey(ClientConfig.get().getString("ctl_worldmap_key", "M"), InputConstants.KEY_M);
         if (event.key() == InputConstants.KEY_ESCAPE || event.key() == mapKey) {
             mc.gui.setScreen(null);

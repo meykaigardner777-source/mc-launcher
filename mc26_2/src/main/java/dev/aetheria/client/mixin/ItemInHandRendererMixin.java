@@ -5,7 +5,6 @@ import dev.aetheria.client.ResourcePackHelper;
 import dev.aetheria.client.common.ClientConfig;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.AbstractClientPlayer;
-import net.minecraft.client.renderer.ItemInHandRenderer;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.HumanoidArm;
@@ -15,12 +14,14 @@ import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Pseudo;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-@Mixin(ItemInHandRenderer.class)
+@Pseudo
+@Mixin(targets = "net.minecraft.client.renderer.FirstPersonHandsAndItemsRenderer", remap = false)
 public class ItemInHandRendererMixin {
     @Unique private static float aetheria$prevYaw = 0.0F, aetheria$prevPitch = 0.0F;
     @Unique private static float aetheria$swayX = 0.0F, aetheria$swayY = 0.0F;
@@ -92,7 +93,7 @@ public class ItemInHandRendererMixin {
         }
     }
 
-    @Inject(method = "submitArmWithItem", at = @At("HEAD"), require = 0)
+    @Inject(method = "submitArmWithItem(Lnet/minecraft/client/player/AbstractClientPlayer;FFLnet/minecraft/world/InteractionHand;FLnet/minecraft/world/item/ItemStack;FLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;I)V", at = @At("HEAD"), require = 0)
     private void aetheria$armPre(AbstractClientPlayer player, float partialTicks, float pitch, InteractionHand hand, float swingProgress, ItemStack stack, float equipProgress, PoseStack ps, SubmitNodeCollector collector, int light, CallbackInfo ci) {
         ps.pushPose();
         if (stack == null || stack.isEmpty()) {
@@ -100,12 +101,12 @@ public class ItemInHandRendererMixin {
         }
     }
 
-    @Inject(method = "submitArmWithItem", at = @At("RETURN"), require = 0)
+    @Inject(method = "submitArmWithItem(Lnet/minecraft/client/player/AbstractClientPlayer;FFLnet/minecraft/world/InteractionHand;FLnet/minecraft/world/item/ItemStack;FLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;I)V", at = @At("RETURN"), require = 0)
     private void aetheria$armPost(AbstractClientPlayer player, float partialTicks, float pitch, InteractionHand hand, float swingProgress, ItemStack stack, float equipProgress, PoseStack ps, SubmitNodeCollector collector, int light, CallbackInfo ci) {
         ps.popPose();
     }
 
-    @Inject(method = "submitItem", at = @At("HEAD"), require = 0)
+    @Inject(method = "submitItem(Lnet/minecraft/world/entity/LivingEntity;Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/item/ItemDisplayContext;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;I)V", at = @At("HEAD"), require = 0)
     private void aetheria$itemPre(LivingEntity entity, ItemStack stack, ItemDisplayContext ctx, PoseStack ps, SubmitNodeCollector collector, int light, CallbackInfo ci) {
         ps.pushPose();
         Minecraft mc = Minecraft.getInstance();
@@ -116,7 +117,7 @@ public class ItemInHandRendererMixin {
         }
     }
 
-    @Inject(method = "submitItem", at = @At("RETURN"), require = 0)
+    @Inject(method = "submitItem(Lnet/minecraft/world/entity/LivingEntity;Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/item/ItemDisplayContext;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;I)V", at = @At("RETURN"), require = 0)
     private void aetheria$itemPost(LivingEntity entity, ItemStack stack, ItemDisplayContext ctx, PoseStack ps, SubmitNodeCollector collector, int light, CallbackInfo ci) {
         ps.popPose();
     }

@@ -6,8 +6,7 @@ import com.google.gson.JsonParser;
 import com.mojang.blaze3d.platform.NativeImage;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.renderer.RenderPipelines;
-import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.resources.Identifier;
 
 import java.io.ByteArrayInputStream;
@@ -83,7 +82,7 @@ public final class PlayerHeadCache {
             }
         }
         if (texId != null) {
-            g.blit(RenderPipelines.GUI_TEXTURED, texId, x, y, 0.0F, 0.0F, size, size, 8, 8, 8, 8, 0xFFFFFFFF);
+            g.blit(GuiPipeline.TEXTURED, texId, x, y, 0.0F, 0.0F, size, size, 8, 8, 8, 8, 0xFFFFFFFF);
         }
     }
 
@@ -101,8 +100,9 @@ public final class PlayerHeadCache {
             }
             String safe = "head_" + Math.abs(key.hashCode());
             Identifier id = Identifier.fromNamespaceAndPath("aetheria", safe);
-            DynamicTexture dt = new DynamicTexture(() -> "aetheria_" + safe, ni);
-            mc.getTextureManager().register(id, dt);
+            try (ni) {
+                AetheriaTextures.replace(mc, id, "aetheria_" + safe, ni, false, null);
+            }
             HEAD_TEX_CACHE.put(key, id);
             return id;
         } catch (Throwable ignored) { return null; }

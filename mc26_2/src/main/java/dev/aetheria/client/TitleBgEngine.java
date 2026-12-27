@@ -5,8 +5,8 @@ import dev.aetheria.client.common.ClientConfig;
 import dev.aetheria.client.common.ClientState;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.renderer.RenderPipelines;
-import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.client.gui.GuiPipeline;
+import net.minecraft.client.renderer.texture.TextureResources;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.resources.Resource;
 
@@ -21,7 +21,7 @@ public final class TitleBgEngine {
     private static final int CUBE_RES = 256;
     private static final int PREVIEW_RES = 64;
     private static final Identifier BG_TEX = Identifier.fromNamespaceAndPath("aetheria", "title_bg_hq");
-    private static DynamicTexture bgDyn = null;
+    private static TextureResources bgRes = null;
     private static final int[] BUF = new int[TEX_W * TEX_H];
     private static final int[] TMP_BLUR = new int[TEX_W * TEX_H];
 
@@ -71,13 +71,7 @@ public final class TitleBgEngine {
         transFovOffset = Math.max(-18.0F, Math.min(18.0F, transFovOffset + fovImpulse));
     }
 
-    private static void ensureTex(Minecraft mc) {
-        if (bgDyn != null || mc == null) return;
-        NativeImage ni = new NativeImage(NativeImage.Format.RGBA, TEX_W, TEX_H, true);
-        bgDyn = new DynamicTexture(() -> "aetheria_title_bg_hq", ni);
-        AetheriaCleanFont.enableLinearFilter(bgDyn);
-        mc.getTextureManager().register(BG_TEX, bgDyn);
-    }
+    private static void ensureTex(Minecraft mc) {}
 
     private static boolean isCubemapStyle(String st) {
         return "mc_panorama".equals(st) || "3d_overworld".equals(st) || "3d_nether".equals(st)
@@ -287,7 +281,7 @@ public final class TitleBgEngine {
             }
         }
 
-        g.blit(RenderPipelines.GUI_TEXTURED, BG_TEX, 0, 0, 0.0F, 0.0F, sw, sh, TEX_W, TEX_H, TEX_W, TEX_H, 0xFFFFFFFF);
+        g.blit(GuiPipeline.TEXTURED, BG_TEX, 0, 0, 0.0F, 0.0F, sw, sh, TEX_W, TEX_H, TEX_W, TEX_H, 0xFFFFFFFF);
         draw3dParticles(g, st, sw, sh, accent);
 
         if (dim > 0.01) {
@@ -296,14 +290,15 @@ public final class TitleBgEngine {
         return true;
     }
 
-    private static void uploadBuffer() {
-        NativeImage ni = bgDyn.getPixels();
-        if (ni != null) {
+        private static void uploadBuffer() {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc == null) return;
+        try (NativeImage ni = new NativeImage(NativeImage.Format.RGBA, TEX_W, TEX_H, true)) {
             for (int y = 0; y < TEX_H; y++) {
                 int row = y * TEX_W;
                 for (int x = 0; x < TEX_W; x++) ni.setPixel(x, y, BUF[row + x]);
             }
-            bgDyn.upload();
+            bgRes = AetheriaTextures.replace(mc, BG_TEX, "aetheria_title_bg_hq", ni, true, bgRes);
         }
     }
 

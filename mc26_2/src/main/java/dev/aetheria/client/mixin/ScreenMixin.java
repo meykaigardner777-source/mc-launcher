@@ -1,5 +1,6 @@
 package dev.aetheria.client.mixin;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import dev.aetheria.client.ChatCoordBridge;
 import dev.aetheria.client.common.SharedChatFeatures;
 import dev.aetheria.client.InventoryScaleHelper;
@@ -28,50 +29,31 @@ public class ScreenMixin {
     @Unique private boolean aetheria$scrPushed = false;
     @Unique private boolean aetheria$scrDirectPushed = false;
 
-    @ModifyVariable(method = "extractRenderStateWithTooltip", at = @At("HEAD"), ordinal = 0, argsOnly = true, order = 900, require = 0)
-    private int aetheria$scrTooltipMx(int mx) {
-        return ((Object) this instanceof AbstractContainerScreen<?>) ? InventoryScaleHelper.unscaleInt(mx, ((Screen) (Object) this).width) : mx;
-    }
-
-    @ModifyVariable(method = "extractRenderStateWithTooltip", at = @At("HEAD"), ordinal = 1, argsOnly = true, order = 900, require = 0)
-    private int aetheria$scrTooltipMy(int my) {
-        return ((Object) this instanceof AbstractContainerScreen<?>) ? InventoryScaleHelper.unscaleInt(my, ((Screen) (Object) this).height) : my;
-    }
-
-    @Inject(method = "extractRenderStateWithTooltip", at = @At("HEAD"), order = 1100, require = 0)
-    private void aetheria$scrTooltipPre(GuiGraphicsExtractor g, int mx, int my, float pt, CallbackInfo ci) {
+            @Inject(method = {"extractRenderStateWithTooltip", "extractRenderStateWithTooltipAndSubtitles"}, at = @At("HEAD"), order = 1100, require = 0)
+    private void aetheria$scrTooltipPre(GuiGraphicsExtractor g, CallbackInfo ci) {
         if ((Object) this instanceof AbstractContainerScreen<?>) {
             aetheria$scrPushed = InventoryScaleHelper.enterRender((Screen) (Object) this, g);
         }
     }
 
-    @Inject(method = "extractRenderStateWithTooltip", at = @At("RETURN"), require = 0)
-    private void aetheria$scrTooltipPost(GuiGraphicsExtractor g, int mx, int my, float pt, CallbackInfo ci) {
+    @Inject(method = {"extractRenderStateWithTooltip", "extractRenderStateWithTooltipAndSubtitles"}, at = @At("RETURN"), require = 0)
+    private void aetheria$scrTooltipPost(GuiGraphicsExtractor g, CallbackInfo ci) {
         if ((Object) this instanceof AbstractContainerScreen<?>) {
             InventoryScaleHelper.exitRender(g, aetheria$scrPushed);
             aetheria$scrPushed = false;
         }
     }
 
-    @ModifyVariable(method = "extractRenderState", at = @At("HEAD"), ordinal = 0, argsOnly = true, order = 900, require = 0)
-    private int aetheria$scrRenderMx(int mx) {
-        return ((Object) this instanceof AbstractContainerScreen<?>) ? InventoryScaleHelper.unscaleInt(mx, ((Screen) (Object) this).width) : mx;
-    }
-
-    @ModifyVariable(method = "extractRenderState", at = @At("HEAD"), ordinal = 1, argsOnly = true, order = 900, require = 0)
-    private int aetheria$scrRenderMy(int my) {
-        return ((Object) this instanceof AbstractContainerScreen<?>) ? InventoryScaleHelper.unscaleInt(my, ((Screen) (Object) this).height) : my;
-    }
-
-    @Inject(method = "extractRenderState", at = @At("HEAD"), order = 1100, require = 0)
-    private void aetheria$scrRenderPre(GuiGraphicsExtractor g, int mx, int my, float pt, CallbackInfo ci) {
+            @Inject(method = "extractRenderState", at = @At("HEAD"), order = 1100, require = 0)
+    private void aetheria$scrRenderPre(GuiGraphicsExtractor g, CallbackInfo ci) {
         if ((Object) this instanceof AbstractContainerScreen<?>) {
             aetheria$scrDirectPushed = InventoryScaleHelper.enterRender((Screen) (Object) this, g);
         }
     }
 
     @Inject(method = "extractRenderState", at = @At("RETURN"), require = 0)
-    private void aetheria$scrRenderPost(GuiGraphicsExtractor g, int mx, int my, float pt, CallbackInfo ci) {
+    private void aetheria(GuiGraphicsExtractor g, CallbackInfo ci) {
+        int mx = g != null ? g.mouseX() : 0, my = g != null ? g.mouseY() : 0;
         if ((Object) this instanceof DeathScreen scr) {
             Minecraft mc = Minecraft.getInstance();
             UiBridge.UiDraw u = McBridge.draw(g, mc);
@@ -99,7 +81,7 @@ public class ScreenMixin {
     }
     @Inject(method = "mouseClicked", at = @At("HEAD"), cancellable = true, order = 950, require = 0)
     private void aetheria$deathClick(MouseButtonEvent ev, boolean dbl, CallbackInfoReturnable<Boolean> cir) {
-        if ((Object) this instanceof DeathScreen scr && ev.button() == 0) {
+        if ((Object) this instanceof DeathScreen scr && ev.button() == InputConstants.MOUSE_BUTTON_LEFT) {
             Minecraft mc = Minecraft.getInstance();
             UiBridge.UiDraw u = McBridge.draw(null, mc);
             String coords = "Death Coords: " + ClientState.getPlayerX() + ", " + ClientState.getPlayerY() + ", " + ClientState.getPlayerZ() + " (" + ClientState.getPlayerDim().replace("minecraft:", "") + ")";

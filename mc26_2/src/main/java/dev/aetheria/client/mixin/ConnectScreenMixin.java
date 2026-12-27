@@ -20,7 +20,8 @@ public class ConnectScreenMixin {
     @Shadow private Component status;
 
     @Inject(method = "extractRenderState", at = @At("HEAD"), cancellable = true, require = 0)
-    private void aetheria$renderConnect(GuiGraphicsExtractor g, int mx, int my, float pt, CallbackInfo ci) {
+    private void aetheria(GuiGraphicsExtractor g, CallbackInfo ci) {
+        int mx = g.mouseX(), my = g.mouseY();
         if (!ClientConfig.get().getBool("ui_custom_loading", true)) return;
         String sub = status != null ? status.getString() : "Connecting to server...";
         AetheriaLoadingOverlay.render(g, (Screen) (Object) this, "AETHERIA CONNECTING", sub, -1.0F, mx, my, true);

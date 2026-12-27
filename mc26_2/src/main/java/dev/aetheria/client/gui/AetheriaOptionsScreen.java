@@ -35,7 +35,8 @@ public class AetheriaOptionsScreen extends Screen {
     }
     @Override public boolean isPauseScreen() { return true; }
 
-    @Override public void extractRenderState(GuiGraphicsExtractor g, int mx, int my, float pt) {
+    @Override public void extractRenderState(GuiGraphicsExtractor g) {
+        int mx = g.mouseX(), my = g.mouseY();
         long now = System.nanoTime();
         frameDt = Math.min(0.05F, Math.max(0.001F, (now - lastNs) / 1_000_000_000.0F));
         lastNs = now;

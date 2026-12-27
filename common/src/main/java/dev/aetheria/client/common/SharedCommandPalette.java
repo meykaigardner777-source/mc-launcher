@@ -204,17 +204,17 @@ public final class SharedCommandPalette {
     }
 
     public boolean keyPressed(int keyCode, boolean ctrlDown, UiBridge.UiDraw g, Host host) {
-        if (ctrlDown && keyCode == 75) { toggle(); return true; }
+        if (ctrlDown && ClientState.isKey(keyCode, "K", 75)) { toggle(); return true; }
         if (!open) return false;
-        if (keyCode == 256) { close(); return true; }
-        if (keyCode == 259 && query.length() > 0) {
+        if (ClientState.isKey(keyCode, "ESCAPE", 256)) { close(); return true; }
+        if (ClientState.isKey(keyCode, "BACKSPACE", 259) && query.length() > 0) {
             query = ctrlDown ? ClientState.deleteLastWord(query) : query.substring(0, query.length() - 1);
             selectedIdx = 0; fold.trigger(10); scroll.reset(); return true;
         }
         List<CmdItem> items = buildFiltered(g, host);
-        if (keyCode == 264 && !items.isEmpty()) { selectedIdx = (selectedIdx + 1) % items.size(); return true; }
-        if (keyCode == 265 && !items.isEmpty()) { selectedIdx = (selectedIdx - 1 + items.size()) % items.size(); return true; }
-        if ((keyCode == 257 || keyCode == 335) && !items.isEmpty()) {
+        if (ClientState.isKey(keyCode, "DOWN", 264) && !items.isEmpty()) { selectedIdx = (selectedIdx + 1) % items.size(); return true; }
+        if (ClientState.isKey(keyCode, "UP", 265) && !items.isEmpty()) { selectedIdx = (selectedIdx - 1 + items.size()) % items.size(); return true; }
+        if ((ClientState.isKey(keyCode, "ENTER", 257) || ClientState.isKey(keyCode, "KP_ENTER", 335)) && !items.isEmpty()) {
             CmdItem chosen = items.get(Math.max(0, Math.min(items.size() - 1, selectedIdx)));
             if (g != null) g.playClickSound();
             close();

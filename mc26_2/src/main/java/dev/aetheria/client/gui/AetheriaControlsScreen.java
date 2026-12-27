@@ -34,9 +34,11 @@ public class AetheriaControlsScreen extends Screen {
         this.parent = parent;
         foldDown.trigger();
     }
+    @Override public boolean isInputCaptured() { return searchFocused || listeningKey != null; }
     @Override public boolean isPauseScreen() { return true; }
 
-    @Override public void extractRenderState(GuiGraphicsExtractor g, int mx, int my, float pt) {
+    @Override public void extractRenderState(GuiGraphicsExtractor g) {
+        int mx = g.mouseX(), my = g.mouseY();
         Minecraft mc = Minecraft.getInstance();
         long now = System.nanoTime();
         frameDt = Math.min(0.05F, Math.max(0.001F, (now - lastFrameNs) / 1_000_000_000.0F));
@@ -88,7 +90,7 @@ public class AetheriaControlsScreen extends Screen {
             if (event.key() == InputConstants.KEY_ESCAPE) {
                 listeningKey.setKey(InputConstants.UNKNOWN);
             } else {
-                listeningKey.setKey(InputConstants.Type.KEYSYM.getOrCreate(event.key()));
+                listeningKey.setKey(InputConstants.Type.KEYBOARD.getOrCreate(event.key()));
             }
             KeyMapping.resetMapping();
             listeningKey = null;

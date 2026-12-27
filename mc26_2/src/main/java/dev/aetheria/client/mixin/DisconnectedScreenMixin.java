@@ -45,7 +45,8 @@ public class DisconnectedScreenMixin {
     }
 
     @Inject(method = "extractRenderState", at = @At("TAIL"), require = 0)
-    private void aetheria$renderReconnectBar(GuiGraphicsExtractor g, int mx, int my, float pt, CallbackInfo ci) {
+    private void aetheria(GuiGraphicsExtractor g, CallbackInfo ci) {
+        int mx = g.mouseX(), my = g.mouseY();
         String addr = ServerListBridge.lastServerAddress;
         if (addr == null || addr.isEmpty()) return;
         if (aetheria$openedMs == 0L) aetheria$openedMs = System.currentTimeMillis();

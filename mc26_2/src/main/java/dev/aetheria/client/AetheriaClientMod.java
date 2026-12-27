@@ -35,6 +35,7 @@ public class AetheriaClientMod implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
+        registerPlatformKeys();
         ClientConfig.get().init(FabricLoader.getInstance().getConfigDir());
         try {
             MicrosoftAuth.syncFromLauncher();
@@ -47,6 +48,26 @@ public class AetheriaClientMod implements ClientModInitializer {
                 }
             }
         } catch (Throwable ignored) {}
+    }
+
+        private static void registerPlatformKeys() {
+        ClientState.clearPlatformKeysForRebind();
+        for (java.lang.reflect.Field f : InputConstants.class.getFields()) {
+            String fn = f.getName();
+            if (fn.startsWith("KEY_") && f.getType() == int.class) {
+                try {
+                    int code = f.getInt(null);
+                    String kn = fn.substring(4);
+                    if ("RETURN".equals(kn)) { ClientState.registerPlatformKey("ENTER", code); ClientState.registerPlatformKey("RETURN", code); }
+                    else if ("NUMPADENTER".equals(kn)) { ClientState.registerPlatformKey("KP_ENTER", code); ClientState.registerPlatformKey("NUMPADENTER", code); }
+                    else if ("LCONTROL".equals(kn)) { ClientState.registerPlatformKey("CTRL", code); ClientState.registerPlatformKey("LCTRL", code); ClientState.registerPlatformKey("LCONTROL", code); }
+                    else if ("RCONTROL".equals(kn)) { ClientState.registerPlatformKey("RCTRL", code); ClientState.registerPlatformKey("RCONTROL", code); }
+                    else if ("LALT".equals(kn)) { ClientState.registerPlatformKey("ALT", code); ClientState.registerPlatformKey("LALT", code); }
+                    else if ("LSHIFT".equals(kn)) { ClientState.registerPlatformKey("SHIFT", code); ClientState.registerPlatformKey("LSHIFT", code); }
+                    else ClientState.registerPlatformKey(kn, code);
+                } catch (Throwable ignored) {}
+            }
+        }
     }
 
     private static boolean isKeyHeld(Minecraft mc, String optName, int fallback) {
@@ -232,7 +253,7 @@ public class AetheriaClientMod implements ClientModInitializer {
                             ClientState.triggerLowDurabilityAlert("\u26A0 " + arm.getHoverName().getString().toUpperCase() + " LOW (" + Math.round(pct) + "%)");
                             if (nowMs - lastLowArmorChimeMs > 6000L) {
                                 lastLowArmorChimeMs = nowMs;
-                                try { mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.EXPERIENCE_ORB_PICKUP, 0.65F)); } catch (Throwable ignored) {}
+                                try { mc.getSoundManager().play(SimpleSoundInstance.forUI(McBridge.soundHolder(SoundEvents.EXPERIENCE_ORB_PICKUP), 0.65F, 1.0F)); } catch (Throwable ignored) {}
                             }
                             break;
                         }

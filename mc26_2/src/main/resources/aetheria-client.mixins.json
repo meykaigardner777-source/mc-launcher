@@ -31,6 +31,8 @@
     "AbstractContainerScreenMixin",
     "InventoryScreenMixin",
     "ScreenMixin",
+    "GuiGraphicsExtractorMixin",
+    "EntityPortraitWidgetMixin",
     "PlayerTabOverlayMixin",
     "ClientClockManagerMixin",
     "LevelMixin",

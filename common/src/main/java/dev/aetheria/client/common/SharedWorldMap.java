@@ -51,6 +51,7 @@ public class SharedWorldMap {
     private float frameDt = 0.016F;
     private final SharedCommandPalette cmdPalette = new SharedCommandPalette();
 
+    public boolean isCapturingInput() { return cmdPalette.isOpen() || wpPopupOpen || seedPopupOpen || gotoPopupOpen || SharedChatFeatures.isShareModalOpen(); }
     public SharedWorldMap() {}
 
     private SharedCommandPalette.Host cmdHost(Actions actions) {
@@ -542,7 +543,7 @@ public class SharedWorldMap {
 
     public boolean keyPressedCode(int keyCode) { return keyPressedCode(keyCode, false, null, null); }
     public boolean keyPressedCode(int keyCode, boolean ctrlDown, UiBridge.UiDraw g, Actions actions) {
-        if ((ctrlDown && keyCode == 75) || cmdPalette.isOpen()) {
+        if ((ctrlDown && ClientState.isKey(keyCode, "K", 75)) || cmdPalette.isOpen()) {
             return cmdPalette.keyPressed(keyCode, ctrlDown, g, cmdHost(actions));
         }
         if (wpPopupOpen || seedPopupOpen || gotoPopupOpen || SharedChatFeatures.isShareModalOpen()) return false;
@@ -550,14 +551,14 @@ public class SharedWorldMap {
         double yr = Math.toRadians(camYaw);
         double fwdX = Math.sin(yr), fwdZ = -Math.cos(yr);
         double rightX = Math.cos(yr), rightZ = Math.sin(yr);
-        if (keyCode == 87) { centerX += fwdX * panStep; centerZ += fwdZ * panStep; return true; }
-        if (keyCode == 83) { centerX -= fwdX * panStep; centerZ -= fwdZ * panStep; return true; }
-        if (keyCode == 68) { centerX += rightX * panStep; centerZ += rightZ * panStep; return true; }
-        if (keyCode == 65) { centerX -= rightX * panStep; centerZ -= rightZ * panStep; return true; }
-        if (keyCode == 81 || keyCode == 263) { camYaw = (camYaw - 10.0) % 360.0; return true; }
-        if (keyCode == 69 || keyCode == 262) { camYaw = (camYaw + 10.0) % 360.0; return true; }
-        if (keyCode == 265) { camPitch = Math.min(89.0, camPitch + 4.0); return true; }
-        if (keyCode == 264) { camPitch = Math.max(10.0, camPitch - 4.0); return true; }
+        if (ClientState.isKey(keyCode, "W", 87)) { centerX += fwdX * panStep; centerZ += fwdZ * panStep; return true; }
+        if (ClientState.isKey(keyCode, "S", 83)) { centerX -= fwdX * panStep; centerZ -= fwdZ * panStep; return true; }
+        if (ClientState.isKey(keyCode, "D", 68)) { centerX += rightX * panStep; centerZ += rightZ * panStep; return true; }
+        if (ClientState.isKey(keyCode, "A", 65)) { centerX -= rightX * panStep; centerZ -= rightZ * panStep; return true; }
+        if (ClientState.isKey(keyCode, "Q", 81) || ClientState.isKey(keyCode, "LEFT", 263)) { camYaw = (camYaw - 10.0) % 360.0; return true; }
+        if (ClientState.isKey(keyCode, "E", 69) || ClientState.isKey(keyCode, "RIGHT", 262)) { camYaw = (camYaw + 10.0) % 360.0; return true; }
+        if (ClientState.isKey(keyCode, "UP", 265)) { camPitch = Math.min(89.0, camPitch + 4.0); return true; }
+        if (ClientState.isKey(keyCode, "DOWN", 264)) { camPitch = Math.max(10.0, camPitch - 4.0); return true; }
         return false;
     }
 
@@ -565,7 +566,7 @@ public class SharedWorldMap {
         return keyPressed(isBackspace, isEscape, isEnter, d, null);
     }
     public boolean keyPressed(boolean isBackspace, boolean isEscape, boolean isEnter, UiBridge.HudData d, UiBridge.UiDraw g) {
-        if (cmdPalette.isOpen()) return cmdPalette.keyPressed(isEscape ? 256 : (isBackspace ? 259 : (isEnter ? 257 : 0)), false, g, cmdHost(null));
+        if (cmdPalette.isOpen()) return cmdPalette.keyPressed(isEscape ? ClientState.nameToGlfwKey("ESCAPE", 256) : (isBackspace ? ClientState.nameToGlfwKey("BACKSPACE", 259) : (isEnter ? ClientState.nameToGlfwKey("ENTER", 257) : 0)), false, g, cmdHost(null));
         if (SharedChatFeatures.isShareModalOpen()) return SharedChatFeatures.keyPressedShareModal(isBackspace, isEscape, isEnter, g);
         if (gotoPopupOpen) {
             if (isEscape) { gotoPopupOpen = false; popupExpand.close(); return true; }

@@ -212,15 +212,15 @@ public class SharedHudEditor {
 
     public boolean keyPressed(int keyCode, int sw, int sh) { return keyPressed(keyCode, false, sw, sh); }
     public boolean keyPressed(int keyCode, boolean ctrlDown, int sw, int sh) {
-        if (ctrlDown && keyCode == 90) { undo(); return true; }
-        if (ctrlDown && keyCode == 89) { redo(); return true; }
+        if (ctrlDown && ClientState.isKey(keyCode, "Z", 90)) { undo(); return true; }
+        if (ctrlDown && ClientState.isKey(keyCode, "Y", 89)) { redo(); return true; }
         if (primaryId == null && selectedIds.isEmpty()) return false;
         int step = shiftHeld ? 5 : 1;
         double dx = 0.0, dy = 0.0;
-        if (keyCode == 262) dx = step / Math.max(1.0, sw);
-        else if (keyCode == 263) dx = -step / Math.max(1.0, sw);
-        else if (keyCode == 264) dy = step / Math.max(1.0, sh);
-        else if (keyCode == 265) dy = -step / Math.max(1.0, sh);
+        if (ClientState.isKey(keyCode, "RIGHT", 262)) dx = step / Math.max(1.0, sw);
+        else if (ClientState.isKey(keyCode, "LEFT", 263)) dx = -step / Math.max(1.0, sw);
+        else if (ClientState.isKey(keyCode, "DOWN", 264)) dy = step / Math.max(1.0, sh);
+        else if (ClientState.isKey(keyCode, "UP", 265)) dy = -step / Math.max(1.0, sh);
         else return false;
 
         pushUndo();

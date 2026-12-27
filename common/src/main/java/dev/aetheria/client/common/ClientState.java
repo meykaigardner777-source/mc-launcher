@@ -142,6 +142,9 @@ public final class ClientState {
         NAME_TO_GLFW.put("ALT", Integer.valueOf(342)); NAME_TO_GLFW.put("CTRL", Integer.valueOf(341)); NAME_TO_GLFW.put("SHIFT", Integer.valueOf(340));
     }
 
+    public static void clearPlatformKeysForRebind() { NAME_TO_GLFW.clear(); GLFW_TO_NAME.clear(); NAME_TO_GLFW.put("NONE", Integer.valueOf(-1)); }
+    public static void registerPlatformKey(String name, int code) { if (name == null || name.isEmpty() || code <= 0) return; String u = name.trim().toUpperCase(); NAME_TO_GLFW.put(u, Integer.valueOf(code)); GLFW_TO_NAME.put(Integer.valueOf(code), u); }
+    public static boolean isKey(int keyCode, String name, int fallback) { return keyCode == nameToGlfwKey(name, fallback); }
     private static void regKey(String name, int code) { NAME_TO_GLFW.put(name, Integer.valueOf(code)); if (code > 0) GLFW_TO_NAME.put(Integer.valueOf(code), name); }
     public static String glfwKeyToName(int code) { String s = GLFW_TO_NAME.get(Integer.valueOf(code)); return s != null ? s : ("KEY_" + code); }
     public static int nameToGlfwKey(String name, int fallback) {

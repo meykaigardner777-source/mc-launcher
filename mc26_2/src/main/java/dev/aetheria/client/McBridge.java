@@ -10,10 +10,11 @@ import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.User;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.client.multiplayer.PlayerInfo;
-import net.minecraft.client.renderer.RenderPipelines;
-import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.client.gui.GuiPipeline;
+import net.minecraft.core.Holder;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.sounds.SoundEvent;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.gizmos.GizmoStyle;
 import net.minecraft.gizmos.Gizmos;
@@ -66,10 +67,10 @@ public final class McBridge {
     private McBridge() {}
 
     private static void regAaTex(Minecraft mc, Identifier id, String name, NativeImage img) {
-        DynamicTexture dt = new DynamicTexture(() -> name, img);
-        AetheriaCleanFont.enableLinearFilter(dt);
-        mc.getTextureManager().register(id, dt);
+        try (img) { AetheriaTextures.replace(mc, id, name, img, true, null); }
     }
+    public static Holder<SoundEvent> soundHolder(SoundEvent se) { return BuiltInRegistries.SOUND_EVENT.wrapAsHolder(se); }
+    public static Holder<SoundEvent> soundHolder(Holder<SoundEvent> h) { return h; }
 
     private static void ensureTextures(Minecraft mc) {
         if (texturesInit || mc == null) return;
@@ -642,7 +643,7 @@ public final class McBridge {
                     int tileW = Math.max(24, h);
                     for (int tx = x; tx < x + w; tx += tileW) {
                         int dw = Math.min(tileW, (x + w) - tx);
-                        curDrawG.blit(RenderPipelines.GUI_TEXTURED, FIRE_PREVIEW_TEX, tx, y + h - fh, 0.0F, v0, dw, fh, fireTexW, fireTexW, fireTexW, fireTexH, 0xE6FFFFFF);
+                        curDrawG.blit(GuiPipeline.TEXTURED, FIRE_PREVIEW_TEX, tx, y + h - fh, 0.0F, v0, dw, fh, fireTexW, fireTexW, fireTexW, fireTexH, 0xE6FFFFFF);
                     }
                     String pctTxt = rpBlocks ? "Using Resource Pack Fire" : ("Covered: " + Math.round((fh / (float) h) * 100) + "%");
                     text(pctTxt, x + 8, y + 6, rpBlocks ? 0xFF6EE7B7 : 0xFFFFFFFF, true);
@@ -682,7 +683,7 @@ public final class McBridge {
                     if (getMobEffectSpriteMethod != null && blitSpriteMethod != null) {
                         Object sprite = getMobEffectSpriteMethod.invoke(null, target.getEffect());
                         if (sprite instanceof Identifier id) {
-                            blitSpriteMethod.invoke(curDrawG, RenderPipelines.GUI_TEXTURED, id, x, y, size, size);
+                            blitSpriteMethod.invoke(curDrawG, GuiPipeline.TEXTURED, id, x, y, size, size);
                             return;
                         }
                     }
@@ -763,7 +764,7 @@ public final class McBridge {
                         } catch (Throwable ignored) {}
                     }
                 } catch (Throwable ignored) {}
-                return "26.2";
+                return "26.4";
             }
             @Override public void drawMinimapTerrain(int x, int y, int size, boolean circle, double zoom) { MapEngine.drawMinimap(curDrawG, mc, x, y, size, circle, zoom); }
             @Override public boolean supportsStructureIcons() { return true; }
@@ -863,7 +864,7 @@ public final class McBridge {
                 } catch (Throwable ignored) {}
                 return false;
             }
-            @Override public void playClickSound() { if (ClientConfig.get().getBool("ui_click_sound", true)) mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F)); }
+            @Override public void playClickSound() { if (ClientConfig.get().getBool("ui_click_sound", true)) mc.getSoundManager().play(SimpleSoundInstance.forUI(soundHolder(SoundEvents.UI_BUTTON_CLICK))); }
             @Override public void drawArmorSlot(int slotIndex, int x, int y) {
                 if (curDrawG == null || mc.player == null) return;
                 EquipmentSlot[] slots = {EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET, EquipmentSlot.MAINHAND, EquipmentSlot.OFFHAND};
@@ -878,10 +879,10 @@ public final class McBridge {
                 ensureTextures(mc);
                 if (w > r * 2) curDrawG.fill(x + r, y, x + w - r, y + h, argb);
                 if (h > r * 2 && r > 0) { curDrawG.fill(x, y + r, x + r, y + h - r, argb); curDrawG.fill(x + w - r, y + r, x + w, y + h - r, argb); }
-                curDrawG.blit(RenderPipelines.GUI_TEXTURED, CIRCLE_TEX, x, y, 0.0F, 0.0F, r, r, 256, 256, 512, 512, argb);
-                curDrawG.blit(RenderPipelines.GUI_TEXTURED, CIRCLE_TEX, x + w - r, y, 256.0F, 0.0F, r, r, 256, 256, 512, 512, argb);
-                curDrawG.blit(RenderPipelines.GUI_TEXTURED, CIRCLE_TEX, x + w - r, y + h - r, 256.0F, 256.0F, r, r, 256, 256, 512, 512, argb);
-                curDrawG.blit(RenderPipelines.GUI_TEXTURED, CIRCLE_TEX, x, y + h - r, 0.0F, 256.0F, r, r, 256, 256, 512, 512, argb);
+                curDrawG.blit(GuiPipeline.TEXTURED, CIRCLE_TEX, x, y, 0.0F, 0.0F, r, r, 256, 256, 512, 512, argb);
+                curDrawG.blit(GuiPipeline.TEXTURED, CIRCLE_TEX, x + w - r, y, 256.0F, 0.0F, r, r, 256, 256, 512, 512, argb);
+                curDrawG.blit(GuiPipeline.TEXTURED, CIRCLE_TEX, x + w - r, y + h - r, 256.0F, 256.0F, r, r, 256, 256, 512, 512, argb);
+                curDrawG.blit(GuiPipeline.TEXTURED, CIRCLE_TEX, x, y + h - r, 0.0F, 256.0F, r, r, 256, 256, 512, 512, argb);
             }
             @Override public void drawRoundedOutline(int x, int y, int w, int h, int r, int thickness, String style, int argb, int argb2) {
                 if (curDrawG == null || w <= 1 || h <= 1 || thickness <= 0 || ((argb >>> 24) & 0xFF) == 0) return;
@@ -908,20 +909,20 @@ public final class McBridge {
                     Identifier ring = getRingTex(mc, cr, t);
                     int sc = 2, quad = cr * sc, texSz = quad * 2;
                     int midCol = ClientState.lerpColor(argb, argb2, 0.5F);
-                    curDrawG.blit(RenderPipelines.GUI_TEXTURED, ring, x, y, 0.0F, 0.0F, r, r, quad, quad, texSz, texSz, argb);
-                    curDrawG.blit(RenderPipelines.GUI_TEXTURED, ring, x + w - r, y, quad, 0.0F, r, r, quad, quad, texSz, texSz, "gradient".equalsIgnoreCase(style) ? midCol : argb2);
-                    curDrawG.blit(RenderPipelines.GUI_TEXTURED, ring, x + w - r, y + h - r, quad, quad, r, r, quad, quad, texSz, texSz, argb2);
-                    curDrawG.blit(RenderPipelines.GUI_TEXTURED, ring, x, y + h - r, 0.0F, quad, r, r, quad, quad, texSz, texSz, "gradient".equalsIgnoreCase(style) ? midCol : argb);
+                    curDrawG.blit(GuiPipeline.TEXTURED, ring, x, y, 0.0F, 0.0F, r, r, quad, quad, texSz, texSz, argb);
+                    curDrawG.blit(GuiPipeline.TEXTURED, ring, x + w - r, y, quad, 0.0F, r, r, quad, quad, texSz, texSz, "gradient".equalsIgnoreCase(style) ? midCol : argb2);
+                    curDrawG.blit(GuiPipeline.TEXTURED, ring, x + w - r, y + h - r, quad, quad, r, r, quad, quad, texSz, texSz, argb2);
+                    curDrawG.blit(GuiPipeline.TEXTURED, ring, x, y + h - r, 0.0F, quad, r, r, quad, quad, texSz, texSz, "gradient".equalsIgnoreCase(style) ? midCol : argb);
                 }
             }
-            @Override public void drawCircleFilled(int cx, int cy, int r, int argb) { if (curDrawG != null && r > 0 && ((argb >>> 24) & 0xFF) != 0) { ensureTextures(mc); curDrawG.blit(RenderPipelines.GUI_TEXTURED, CIRCLE_TEX, cx - r, cy - r, 0.0F, 0.0F, r * 2, r * 2, 512, 512, 512, 512, argb); } }
+            @Override public void drawCircleFilled(int cx, int cy, int r, int argb) { if (curDrawG != null && r > 0 && ((argb >>> 24) & 0xFF) != 0) { ensureTextures(mc); curDrawG.blit(GuiPipeline.TEXTURED, CIRCLE_TEX, cx - r, cy - r, 0.0F, 0.0F, r * 2, r * 2, 512, 512, 512, 512, argb); } }
             @Override public void drawCircle(int cx, int cy, int r, int t, int col) {
                 if (curDrawG != null && r > 0 && ((col >>> 24) & 0xFF) != 0) {
                     int cr = Math.max(2, Math.min(128, r));
                     int ct = Math.max(1, Math.min(3, t));
                     Identifier ring = getRingTex(mc, cr, ct);
                     int texSz = cr * 4;
-                    curDrawG.blit(RenderPipelines.GUI_TEXTURED, ring, cx - r, cy - r, 0.0F, 0.0F, r * 2, r * 2, texSz, texSz, texSz, texSz, col);
+                    curDrawG.blit(GuiPipeline.TEXTURED, ring, cx - r, cy - r, 0.0F, 0.0F, r * 2, r * 2, texSz, texSz, texSz, texSz, col);
                 }
             }
             @Override public void drawPaperdoll(int x1, int y1, int x2, int y2, int size, float mouseX, float mouseY) {
@@ -930,7 +931,7 @@ public final class McBridge {
                     int sw = mc.getWindow().getGuiScaledWidth();
                     float lx = mouseX != 0.0F ? mouseX : (((x1 + x2) * 0.5F < sw * 0.5F) ? (x2 + 20.0F) : (x1 - 20.0F));
                     float ly = mouseY != 0.0F ? mouseY : ((y1 + y2) * 0.45F);
-                    InventoryScreen.extractEntityInInventoryFollowsMouse(curDrawG, x1, y1, x2, y2, Math.max(14, size), 0.0625F, lx, ly, mc.player);
+                    extractPaperdollCompat(curDrawG, x1, y1, x2, y2, Math.max(14, size), lx, ly, mc.player);
                 } catch (Throwable ignored) {}
             }
         };

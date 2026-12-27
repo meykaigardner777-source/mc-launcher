@@ -305,7 +305,7 @@ public class SharedModMenu {
 
     public boolean keyPressedCode(int keyCode) { return keyPressedCode(keyCode, false); }
     public boolean keyPressedCode(int keyCode, boolean ctrlDown) {
-        if (listeningKeyOptId == null && (ctrlDown && keyCode == 75)) {
+        if (listeningKeyOptId == null && (ctrlDown && ClientState.isKey(keyCode, "K", 75))) {
             cmdPalette.toggle();
             return true;
         }
@@ -313,17 +313,17 @@ public class SharedModMenu {
             return cmdPalette.keyPressed(keyCode, ctrlDown, uiHostBridge, cmdHost());
         }
         if (SharedChatFeatures.isShareModalOpen()) {
-            return SharedChatFeatures.keyPressedShareModal(keyCode == 259, keyCode == 256, keyCode == 257 || keyCode == 335, uiHostBridge);
+            return SharedChatFeatures.keyPressedShareModal(ClientState.isKey(keyCode, "BACKSPACE", 259), ClientState.isKey(keyCode, "ESCAPE", 256), ClientState.isKey(keyCode, "ENTER", 257) || ClientState.isKey(keyCode, "KP_ENTER", 335), uiHostBridge);
         }
         if (ctrlDown && listeningKeyOptId == null) {
-            if (keyCode == 86 && uiHostBridge != null) {
+            if (ClientState.isKey(keyCode, "V", 86) && uiHostBridge != null) {
                 String clip = uiHostBridge.clipboardText();
                 if (clip != null && !clip.isEmpty()) {
                     for (int i = 0; i < clip.length(); i++) charTyped(clip.charAt(i));
                     return true;
                 }
             }
-            if (keyCode == 259) {
+            if (ClientState.isKey(keyCode, "BACKSPACE", 259)) {
                 if (searchFocused) { searchQuery = ClientState.deleteLastWord(searchQuery); resetScroll(); return true; }
                 if (seedInputFocused) { seedInput = ClientState.deleteLastWord(seedInput); return true; }
                 if (accountInputFocused) { accountInput = ClientState.deleteLastWord(accountInput); return true; }
@@ -332,7 +332,7 @@ public class SharedModMenu {
                 if (titleTextFocused) { titleTextBuf = ClientState.deleteLastWord(titleTextBuf); return true; }
                 if (modTextInputFocused) { modTextBuf = ClientState.deleteLastWord(modTextBuf); commitModTextFieldSilent(); return true; }
             }
-            if (keyCode == 65) {
+            if (ClientState.isKey(keyCode, "A", 65)) {
                 if (searchFocused) { searchQuery = ""; resetScroll(); return true; }
                 if (seedInputFocused) { seedInput = ""; return true; }
                 if (accountInputFocused) { accountInput = ""; return true; }
@@ -342,25 +342,25 @@ public class SharedModMenu {
                 if (modTextInputFocused) { modTextBuf = ""; commitModTextFieldSilent(); return true; }
             }
         }
-        if (ctrlDown && keyCode == 70 && listeningKeyOptId == null && !SharedChatFeatures.isShareModalOpen()) { searchFocused = true; accountInputFocused = false; msaInputFocused = false; waypointInputFocused = false; titleTextFocused = false; modTextInputFocused = false; return true; }
+        if (ctrlDown && ClientState.isKey(keyCode, "F", 70) && listeningKeyOptId == null && !SharedChatFeatures.isShareModalOpen()) { searchFocused = true; accountInputFocused = false; msaInputFocused = false; waypointInputFocused = false; titleTextFocused = false; modTextInputFocused = false; return true; }
         if (listeningKeyOptId != null) {
-            if (keyCode == 256) { listeningKeyOptId = null; return true; }
-            if (keyCode == 259 || keyCode == 261) { ClientConfig.get().setOption(listeningKeyOptId, "NONE"); listeningKeyOptId = null; return true; }
+            if (ClientState.isKey(keyCode, "ESCAPE", 256)) { listeningKeyOptId = null; return true; }
+            if (ClientState.isKey(keyCode, "BACKSPACE", 259) || ClientState.isKey(keyCode, "DELETE", 261)) { ClientConfig.get().setOption(listeningKeyOptId, "NONE"); listeningKeyOptId = null; return true; }
             ClientConfig.get().setOption(listeningKeyOptId, ClientState.glfwKeyToName(keyCode)); listeningKeyOptId = null; return true;
         }
-        if (!editingWpField.isEmpty() && (keyCode == 257 || keyCode == 335)) { commitWpField(); return true; }
-        if (seedInputFocused && (keyCode == 257 || keyCode == 335)) { ClientConfig.get().setWorldSeed(ClientState.getCurrentWorldKey(), seedInput.trim()); seedInputFocused = false; return true; }
-        if (titleTextFocused && (keyCode == 257 || keyCode == 335)) { titleTextFocused = false; ClientConfig.get().save(); return true; }
-        if (modTextInputFocused && (keyCode == 257 || keyCode == 335)) { commitModTextField(); return true; }
-        if (msaInputFocused && (keyCode == 257 || keyCode == 335)) {
+        if (!editingWpField.isEmpty() && (ClientState.isKey(keyCode, "ENTER", 257) || ClientState.isKey(keyCode, "KP_ENTER", 335))) { commitWpField(); return true; }
+        if (seedInputFocused && (ClientState.isKey(keyCode, "ENTER", 257) || ClientState.isKey(keyCode, "KP_ENTER", 335))) { ClientConfig.get().setWorldSeed(ClientState.getCurrentWorldKey(), seedInput.trim()); seedInputFocused = false; return true; }
+        if (titleTextFocused && (ClientState.isKey(keyCode, "ENTER", 257) || ClientState.isKey(keyCode, "KP_ENTER", 335))) { titleTextFocused = false; ClientConfig.get().save(); return true; }
+        if (modTextInputFocused && (ClientState.isKey(keyCode, "ENTER", 257) || ClientState.isKey(keyCode, "KP_ENTER", 335))) { commitModTextField(); return true; }
+        if (msaInputFocused && (ClientState.isKey(keyCode, "ENTER", 257) || ClientState.isKey(keyCode, "KP_ENTER", 335))) {
             if (!msaInput.trim().isEmpty()) { MicrosoftAuth.loginAsync(msaInput.trim(), uiHostBridge); msaInput = ""; msaInputFocused = false; }
             return true;
         }
-        if (waypointInputFocused && (keyCode == 257 || keyCode == 335)) {
+        if (waypointInputFocused && (ClientState.isKey(keyCode, "ENTER", 257) || ClientState.isKey(keyCode, "KP_ENTER", 335))) {
             ClientConfig.get().addWaypointAt(waypointNameInput.trim(), ClientState.getPlayerX(), ClientState.getPlayerY(), ClientState.getPlayerZ(), ClientState.getPlayerDim(), ClientState.getCurrentWorldKey());
             waypointNameInput = ""; waypointInputFocused = false; return true;
         }
-        if (accountInputFocused && (keyCode == 257 || keyCode == 335)) {
+        if (accountInputFocused && (ClientState.isKey(keyCode, "ENTER", 257) || ClientState.isKey(keyCode, "KP_ENTER", 335))) {
             if (!accountInput.trim().isEmpty()) { ClientConfig.get().addAccount(accountInput.trim(), "offline", "Alt"); accountInput = ""; accStatusMsg = "Saved Alt! Click Use to swap."; }
             return true;
         }
@@ -368,7 +368,7 @@ public class SharedModMenu {
     }
 
     public boolean keyPressed(boolean isBackspace, boolean isEscape) {
-        if (cmdPalette.isOpen()) return cmdPalette.keyPressed(isEscape ? 256 : (isBackspace ? 259 : 0), false, uiHostBridge, cmdHost());
+        if (cmdPalette.isOpen()) return cmdPalette.keyPressed(isEscape ? ClientState.nameToGlfwKey("ESCAPE", 256) : (isBackspace ? ClientState.nameToGlfwKey("BACKSPACE", 259) : 0), false, uiHostBridge, cmdHost());
         if (SharedChatFeatures.isShareModalOpen()) return SharedChatFeatures.keyPressedShareModal(isBackspace, isEscape, false, uiHostBridge);
         if (listeningKeyOptId != null) { if (isEscape) { listeningKeyOptId = null; return true; } if (isBackspace) { ClientConfig.get().setOption(listeningKeyOptId, "NONE"); listeningKeyOptId = null; return true; } }
         if (!editingWpField.isEmpty()) {

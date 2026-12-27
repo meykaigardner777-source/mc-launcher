@@ -264,11 +264,11 @@ public class SharedPauseScreen {
 
     public boolean keyPressedCode(int keyCode, HostActions actions) { return keyPressedCode(keyCode, false, null, actions); }
     public boolean keyPressedCode(int keyCode, boolean ctrlDown, UiBridge.UiDraw g, HostActions actions) {
-        if (!editorMode && ((ctrlDown && keyCode == 75) || cmdPalette.isOpen())) {
+        if (!editorMode && ((ctrlDown && ClientState.isKey(keyCode, "K", 75)) || cmdPalette.isOpen())) {
             return cmdPalette.keyPressed(keyCode, ctrlDown, g, cmdHost(actions));
         }
         if (!editorMode) return false;
-        if (keyCode == 256) {
+        if (ClientState.isKey(keyCode, "ESCAPE", 256)) {
             if (catalogOpen) { catalogOpen = false; return true; }
             ClientConfig.get().save();
             if (actions != null) actions.exitEditor();
@@ -277,10 +277,10 @@ public class SharedPauseScreen {
         if (selectedId != null) {
             ClientConfig.TitleWidget pw = ClientConfig.get().pauseWidgets.get(selectedId); if (pw == null) return false;
             double stepX = 1.0 / lastSw, stepY = 1.0 / lastSh;
-            if (keyCode == 262) pw.x = Math.min(0.98, pw.x + stepX);
-            else if (keyCode == 263) pw.x = Math.max(0.02, pw.x - stepX);
-            else if (keyCode == 264) pw.y = Math.min(0.97, pw.y + stepY);
-            else if (keyCode == 265) pw.y = Math.max(0.03, pw.y - stepY);
+            if (ClientState.isKey(keyCode, "RIGHT", 262)) pw.x = Math.min(0.98, pw.x + stepX);
+            else if (ClientState.isKey(keyCode, "LEFT", 263)) pw.x = Math.max(0.02, pw.x - stepX);
+            else if (ClientState.isKey(keyCode, "DOWN", 264)) pw.y = Math.min(0.97, pw.y + stepY);
+            else if (ClientState.isKey(keyCode, "UP", 265)) pw.y = Math.max(0.03, pw.y - stepY);
             else return false;
             ClientConfig.get().save(); return true;
         }

@@ -1,5 +1,6 @@
 package dev.aetheria.client.mixin;
 
+import dev.aetheria.client.McBridge;
 import dev.aetheria.client.common.ClientConfig;
 import dev.aetheria.client.common.ClientState;
 import net.minecraft.client.Minecraft;
@@ -34,8 +35,8 @@ public abstract class ChatComponentMixin {
     @Unique private int aetheria$dupCount = 1;
     @Unique private boolean aetheria$chatPushed = false;
 
-    @Inject(method = "extractRenderState(Lnet/minecraft/client/gui/GuiGraphicsExtractor;Lnet/minecraft/client/gui/Font;IIILnet/minecraft/client/gui/components/ChatComponent$DisplayMode;Z)V", at = @At("HEAD"), require = 0)
-    private void aetheria$moveChatPre(GuiGraphicsExtractor g, Font font, int ticks, int mx, int my, ChatComponent.DisplayMode mode, boolean focused, CallbackInfo ci) {
+    @Inject(method = "extractRenderState(Lnet/minecraft/client/gui/GuiGraphicsExtractor;Lnet/minecraft/client/gui/Font;ILnet/minecraft/client/gui/components/ChatComponent$DisplayMode;Z)V", at = @At("HEAD"), require = 0)
+    private void aetheria$moveChatPre(GuiGraphicsExtractor g, Font font, int ticks, ChatComponent.DisplayMode mode, boolean focused, CallbackInfo ci) {
         aetheria$chatPushed = false;
         ClientConfig.HudModule cb = ClientConfig.get().hudModules.get("chat_box");
         if (cb == null || !cb.enabled || g == null) return;
@@ -54,8 +55,8 @@ public abstract class ChatComponentMixin {
         aetheria$chatPushed = true;
     }
 
-    @Inject(method = "extractRenderState(Lnet/minecraft/client/gui/GuiGraphicsExtractor;Lnet/minecraft/client/gui/Font;IIILnet/minecraft/client/gui/components/ChatComponent$DisplayMode;Z)V", at = @At("RETURN"), require = 0)
-    private void aetheria$moveChatPost(GuiGraphicsExtractor g, Font font, int ticks, int mx, int my, ChatComponent.DisplayMode mode, boolean focused, CallbackInfo ci) {
+    @Inject(method = "extractRenderState(Lnet/minecraft/client/gui/GuiGraphicsExtractor;Lnet/minecraft/client/gui/Font;ILnet/minecraft/client/gui/components/ChatComponent$DisplayMode;Z)V", at = @At("RETURN"), require = 0)
+    private void aetheria$moveChatPost(GuiGraphicsExtractor g, Font font, int ticks, ChatComponent.DisplayMode mode, boolean focused, CallbackInfo ci) {
         if (aetheria$chatPushed && g != null) { g.pose().popMatrix(); aetheria$chatPushed = false; }
     }
 
@@ -72,7 +73,7 @@ public abstract class ChatComponentMixin {
 
         boolean mentioned = ClientState.processIncomingChat(raw, selfName, false);
         if (mentioned && cfg.getBool("chat_mention_sound", true) && mc != null && mc.getSoundManager() != null) {
-            try { mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.EXPERIENCE_ORB_PICKUP, 1.15F)); } catch (Throwable ignored) {}
+            try { mc.getSoundManager().play(SimpleSoundInstance.forUI(McBridge.soundHolder(SoundEvents.EXPERIENCE_ORB_PICKUP), 1.15F, 1.0F)); } catch (Throwable ignored) {}
         }
 
         if (cfg.getBool("chat_autogg", false) && mc != null && mc.player != null && mc.player.connection != null) {

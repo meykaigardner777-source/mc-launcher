@@ -5,8 +5,8 @@ import dev.aetheria.client.common.ClientConfig;
 import dev.aetheria.client.common.ClientState;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.renderer.RenderPipelines;
-import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.client.gui.GuiPipeline;
+import net.minecraft.client.renderer.texture.TextureResources;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.core.HolderGetter;
@@ -72,7 +72,7 @@ public final class MapEngine {
         Thread t = new Thread(r, "aetheria-seed-3d-mesher"); t.setDaemon(true); return t;
     });
 
-    private static DynamicTexture miniDyn = null, worldDyn = null;
+    private static TextureResources miniTexRes = null, worldTexRes = null;
     private static String activeCacheKey = "";
     private static long lastTickScanMs = 0L, lastMiniUploadMs = 0L, lastWorldUploadMs = 0L, lastStructUpdateMs = 0L;
     private static double lastMiniX = 1e9, lastMiniZ = 1e9, lastMiniZoom = -1.0;
@@ -150,21 +150,9 @@ public final class MapEngine {
         }
     }
 
-    private static void ensureMiniTex(Minecraft mc) {
-        if (miniDyn != null || mc == null) return;
-        NativeImage ni = new NativeImage(NativeImage.Format.RGBA, MINI_SZ, MINI_SZ, true);
-        miniDyn = new DynamicTexture(() -> "aetheria_minimap_terrain_hq", ni);
-        AetheriaCleanFont.enableLinearFilter(miniDyn);
-        mc.getTextureManager().register(MINI_TEX, miniDyn);
-    }
+    private static void ensureMiniTex(Minecraft mc) {}
 
-    private static void ensureWorldTex(Minecraft mc) {
-        if (worldDyn != null || mc == null) return;
-        NativeImage ni = new NativeImage(NativeImage.Format.RGBA, WORLD_W, WORLD_H, true);
-        worldDyn = new DynamicTexture(() -> "aetheria_worldmap_terrain_hq", ni);
-        AetheriaCleanFont.enableLinearFilter(worldDyn);
-        mc.getTextureManager().register(WORLD_TEX, worldDyn);
-    }
+    private static void ensureWorldTex(Minecraft mc) {}
 
     public static void tick(Minecraft mc) {
         if (mc == null || mc.player == null || mc.level == null) return;
@@ -1226,8 +1214,7 @@ public final class MapEngine {
         boolean moved = Math.abs(px - lastMiniX) > 0.35 || Math.abs(pz - lastMiniZ) > 0.35 || Math.abs(yaw - lastMiniYaw) > 1.5F || Math.abs(zoom - lastMiniZoom) > 0.02 || circle != lastMiniCircle;
         if (miniTerrainDirty || (moved && now - lastMiniUploadMs >= 45L) || now - lastMiniUploadMs >= 250L) {
             miniTerrainDirty = false; lastMiniUploadMs = now; lastMiniX = px; lastMiniZ = pz; lastMiniYaw = yaw; lastMiniZoom = zoom; lastMiniCircle = circle;
-            NativeImage ni = miniDyn.getPixels();
-            if (ni != null) {
+            try (NativeImage ni = new NativeImage(NativeImage.Format.RGBA, MINI_SZ, MINI_SZ, true)) {
                 double blocksPerPx = (128.0 / Math.max(0.5, zoom)) / MINI_SZ;
                 double yRad = Math.toRadians(yaw), cosB = Math.cos(yRad) * blocksPerPx, sinB = Math.sin(yRad) * blocksPerPx, half = MINI_SZ * 0.5;
                 int[] mask = getMiniMask(circle);
@@ -1269,10 +1256,10 @@ public final class MapEngine {
                         ni.setPixel(ppx, py, (alpha << 24) | (pix & 0x00FFFFFF));
                     }
                 }
-                miniDyn.upload();
+                miniTexRes = AetheriaTextures.replace(mc, MINI_TEX, "aetheria_minimap_terrain_hq", ni, true, miniTexRes);
             }
         }
-        g.blit(RenderPipelines.GUI_TEXTURED, MINI_TEX, x, y, 0.0F, 0.0F, size, size, MINI_SZ, MINI_SZ, MINI_SZ, MINI_SZ, 0xFFFFFFFF);
+        g.blit(GuiPipeline.TEXTURED, MINI_TEX, x, y, 0.0F, 0.0F, size, size, MINI_SZ, MINI_SZ, MINI_SZ, MINI_SZ, 0xFFFFFFFF);
     }
 
     public static void drawWorldMap(GuiGraphicsExtractor g, Minecraft mc, int x, int y, int w, int h, double centerX, double centerZ, double blocksPerPx) {
@@ -1298,8 +1285,7 @@ public final class MapEngine {
         if (worldTerrainDirty || now - lastWorldUploadMs >= 45L || Math.abs(centerX - lastWmCx) > 0.25 || Math.abs(centerZ - lastWmCz) > 0.25
                 || Math.abs(blocksPerPx - lastWmBpp) > 0.005 || showGrid != lastWmGrid || showSlime != lastWmSlime) {
             worldTerrainDirty = false; lastWorldUploadMs = now; lastWmCx = centerX; lastWmCz = centerZ; lastWmBpp = blocksPerPx; lastWmGrid = showGrid; lastWmSlime = showSlime;
-            NativeImage ni = worldDyn.getPixels();
-            if (ni != null) {
+            try (NativeImage ni = new NativeImage(NativeImage.Format.RGBA, WORLD_W, WORLD_H, true)) {
                 double scaleX = w / (double) WORLD_W, scaleY = h / (double) WORLD_H, halfW = WORLD_W * 0.5, halfH = WORLD_H * 0.5;
                 boolean canUseSeedView = hasSeed && svReady && svSeed == seed && dim.equals(svDim) && svBlocksPerPx > 0.0;
                 double invSvScaleX = 1.0 / (scaleX * Math.max(0.01, svBlocksPerPx)), invSvScaleY = 1.0 / (scaleY * Math.max(0.01, svBlocksPerPx));
@@ -1325,9 +1311,9 @@ public final class MapEngine {
                         }
                     }
                 }
-                worldDyn.upload();
+                worldTexRes = AetheriaTextures.replace(mc, WORLD_TEX, "aetheria_worldmap_terrain_hq", ni, true, worldTexRes);
             }
         }
-        g.blit(RenderPipelines.GUI_TEXTURED, WORLD_TEX, x, y, 0.0F, 0.0F, w, h, WORLD_W, WORLD_H, WORLD_W, WORLD_H, 0xFFFFFFFF);
+        g.blit(GuiPipeline.TEXTURED, WORLD_TEX, x, y, 0.0F, 0.0F, w, h, WORLD_W, WORLD_H, WORLD_W, WORLD_H, 0xFFFFFFFF);
     }
 }
