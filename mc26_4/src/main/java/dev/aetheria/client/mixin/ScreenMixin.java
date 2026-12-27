@@ -67,7 +67,12 @@ public class ScreenMixin {
             u.text("Copy Coords", bx + 12 + ((bw / 2 - 16) - u.textWidth("Copy Coords")) / 2, by + 27, ClientState.UI_TEXT, false);
             boolean wHov = mx >= bx + bw / 2 + 4 && mx <= bx + bw - 12 && my >= by + 22 && my <= by + 40;
             u.drawGlassCard(bx + bw / 2 + 4, by + 22, bw / 2 - 16, 18, 4, wHov ? ClientState.brightenArgb(accent, -18) : accent, accent);
-            u.text("+ Save Death WP", bx + bw / 2 + 4 + ((bw / 2 - 16) - u.textWidth("+ Save Death WP")) / 2, by + 27, accentFg, false);
+                        u.text("+ Save Death WP", bx + bw / 2 + 4 + ((bw / 2 - 16) - u.textWidth("+ Save Death WP")) / 2, by + 27, accentFg, false);
+            String recap = ClientState.getDeathRecapSummary();
+            int rw = Math.min(scr.width - 16, Math.max(bw, u.textWidth(recap) + 20));
+            int rx = (scr.width - rw) / 2;
+            u.drawGlassCard(rx, by + 50, rw, 18, 5, 0xCC090B12, ClientState.UI_BORDER);
+            u.text(recap, rx + (rw - u.textWidth(recap)) / 2, by + 55, ClientState.UI_TEXT_MUTED, false);
         }
         if ((Object) this instanceof AbstractContainerScreen<?>) {
             InventoryScaleHelper.exitRender(g, aetheria$scrDirectPushed);

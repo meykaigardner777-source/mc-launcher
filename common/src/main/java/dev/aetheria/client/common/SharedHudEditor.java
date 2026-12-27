@@ -44,6 +44,14 @@ public class SharedHudEditor {
             for (int gy = stepY; gy < sh; gy += stepY) g.fill(0, gy, sw, gy + 1, 0x0AFFFFFF);
         }
 
+                int safeM = Math.max(0, Math.min(24, (int) Math.round(cfg.getDouble("hud_safe_margin", 6.0))));
+        if (draggingId != null && safeM > 0) {
+            int sCol = ClientState.withAlpha(accent, 55);
+            g.fill(safeM, safeM, sw - safeM, safeM + 1, sCol);
+            g.fill(safeM, sh - safeM, sw - safeM, sh - safeM + 1, sCol);
+            g.fill(safeM, safeM, safeM + 1, sh - safeM, sCol);
+            g.fill(sw - safeM, safeM, sw - safeM + 1, sh - safeM, sCol);
+        }
         if (guideX != null) g.fill(guideX.intValue(), 0, guideX.intValue() + 1, sh, ClientState.withAlpha(accent, 185));
         if (guideY != null) g.fill(0, guideY.intValue(), sw, guideY.intValue() + 1, ClientState.withAlpha(accent, 185));
 
@@ -176,7 +184,14 @@ public class SharedHudEditor {
                     int bestXDelta = 0, bestYDelta = 0;
 
                     if (Math.abs(cx - sw / 2) <= snapDistX) { snapDistX = Math.abs(cx - sw / 2); guideX = Integer.valueOf(sw / 2); bestXDelta = sw / 2 - cx; }
-                    if (Math.abs(cy - sh / 2) <= snapDistY) { snapDistY = Math.abs(cy - sh / 2); guideY = Integer.valueOf(sh / 2); bestYDelta = sh / 2 - cy; }
+                                        if (Math.abs(cy - sh / 2) <= snapDistY) { snapDistY = Math.abs(cy - sh / 2); guideY = Integer.valueOf(sh / 2); bestYDelta = sh / 2 - cy; }
+                    int safeM = Math.max(0, Math.min(24, (int) Math.round(cfg.getDouble("hud_safe_margin", 6.0))));
+                    if (safeM > 0) {
+                        if (Math.abs(b[0] - safeM) <= snapDistX) { snapDistX = Math.abs(b[0] - safeM); guideX = Integer.valueOf(safeM); bestXDelta = safeM - b[0]; }
+                        if (Math.abs((b[0] + b[2]) - (sw - safeM)) <= snapDistX) { snapDistX = Math.abs((b[0] + b[2]) - (sw - safeM)); guideX = Integer.valueOf(sw - safeM); bestXDelta = (sw - safeM) - (b[0] + b[2]); }
+                        if (Math.abs(b[1] - safeM) <= snapDistY) { snapDistY = Math.abs(b[1] - safeM); guideY = Integer.valueOf(safeM); bestYDelta = safeM - b[1]; }
+                        if (Math.abs((b[1] + b[3]) - (sh - safeM)) <= snapDistY) { snapDistY = Math.abs((b[1] + b[3]) - (sh - safeM)); guideY = Integer.valueOf(sh - safeM); bestYDelta = (sh - safeM) - (b[1] + b[3]); }
+                    }
 
                     for (ClientConfig.HudModule om : cfg.hudModules.values()) {
                         if (!om.enabled || om.id.equals(dm.id) || selectedIds.contains(om.id)) continue;

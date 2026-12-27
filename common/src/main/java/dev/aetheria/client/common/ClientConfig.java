@@ -89,7 +89,7 @@ public class ClientConfig {
         public boolean pinned = false;
     }
     public static class Waypoint {
-        public String id, name, dimension = "minecraft:overworld", worldId = "global", color = "#22d3ee", style = "global";
+        public String id, name, dimension = "minecraft:overworld", worldId = "global", group = "Default", color = "#22d3ee", style = "global";
         public int x, y, z, borderRadius = 3;
         public double scale = 1.0;
         public boolean enabled = true, hideCoords = false;
@@ -335,7 +335,7 @@ public class ClientConfig {
         add("cps_graph", "CPS Graph", "pvp", "pvp_cps_graph", false, 0.140, 0.975, "bottom-left", "Live click-speed waveform");
         add("mouse_visualizer", "Mouse Visualizer", "pvp", "pvp_mouse_viz", false, 0.140, 0.870, "bottom-left", "Live cursor velocity pad");
         add("combo", "Combo Counter", "pvp", "pvp_combo_hud", false, 0.435, 0.600, "center", "Consecutive melee hits");
-        add("reach", "Reach Display", "pvp", "pvp_reach_hud", false, 0.435, 0.660, "center", "Last melee hit distance");
+        add("reach", "Reach Display", "pvp", "pvp_reach_hud", false, 0.435, 0.660, "center", "Last melee hit distance & spacing graph");
         add("hit_accuracy", "Hit Accuracy %", "pvp", "pvp_accuracy", false, 0.500, 0.720, "center", "Swings landed ratio");
         add("sprint_reset", "Sprint Reset", "pvp", "pvp_sprint_reset", false, 0.500, 0.815, "bottom-center", "Sprint-reset status");
         add("target_hud", "Target HUD", "pvp", "pvp_target_hud", false, 0.580, 0.560, "top-left", "Target HP bar & distance");
@@ -611,12 +611,76 @@ public class ClientConfig {
         setDefaultOpt("reach_live_hover", Boolean.TRUE);
         setDefaultOpt("reach_compact", Boolean.FALSE);
         setDefaultOpt("reach_timeout_sec", Double.valueOf(5.0));
+        setDefaultOpt("reach_graph", Boolean.FALSE);
+        setDefaultOpt("pvp_empty_totem_alert", Boolean.TRUE);
+        setDefaultOpt("pvp_supplies_compact", Boolean.FALSE);
+        setDefaultOpt("pvp_hit_sound", Boolean.FALSE);
+        setDefaultOpt("pvp_hit_sound_type", "orb");
+        setDefaultOpt("pvp_hit_sound_pitch_combo", Boolean.TRUE);
+        setDefaultOpt("pvp_hit_sound_vol", Double.valueOf(0.70));
+        setDefaultOpt("pvp_kill_effect", "none");
+        setDefaultOpt("pvp_kill_sound", Boolean.FALSE);
+        setDefaultOpt("boss_hide", Boolean.FALSE);
+        setDefaultOpt("boss_scale", Double.valueOf(1.0));
+        setDefaultOpt("boss_y_offset", Double.valueOf(0.0));
+        setDefaultOpt("actionbar_hide", Boolean.FALSE);
+        setDefaultOpt("actionbar_scale", Double.valueOf(1.0));
+        setDefaultOpt("actionbar_y_offset", Double.valueOf(0.0));
+        setDefaultOpt("compass_bar_mode", Boolean.FALSE);
+        setDefaultOpt("compass_show_wps", Boolean.TRUE);
+        setDefaultOpt("compass_show_structs", Boolean.FALSE);
+        setDefaultOpt("compass_bar_width", Double.valueOf(180.0));
+        setDefaultOpt("hud_safe_margin", Integer.valueOf(6));
+        setDefaultOpt("ctl_wheel_key", "V");
+        setDefaultOpt("profile_server_rules", "*.hypixel.net=PvP,hypixel.net=PvP,minemen.club=PvP,*.smp.*=SMP");
+        setDefaultOpt("amb_clouds_enabled", Boolean.TRUE);
+        setDefaultOpt("amb_cloud_hide_vanilla", Boolean.TRUE);
+        setDefaultOpt("amb_cloud_layers", Integer.valueOf(3));
+        setDefaultOpt("amb_cloud_base_y", Double.valueOf(148.0));
+        setDefaultOpt("amb_cloud_spacing", Double.valueOf(22.0));
+        setDefaultOpt("amb_cloud_scale", Double.valueOf(1.0));
+        setDefaultOpt("amb_cloud_thickness", Double.valueOf(4.0));
+        setDefaultOpt("amb_cloud_opacity", Double.valueOf(0.78));
+        setDefaultOpt("amb_cloud_speed", Double.valueOf(1.0));
+        setDefaultOpt("amb_cloud_style", "realistic");
         setDefaultOpt("pvp_totem_part_hide", Boolean.FALSE);
         setDefaultOpt("pvp_totem_part_scale", Double.valueOf(1.0));
         setDefaultOpt("pvp_totem_part_amount", Double.valueOf(1.0));
         setDefaultOpt("reach_live_hover", Boolean.TRUE);
         setDefaultOpt("reach_compact", Boolean.FALSE);
         setDefaultOpt("reach_timeout_sec", Double.valueOf(5.0));
+        setDefaultOpt("reach_graph", Boolean.FALSE);
+        setDefaultOpt("pvp_empty_totem_alert", Boolean.TRUE);
+        setDefaultOpt("pvp_supplies_compact", Boolean.FALSE);
+        setDefaultOpt("pvp_hit_sound", Boolean.FALSE);
+        setDefaultOpt("pvp_hit_sound_type", "orb");
+        setDefaultOpt("pvp_hit_sound_pitch_combo", Boolean.TRUE);
+        setDefaultOpt("pvp_hit_sound_vol", Double.valueOf(0.70));
+        setDefaultOpt("pvp_kill_effect", "none");
+        setDefaultOpt("pvp_kill_sound", Boolean.FALSE);
+        setDefaultOpt("boss_hide", Boolean.FALSE);
+        setDefaultOpt("boss_scale", Double.valueOf(1.0));
+        setDefaultOpt("boss_y_offset", Double.valueOf(0.0));
+        setDefaultOpt("actionbar_hide", Boolean.FALSE);
+        setDefaultOpt("actionbar_scale", Double.valueOf(1.0));
+        setDefaultOpt("actionbar_y_offset", Double.valueOf(0.0));
+        setDefaultOpt("compass_bar_mode", Boolean.FALSE);
+        setDefaultOpt("compass_show_wps", Boolean.TRUE);
+        setDefaultOpt("compass_show_structs", Boolean.FALSE);
+        setDefaultOpt("compass_bar_width", Double.valueOf(180.0));
+        setDefaultOpt("hud_safe_margin", Integer.valueOf(6));
+        setDefaultOpt("ctl_wheel_key", "V");
+        setDefaultOpt("profile_server_rules", "*.hypixel.net=PvP,hypixel.net=PvP,minemen.club=PvP,*.smp.*=SMP");
+        setDefaultOpt("amb_clouds_enabled", Boolean.TRUE);
+        setDefaultOpt("amb_cloud_hide_vanilla", Boolean.TRUE);
+        setDefaultOpt("amb_cloud_layers", Integer.valueOf(3));
+        setDefaultOpt("amb_cloud_base_y", Double.valueOf(148.0));
+        setDefaultOpt("amb_cloud_spacing", Double.valueOf(22.0));
+        setDefaultOpt("amb_cloud_scale", Double.valueOf(1.0));
+        setDefaultOpt("amb_cloud_thickness", Double.valueOf(4.0));
+        setDefaultOpt("amb_cloud_opacity", Double.valueOf(0.78));
+        setDefaultOpt("amb_cloud_speed", Double.valueOf(1.0));
+        setDefaultOpt("amb_cloud_style", "realistic");
     }
 
     private void add(String id, String label, String cat, String optId, boolean en, double x, double y, String anc, String desc) {
@@ -626,7 +690,7 @@ public class ClientConfig {
     public synchronized String getWorldProfile(String worldKey) {
         return (worldKey != null && !worldKey.isEmpty()) ? worldProfiles.get(worldKey) : null;
     }
-    public synchronized void setWorldProfile(String worldKey, String prof) {
+    +
         if (worldKey != null && !worldKey.isEmpty() && prof != null && !prof.isEmpty()) { worldProfiles.put(worldKey, prof); save(); }
     }
 
@@ -956,7 +1020,7 @@ public class ClientConfig {
     public synchronized void addWaypointAt(String name, int x, int y, int z, String dim, String worldId) {
         Waypoint w = new Waypoint(); w.id = "wp_" + System.currentTimeMillis() + "_" + waypoints.size();
         w.name = (name == null || name.trim().isEmpty()) ? ("WP #" + (waypoints.size() + 1)) : name.trim();
-        w.x = x; w.y = y; w.z = z; w.dimension = (dim == null || dim.isEmpty()) ? "minecraft:overworld" : dim;
+        w.x = x; w.y = y; w.z = z; w.dimension = (dim == null || dim.isEmpty()) ? "minecraft:overworld" : dim; w.group = (w.name != null && w.name.startsWith("Death (")) ? "Deaths" : "Default";
         w.worldId = (worldId == null || worldId.isEmpty()) ? "global" : worldId;
         w.color = WP_COLORS[waypoints.size() % WP_COLORS.length]; w.style = "global"; w.borderRadius = 3; w.scale = 1.0; w.enabled = true; w.hideCoords = false;
         waypoints.add(w); save();
@@ -1158,7 +1222,7 @@ public class ClientConfig {
                     JsonObject o = el.getAsJsonObject(); Waypoint w = new Waypoint();
                     w.id = o.has("id") ? o.get("id").getAsString() : ("wp_" + waypoints.size()); w.name = o.has("name") ? o.get("name").getAsString() : "Waypoint";
                     w.x = o.has("x") ? o.get("x").getAsInt() : 0; w.y = o.has("y") ? o.get("y").getAsInt() : 64; w.z = o.has("z") ? o.get("z").getAsInt() : 0;
-                    w.dimension = o.has("dimension") ? o.get("dimension").getAsString() : "minecraft:overworld";
+                    w.dimension = o.has("dimension") ? o.get("dimension").getAsString() : "minecraft:overworld"; w.group = o.has("group") ? o.get("group").getAsString() : (w.name.startsWith("Death (") ? "Deaths" : "Default");
                     w.worldId = o.has("worldId") ? o.get("worldId").getAsString() : "global";
                     w.color = o.has("color") ? o.get("color").getAsString() : "#22d3ee";
                     w.style = o.has("style") ? o.get("style").getAsString() : "global";
@@ -1307,7 +1371,7 @@ public class ClientConfig {
         for (Waypoint w : waypoints) {
             JsonObject wo = new JsonObject(); wo.addProperty("id", w.id); wo.addProperty("name", w.name);
             wo.addProperty("x", Integer.valueOf(w.x)); wo.addProperty("y", Integer.valueOf(w.y)); wo.addProperty("z", Integer.valueOf(w.z));
-            wo.addProperty("dimension", w.dimension); wo.addProperty("worldId", w.worldId == null ? "global" : w.worldId);
+            wo.addProperty("dimension", w.dimension); wo.addProperty("group", (w.group == null || w.group.isEmpty()) ? "Default" : w.group); wo.addProperty("worldId", w.worldId == null ? "global" : w.worldId);
             wo.addProperty("color", w.color); wo.addProperty("style", w.style == null ? "global" : w.style);
             wo.addProperty("borderRadius", Integer.valueOf(w.borderRadius)); wo.addProperty("scale", Double.valueOf(Math.round(w.scale * 100.0) / 100.0));
             wo.addProperty("enabled", Boolean.valueOf(w.enabled)); wo.addProperty("hideCoords", Boolean.valueOf(w.hideCoords));

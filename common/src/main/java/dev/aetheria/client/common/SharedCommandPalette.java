@@ -70,7 +70,7 @@ public final class SharedCommandPalette {
         }
         String[][] coreMods = {
             {"crosshair","Crosshair"},{"zoom","Optical Zoom"},{"freelook","FreeLook 360"},{"fullbright","Fullbright"},
-            {"low_fire","Low Fire"},{"low_shield","Low Shield"},{"totem_mod","Totem Tweaks"},{"viewmodel","Hand / Viewmodel"},{"hit_color","Hit Colorizer"},
+            {"low_fire","Low Fire"},{"low_shield","Low Shield"},{"totem_mod","Totem Tweaks"},{"hit_kill_fx","Hit & Kill FX"},{"bossbar_mod","Bossbar & Actionbar"},{"viewmodel","Hand / Viewmodel"},{"hit_color","Hit Colorizer"},
             {"hitboxes","Custom Hitboxes"},{"block_break","Block Break FX"},{"block_outline","Block Outline"},{"ambient_fx","Ambient Effects"},
             {"world_env","Time & Weather"},{"particles","Particles"},{"chat_mod","Chat & Coords"},{"skybox","Sky Studio"}
         };

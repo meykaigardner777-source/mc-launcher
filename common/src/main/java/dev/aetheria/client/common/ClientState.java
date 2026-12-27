@@ -20,7 +20,7 @@ public final class ClientState {
     private static final Map<String, Integer> HEX_COLOR_CACHE = new HashMap<String, Integer>();
     private static int comboCount = 0, swingsTotal = 0, swingsLanded = 0, killCount = 0, deathCount = 0, lastAttackedEntityId = -1;
     private static long lastAttackedEntityMs = 0L;
-    private static double lastReachBlocks = 0.0;
+    private static double lastReachBlocks = 0.0, maxReachBlocks = 0.0, reachSumBlocks = 0.0, allocRateMbSec = 0.0;
     private static String stickyTargetName = "";
     private static float stickyTargetHp = 0.0F, stickyTargetMaxHp = 20.0F, stickyTargetAbs = 0.0F;
     private static double stickyTargetDist = 0.0;
@@ -113,8 +113,8 @@ public final class ClientState {
     private static int breakX = 0, breakY = 0, breakZ = 0;
     private static float breakProgress = 0.0F;
 
-    private static final float[] FRAMETIMES = new float[48], PING_HISTORY = new float[32], CPS_HISTORY = new float[32];
-    private static int frameIdx = 0, pingIdx = 0, cpsIdx = 0, minFps = 9999, maxFps = 0, onePctLowFps = 0;
+    private static final float[] FRAMETIMES = new float[48], PING_HISTORY = new float[32], CPS_HISTORY = new float[32], REACH_HISTORY = new float[20];
+    private static int frameIdx = 0, pingIdx = 0, cpsIdx = 0, reachIdx = 0, reachHitCount = 0, minFps = 9999, maxFps = 0, onePctLowFps = 0;
     private static long prevFrameNs = 0L, lastPingSampleMs = 0L, lastCpsSampleMs = 0L, lastWorldTickSampleMs = 0L, lastWorldTickVal = -1L, prevPosMs = 0L;
     private static double estimatedTps = 20.0, estimatedTickMs = 50.0, prevPosX = 0, prevPosY = 0, prevPosZ = 0, speedBps = 0, speed3dBps = 0;
     private static float prevYaw = 0f, prevPitch = 0f, mouseVelX = 0f, mouseVelY = 0f;
@@ -391,7 +391,48 @@ public final class ClientState {
         comboCount = (now - lastHitTimeMs < 4000L) ? comboCount + 1 : 1;
         lastHitTimeMs = now;
         lastReachBlocks = distance;
+        if (distance > 0.0) {
+            REACH_HISTORY[reachIdx] = (float) Math.min(8.0, distance);
+            reachIdx = (reachIdx + 1) % REACH_HISTORY.length;
+            if (distance > maxReachBlocks) maxReachBlocks = distance;
+            reachSumBlocks += distance;
+            reachHitCount++;
+        }
         swingsLanded++;
+    }
+    public static float[] getReachHistory() {
+        float[] out = new float[REACH_HISTORY.length];
+        for (int i = 0; i < REACH_HISTORY.length; i++) out[i] = REACH_HISTORY[(reachIdx + i) % REACH_HISTORY.length];
+        return out;
+    }
+    public static double getMaxReach() { return maxReachBlocks; }
+    public static double getAvgReach() { return reachHitCount <= 0 ? 0.0 : (reachSumBlocks / reachHitCount); }
+    public static void recordTickDurationMs(float ms) { lastTickMs = ms; }
+    public static float getLastTickMs() { return lastTickMs; }
+    public static double getAllocRateMbSec() {
+        long now = System.currentTimeMillis();
+        if (now - lastAllocSampleMs >= 500L) {
+            Runtime rt = Runtime.getRuntime();
+            long used = rt.totalMemory() - rt.freeMemory();
+            if (lastAllocSampleMs > 0L && used >= lastUsedHeapBytes) {
+                double dtSec = Math.max(0.1, (now - lastAllocSampleMs) / 1000.0);
+                double mbSec = ((used - lastUsedHeapBytes) / (1024.0 * 1024.0)) / dtSec;
+                allocRateMbSec = allocRateMbSec * 0.4 + Math.min(2000.0, mbSec) * 0.6;
+            }
+            lastUsedHeapBytes = used;
+            lastAllocSampleMs = now;
+        }
+        return allocRateMbSec;
+    }
+    public static void updateDeathRecap(String armor, String target, int curX, int curY, int curZ, String dim) {
+        if (armor != null && !armor.isEmpty()) recapArmor = armor;
+        if (target != null && !target.isEmpty()) recapTarget = target;
+        recapReach = lastReachBlocks;
+        recapCps = getLeftCps() + getRightCps();
+        recapWp = getNearestWaypointText(curX, curY, curZ, dim);
+    }
+    public static String getDeathRecapSummary() {
+        return "Target: " + recapTarget + " | Reach: " + formatFixed2(recapReach) + "b | CPS: " + recapCps + " | " + recapArmor + " | " + recapWp;
     }
     public static long getLastHitAgeMs() {
         return lastHitTimeMs == 0L ? Long.MAX_VALUE : Math.max(0L, System.currentTimeMillis() - lastHitTimeMs);
@@ -534,7 +575,7 @@ public final class ClientState {
     public static String getGcSummary() {
         long count = 0, timeMs = 0;
         try { for (GarbageCollectorMXBean gc : ManagementFactory.getGarbageCollectorMXBeans()) { long c = gc.getCollectionCount(), t = gc.getCollectionTime(); if (c > 0) count += c; if (t > 0) timeMs += t; } } catch (Throwable ignored) {}
-        return "GC: " + count + " (" + timeMs + "ms)";
+        return "GC: " + count + " (" + timeMs + "ms) | " + formatFixed1(getAllocRateMbSec()) + "MB/s";
     }
     public static int getChromaColor(double speed, double sat, double angleDeg, double xNorm, double yNorm) {
         double rad = Math.toRadians(angleDeg), offset = (xNorm * Math.cos(rad) + yNorm * Math.sin(rad)) * 0.65;

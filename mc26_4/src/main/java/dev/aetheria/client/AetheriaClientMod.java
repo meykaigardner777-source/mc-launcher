@@ -3,6 +3,8 @@ package dev.aetheria.client;
 import com.mojang.blaze3d.platform.InputConstants;
 import dev.aetheria.client.common.*;
 import dev.aetheria.client.gui.ModMenuScreen;
+import dev.aetheria.client.gui.QuickWheelScreen;
+import net.minecraft.core.particles.ParticleTypes;
 import dev.aetheria.client.gui.WorldMapScreen;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.loader.api.FabricLoader;
@@ -26,7 +28,7 @@ public class AetheriaClientMod implements ClientModInitializer {
     }
     private static CameraType savedFreeLookCam = null;
     private static boolean prevMenuDown = false, prevWpDown = false, prevFbDown = false, prevProfDown = false, prevMapDown = false, prevSneakDown = false, prevShieldCd = false;
-    private static boolean prevSwDown = false, prevCdDown = false, prevSplitDown = false, prevLightDown = false, prevChunkDown = false, prevQuickWpDown = false, prevWindowActive = true;
+    private static boolean prevSwDown = false, prevCdDown = false, prevSplitDown = false, prevLightDown = false, prevChunkDown = false, prevQuickWpDown = false, prevWheelDown = false, prevOffhandTotem = false, prevWindowActive = true;
     private static String lastAutoWorldKey = "";
     private static final boolean[] prevChatBtnDown = new boolean[4];
     private static final Map<String, Integer> PREV_INV_COUNTS = new HashMap<String, Integer>();
@@ -92,6 +94,11 @@ public class AetheriaClientMod implements ClientModInitializer {
         boolean wpDown = mc.isWindowActive() && isKeyHeld(mc, cfg.getString("ctl_waypoints_key", "B"), InputConstants.KEY_B);
         if (wpDown && !prevWpDown && mc.gui.screen() == null) mc.gui.setScreen(new ModMenuScreen(null, "waypoints"));
         prevWpDown = wpDown;
+
+                int wheelCode = ClientState.nameToGlfwKey(cfg.getString("ctl_wheel_key", "V"), InputConstants.KEY_V);
+        boolean wheelDown = mc.isWindowActive() && wheelCode > 0 && InputConstants.isKeyDown(wheelCode);
+        if (wheelDown && !prevWheelDown && mc.gui.screen() == null && mc.player != null) mc.gui.setScreen(new QuickWheelScreen(wheelCode));
+        prevWheelDown = wheelDown;
 
         boolean mapDown = mc.isWindowActive() && isKeyHeld(mc, cfg.getString("ctl_worldmap_key", "M"), InputConstants.KEY_M);
         if (mapDown && !prevMapDown && mc.gui.screen() == null && mc.player != null) mc.gui.setScreen(new WorldMapScreen());
@@ -208,11 +215,39 @@ public class AetheriaClientMod implements ClientModInitializer {
             int killedId = ClientState.getLastAttackedEntityId();
             if (killedId >= 0) {
                 net.minecraft.world.entity.Entity target = mc.level.getEntity(killedId);
+                if (target != null && target.isAlive()) {
+                    lastKillX = target.getX(); lastKillY = target.getY() + 1.0; lastKillZ = target.getZ(); hasKillPos = true;
+                }
                 if (target == null || !target.isAlive() || (target instanceof net.minecraft.world.entity.LivingEntity le && le.isDeadOrDying())) {
                     ClientState.recordKill();
                     ClientState.clearLastAttackedEntity();
+                    if (hasKillPos) {
+                        String kfx = cfg.getString("pvp_kill_effect", "none");
+                        if ("sculk".equals(kfx)) {
+                            for (int i = 0; i < 14; i++) mc.particleEngine.createParticle(ParticleTypes.SCULK_CHARGE_POP, lastKillX, lastKillY, lastKillZ, (Math.random() - 0.5) * 0.28, Math.random() * 0.22, (Math.random() - 0.5) * 0.28);
+                        } else if ("blood".equals(kfx)) {
+                            for (int i = 0; i < 18; i++) mc.particleEngine.createParticle(ParticleTypes.CRIT, lastKillX, lastKillY, lastKillZ, (Math.random() - 0.5) * 0.35, Math.random() * 0.25, (Math.random() - 0.5) * 0.35);
+                        } else if ("sparkle".equals(kfx)) {
+                            for (int i = 0; i < 16; i++) mc.particleEngine.createParticle(ParticleTypes.FIREWORK, lastKillX, lastKillY, lastKillZ, (Math.random() - 0.5) * 0.28, 0.08 + Math.random() * 0.22, (Math.random() - 0.5) * 0.28);
+                        } else if ("explosion".equals(kfx)) {
+                            mc.particleEngine.createParticle(ParticleTypes.EXPLOSION, lastKillX, lastKillY, lastKillZ, 0.0, 0.0, 0.0);
+                        }
+                    }
+                    if (cfg.getBool("pvp_kill_sound", false)) {
+                        try { mc.getSoundManager().play(SimpleSoundInstance.forUI(McBridge.soundHolder(SoundEvents.ARROW_HIT_PLAYER), 1.25F, 0.85F)); } catch (Throwable ignored) {}
+                    }
+                    hasKillPos = false;
                 }
+            } else {
+                hasKillPos = false;
             }
+
+            boolean curOffTotem = mc.player.getOffhandItem().is(Items.TOTEM_OF_UNDYING);
+            if (prevOffhandTotem && !curOffTotem && cfg.getBool("pvp_empty_totem_alert", true) && mc.player.getHealth() > 0.0F) {
+                int spareTotems = McBridge.data(mc).countItem("totem");
+                if (spareTotems > 0) ClientState.triggerLowDurabilityAlert("\u26A0 OFFHAND TOTEM POPPED! (" + spareTotems + " left)");
+            }
+            prevOffhandTotem = curOffTotem;
             if (cfg.getBool("wp_auto_clear_death", false) && !cfg.waypoints.isEmpty()) {
                 String curDim = mc.level.dimension().identifier().toString();
                 boolean changed = false;
@@ -271,6 +306,9 @@ public class AetheriaClientMod implements ClientModInitializer {
                 lastAutoWorldKey = wk;
                 if (cfg.getBool("profile_auto_world", true) && !"global".equals(wk)) {
                     String savedProf = cfg.getWorldProfile(wk);
+                    if ((savedProf == null || savedProf.isEmpty()) && mc.getCurrentServer() != null) {
+                        savedProf = cfg.matchServerRuleProfile(mc.getCurrentServer().ip);
+                    }
                     if (savedProf != null && !savedProf.isEmpty() && !savedProf.equalsIgnoreCase(cfg.activeProfile)) {
                         cfg.applyProfilePreset(savedProf);
                         ClientState.triggerToast("Profile: " + savedProf);
@@ -281,6 +319,6 @@ public class AetheriaClientMod implements ClientModInitializer {
             AmbientEffectsEngine.tick(mc);
             if (!cfg.getBool("perf_unfocused_fps", true) || mc.isWindowActive()) McBridge.emitWorldGizmosFallback(mc);
         }
-        ClientState.tickComboTimeout();
+        +
     }
 }

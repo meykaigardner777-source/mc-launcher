@@ -28,6 +28,11 @@ public class OptionInstanceMixin {
             if (mc.getWindow() != null && !mc.isWindowActive() && ClientConfig.get().getBool("perf_mute_unfocused", false)) {
                 cir.setReturnValue(Double.valueOf(0.0));
             }
+        } else if ((Object) this == mc.options.cloudStatus()) {
+            ClientConfig cfg = ClientConfig.get();
+            if (mc.level != null && cfg.getBool("amb_enabled", true) && cfg.getBool("amb_clouds_enabled", true) && cfg.getBool("amb_cloud_hide_vanilla", true)) {
+                cir.setReturnValue(net.minecraft.client.CloudStatus.OFF);
+            }
         }
     }
 }

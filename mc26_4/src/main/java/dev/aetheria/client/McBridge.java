@@ -60,7 +60,7 @@ public final class McBridge {
     private static String cBiome = "Unknown", cWeather = "Clear", cLookBlk = "Air", cLookEnt = "None", cHeldDur = "Tool: --", cOffDur = "Off: --", cArmorStr = "Armor: None", cSbTitle = "", cServerIp = "Singleplayer", cDimId = "minecraft:overworld", cWorldKey = "global";
     private static String[] cPotions = new String[]{"No Potions"}, cSbLines = new String[0], cArmorSlots = new String[4], cOnlineNames = new String[0];
     private static int cPingMs = 0, cBlockLight = 15, cSkyLight = 15, cOnlinePlayers = 1, cRenderedEnts = 0, cFreeSlots = 36;
-    private static int cInvPotion = 0, cInvApple = 0, cInvArrow = 0, cInvTotem = 0, cInvIron = 0, cInvGold = 0, cInvDiamond = 0, cInvEmerald = 0;
+    private static int cInvPotion = 0, cInvApple = 0, cInvArrow = 0, cInvTotem = 0, cInvPearl = 0, cInvXp = 0, cInvIron = 0, cInvGold = 0, cInvDiamond = 0, cInvEmerald = 0;
     private static int fireTexW = 16, fireTexH = 512;
     private static String cachedFirePackId = "";
     private static volatile long lastFrameGizmoNs = 0L;
@@ -617,7 +617,7 @@ public final class McBridge {
         } catch (Throwable ignored) {}
 
         // Single-pass inventory counts + free slots
-        cFreeSlots = 0; cInvPotion = 0; cInvApple = 0; cInvArrow = 0; cInvTotem = 0; cInvIron = 0; cInvGold = 0; cInvDiamond = 0; cInvEmerald = 0;
+        cFreeSlots = 0; cInvPotion = 0; cInvApple = 0; cInvArrow = 0; cInvTotem = 0; cInvPearl = 0; cInvXp = 0; cInvIron = 0; cInvGold = 0; cInvDiamond = 0; cInvEmerald = 0;
         for (int i = 0; i < 36; i++) {
             ItemStack s = mc.player.getInventory().getItem(i);
             if (s.isEmpty()) { cFreeSlots++; continue; }
@@ -1127,6 +1127,18 @@ public final class McBridge {
                 return false;
             }
             @Override public void playClickSound() { if (ClientConfig.get().getBool("ui_click_sound", true)) mc.getSoundManager().play(SimpleSoundInstance.forUI(soundHolder(SoundEvents.UI_BUTTON_CLICK))); }
+                        @Override public void drawNamedItemIcon(String itemKey, int x, int y) {
+                if (curDrawG == null) return;
+                ItemStack st = switch (itemKey) {
+                    case "totem" -> new ItemStack(Items.TOTEM_OF_UNDYING);
+                    case "apple" -> new ItemStack(Items.GOLDEN_APPLE);
+                    case "pearl" -> new ItemStack(Items.ENDER_PEARL);
+                    case "arrow" -> new ItemStack(Items.ARROW);
+                    case "xp" -> new ItemStack(Items.EXPERIENCE_BOTTLE);
+                    default -> ItemStack.EMPTY;
+                };
+                if (!st.isEmpty()) curDrawG.item(st, x, y);
+            }
             @Override public void drawArmorSlot(int slotIndex, int x, int y) {
                 if (curDrawG == null || mc.player == null) return;
                 EquipmentSlot[] slots = {EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET, EquipmentSlot.MAINHAND, EquipmentSlot.OFFHAND};

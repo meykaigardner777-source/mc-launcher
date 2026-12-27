@@ -399,7 +399,7 @@ public final class DioramaEngine {
                 || Math.abs(pitchDeg - lastPitch) > 0.05 || Math.abs(distance - lastDist) > 0.04
                 || lightMode != lastLightMode || cutawayY != lastCutawayY || texW != lastRenderW || texH != lastRenderH;
 
-        if (camChanged && (now - lastRenderMs >= 14L)) {
+        boolean animRefresh = (now - lastRenderMs >= 95L);
             dirtyFlag = false;
             lastTx = targetX; lastTy = targetY; lastTz = targetZ;
             lastYaw = yawDeg; lastPitch = pitchDeg; lastDist = distance;
@@ -649,12 +649,12 @@ public final class DioramaEngine {
             for (int q = 0; q < fCount; q++) {
                 int pi = q * 16, pmo = q * 4;
                 if (pMeta[pmo + 1] == 6 || pData[pi + 13] < yStart || pData[pi + 12] >= yEnd) continue;
-                rasterizeQuadWithPal(pal, pData, pi, pMeta[pmo], pMeta[pmo + 1], pMeta[pmo + 2], pMeta[pmo + 3], rw, yStart, yEnd, sunBri, ambBri, effLight, false, fFogStart, fFogSpan, fogR, fogG, fogB);
+                rasterizeQuadWithPal(pal, pData, pi, pMeta[pmo], pMeta[pmo + 1], pMeta[pmo + 2], pMeta[pmo + 3], rw, yStart, yEnd, sunBri, ambBri, effLight, false, fFogStart, fFogSpan, fogR, fogG, fogB, animTime);
             }
             for (int q = 0; q < fCount; q++) {
                 int pi = q * 16, pmo = q * 4;
                 if (pMeta[pmo + 1] != 6 || pData[pi + 13] < yStart || pData[pi + 12] >= yEnd) continue;
-                rasterizeQuadWithPal(pal, pData, pi, pMeta[pmo], 6, pMeta[pmo + 2], pMeta[pmo + 3], rw, yStart, yEnd, sunBri, ambBri, effLight, true, fFogStart, fFogSpan, fogR, fogG, fogB);
+                rasterizeQuadWithPal(pal, pData, pi, pMeta[pmo], 6, pMeta[pmo + 2], pMeta[pmo + 3], rw, yStart, yEnd, sunBri, ambBri, effLight, true, fFogStart, fFogSpan, fogR, fogG, fogB, animTime);
             }
         });
 
@@ -665,7 +665,11 @@ public final class DioramaEngine {
 
     private static void rasterizeQuadWithPal(List<BlockVisual> pal, float[] p, int pi, int matId, int face, int tint, int extra,
                                              int rw, int yStart, int yEnd, double sunBri, double ambBri, int effLight, boolean isWater,
-                                             float fogStart, float fogSpan, int fogR, int fogG, int fogB) {
+                                             float fogStart, float fogSpan, int fogR, int fogG, int fogB, float animTime) {
+        if (isWater && animTime > 0.0F) {
+            float shimmer = 0.94F + 0.08F * (float) Math.sin(animTime * 2.4F + p[pi] * 0.08F + p[pi + 1] * 0.08F);
+            sunBri *= shimmer;
+        }
         BlockVisual vis = (matId >= 0 && matId < pal.size()) ? pal.get(matId) : pal.get(0);
         int[] tex = (face <= 1 || face == 6) ? vis.topTex : vis.sideTex;
 

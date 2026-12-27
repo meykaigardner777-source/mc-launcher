@@ -366,6 +366,16 @@ public final class SharedHudRenderer {
             return new int[]{0, 0};
         } else if ("shield_cd".equals(m.id) && !editorPreview && ClientConfig.get().getBool("shield_auto_hide", true) && ClientState.getShieldCooldownSec() <= 0.0) {
             return new int[]{0, 0};
+        } else if ("pvp_supplies".equals(m.id)) {
+            boolean compact = ClientConfig.get().getBool("pvp_supplies_compact", false);
+            int cellW = compact ? 18 : 22;
+            w = 5 * cellW + px * 2;
+            h = 18 + py * 2;
+        } else if ("reach".equals(m.id) && ClientConfig.get().getBool("reach_graph", false)) {
+            w = 114; h = 44;
+        } else if ("compass".equals(m.id) && ClientConfig.get().getBool("compass_bar_mode", false)) {
+            w = Math.max(120, Math.min(280, (int) Math.round(ClientConfig.get().getDouble("compass_bar_width", 180.0)))) + px * 2;
+            h = 22 + py * 2;
         } else if ("target_hud".equals(m.id)) {
             if (!editorPreview && (d.targetName() == null || d.targetName().isEmpty() || d.targetHealth() <= 0.0F)) return new int[]{0, 0};
             w = 132; h = 38;
@@ -441,7 +451,15 @@ public final class SharedHudRenderer {
             else if ("ping".equals(m.id)) renderPingHud(g, d, m, px, py, textCol, shadow);
             else if ("saturation".equals(m.id) && editorPreview && "appleskin".equalsIgnoreCase(ClientConfig.get().getString("saturation_style", "appleskin"))) g.text("Hunger Overlay", px, py, 0xFFFFD166, shadow);
             else if ("paperdoll".equals(m.id)) { /* screen-space 3D model drawn after popTransform */ }
-            else if ("frametime_graph".equals(m.id)) { float[] hist = ClientState.getFrametimeHistory(); drawTextSpaced(g, String.format("FT %.1fms", Float.valueOf(hist.length > 0 ? hist[hist.length - 1] : 0.0F)), px, py, textCol, shadow, m.letterSpacing); g.drawSparkline(px, py + 11, boxW - px * 2, boxH - py * 2 - 11, hist, hist.length, 40.0F, textCol, ClientState.withAlpha(textCol, 40)); }
+            else if ("pvp_supplies".equals(m.id)) renderPvpSupplies(g, d, px, py, textCol, shadow);
+            else if ("compass".equals(m.id) && ClientConfig.get().getBool("compass_bar_mode", false)) renderCompassBar(g, d, px, py, boxW, textCol, shadow);
+            else if ("reach".equals(m.id) && ClientConfig.get().getBool("reach_graph", false)) {
+                float[] hist = ClientState.getReachHistory();
+                String hdr = "R:" + ClientState.formatFixed2(ClientState.getLastReach()) + " A:" + ClientState.formatFixed2(ClientState.getAvgReach()) + " M:" + ClientState.formatFixed2(ClientState.getMaxReach());
+                drawTextSpaced(g, hdr, px, py, textCol, shadow, m.letterSpacing);
+                g.drawSparkline(px, py + 11, boxW - px * 2, boxH - py * 2 - 11, hist, hist.length, 4.5F, textCol, ClientState.withAlpha(textCol, 40));
+            }
+            else if ("frametime_graph".equals(m.id)) { float[] hist = ClientState.getFrametimeHistory(); drawTextSpaced(g, String.format("FT %.1f | Tk %.1f", Float.valueOf(hist.length > 0 ? hist[hist.length - 1] : 0.0F), Float.valueOf(ClientState.getLastTickMs())), px, py, textCol, shadow, m.letterSpacing); g.drawSparkline(px, py + 11, boxW - px * 2, boxH - py * 2 - 11, hist, hist.length, 40.0F, textCol, ClientState.withAlpha(textCol, 40)); }
             else if ("ping_graph".equals(m.id)) { float[] hist = ClientState.getPingHistory(); drawTextSpaced(g, "Ping " + d.pingMs() + "ms", px, py, textCol, shadow, m.letterSpacing); g.drawSparkline(px, py + 11, boxW - px * 2, boxH - py * 2 - 11, hist, hist.length, 250.0F, textCol, ClientState.withAlpha(textCol, 40)); }
             else if ("cps_graph".equals(m.id)) { float[] hist = ClientState.getCpsHistory(); drawTextSpaced(g, "CPS " + (ClientState.getLeftCps() + ClientState.getRightCps()), px, py, textCol, shadow, m.letterSpacing); g.drawSparkline(px, py + 11, boxW - px * 2, boxH - py * 2 - 11, hist, hist.length, 20.0F, textCol, ClientState.withAlpha(textCol, 40)); }
             else if ("mouse_visualizer".equals(m.id)) renderMouseVisualizer(g, boxW, boxH, textCol);
@@ -473,6 +491,77 @@ public final class SharedHudRenderer {
             g.text(left, px, y, textCol, shadow);
             if (!hideNum && !right.isEmpty()) g.text(right, boxW - px - g.textWidth(right), y, 0xFFFF5555, shadow);
             y += 10;
+        }
+    }
+
+        private static void renderPvpSupplies(UiBridge.UiDraw g, UiBridge.HudData d, int px, int py, int textCol, boolean shadow) {
+        String[] keys = {"totem", "apple", "pearl", "arrow", "xp"};
+        String[] fallbacks = {"T", "G", "P", "A", "X"};
+        boolean compact = ClientConfig.get().getBool("pvp_supplies_compact", false);
+        int cellW = compact ? 18 : 22;
+        for (int i = 0; i < keys.length; i++) {
+            int cx = px + i * cellW;
+            int cnt = d.countItem(keys[i]);
+            if (g.supportsItemIcons()) g.drawNamedItemIcon(keys[i], cx, py);
+            else g.text(fallbacks[i], cx + 4, py + 4, textCol, shadow);
+            String s = String.valueOf(cnt);
+            int col = cnt == 0 ? 0xFF71717A : (("totem".equals(keys[i]) && !d.hasOffhandTotem()) ? 0xFFF59E0B : textCol);
+            float sc = 0.72F;
+            int tw = Math.round(g.textWidth(s) * sc);
+            g.pushTransform(cx + 16 - tw, py + 11, sc);
+            try { g.text(s, 0, 0, col, true); }
+            finally { g.popTransform(); }
+        }
+    }
+
+    private static void renderCompassBar(UiBridge.UiDraw g, UiBridge.HudData d, int px, int py, int boxW, int textCol, boolean shadow) {
+        ClientConfig cfg = ClientConfig.get();
+        int barW = boxW - px * 2;
+        int midX = px + barW / 2;
+        float yaw = ((d.yaw() % 360.0F) + 360.0F) % 360.0F;
+        g.fill(px, py + 10, px + barW, py + 11, 0x33FFFFFF);
+        g.fill(midX, py + 4, midX + 1, py + 17, textCol);
+
+        String[] dirs = {"S", "SW", "W", "NW", "N", "NE", "E", "SE"};
+        for (int i = 0; i < dirs.length; i++) {
+            float targetYaw = i * 45.0F;
+            float diff = ((targetYaw - yaw) % 360.0F + 540.0F) % 360.0F - 180.0F;
+            if (Math.abs(diff) <= 85.0F) {
+                int sx = midX + Math.round((diff / 85.0F) * (barW * 0.48F));
+                g.fill(sx, py + 9, sx + 1, py + 13, 0x99FFFFFF);
+                g.text(dirs[i], sx - g.textWidth(dirs[i]) / 2, py + 1, (i % 2 == 0) ? textCol : ClientState.UI_TEXT_MUTED, shadow);
+            }
+        }
+
+        if (cfg.getBool("compass_show_wps", true)) {
+            boolean sync = cfg.getBool("wp_nether_sync", true);
+            for (int i = 0; i < cfg.waypoints.size(); i++) {
+                ClientConfig.Waypoint wp = cfg.waypoints.get(i);
+                double[] pos = ClientState.resolveWaypointCoords(wp, d.dimensionId(), sync);
+                if (pos == null) continue;
+                double angDeg = Math.toDegrees(Math.atan2(-(pos[0] + 0.5 - d.posX()), pos[2] + 0.5 - d.posZ()));
+                float diff = (float) (((angDeg - yaw) % 360.0 + 540.0) % 360.0 - 180.0);
+                if (Math.abs(diff) <= 85.0F) {
+                    int sx = midX + Math.round((diff / 85.0F) * (barW * 0.48F));
+                    int wc = ClientState.parseHexColor(wp.color, 0xFF22D3EE);
+                    g.drawCircleFilled(sx, py + 15, 3, wc);
+                }
+            }
+        }
+
+        if (cfg.getBool("compass_show_structs", false)) {
+            List<ClientState.StructurePin> structs = ClientState.getVisibleStructures(d.dimensionId(), d.worldKey());
+            for (int i = 0; i < structs.size(); i++) {
+                ClientState.StructurePin sp = structs.get(i);
+                double dist = Math.hypot(sp.x - d.posX(), sp.z - d.posZ());
+                if (dist > 1200.0) continue;
+                double angDeg = Math.toDegrees(Math.atan2(-(sp.x - d.posX()), sp.z - d.posZ()));
+                float diff = (float) (((angDeg - yaw) % 360.0 + 540.0) % 360.0 - 180.0);
+                if (Math.abs(diff) <= 85.0F) {
+                    int sx = midX + Math.round((diff / 85.0F) * (barW * 0.48F));
+                    g.drawCircleFilled(sx, py + 15, 2, structureColor(sp.type));
+                }
+            }
         }
     }
 

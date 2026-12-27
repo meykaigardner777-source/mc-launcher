@@ -38,6 +38,30 @@ public class HudMixin {
         if (ClientConfig.get().getBool("vis_no_pumpkin", false) && tex != null && tex.getPath().contains("pumpkin")) ci.cancel();
     }
 
+        @Inject(method = "extractOverlayMessage(Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V", at = @At("HEAD"), cancellable = true, require = 0)
+    private void aetheria$actionPre(GuiGraphicsExtractor g, CallbackInfo ci) {
+        aetheria$actionPushed = false;
+        ClientConfig cfg = ClientConfig.get();
+        if (cfg.getBool("actionbar_hide", false)) { ci.cancel(); return; }
+        double sc = Math.max(0.6, Math.min(1.4, cfg.getDouble("actionbar_scale", 1.0)));
+        double yOff = cfg.getDouble("actionbar_y_offset", 0.0);
+        if (g != null && (Math.abs(sc - 1.0) > 0.01 || Math.abs(yOff) > 0.5)) {
+            Minecraft mc = Minecraft.getInstance();
+            int sw = mc != null && mc.getWindow() != null ? mc.getWindow().getGuiScaledWidth() : 854;
+            int sh = mc != null && mc.getWindow() != null ? mc.getWindow().getGuiScaledHeight() : 480;
+            float fsc = (float) sc;
+            g.pose().pushMatrix();
+            g.pose().translate(sw * 0.5F * (1.0F - fsc), (float) yOff + (sh - 68.0F) * (1.0F - fsc));
+            g.pose().scale(fsc, fsc);
+            aetheria$actionPushed = true;
+        }
+    }
+
+    @Inject(method = "extractOverlayMessage(Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V", at = @At("RETURN"), require = 0)
+    private void aetheria$actionPost(GuiGraphicsExtractor g, CallbackInfo ci) {
+        if (aetheria$actionPushed && g != null) { g.pose().popMatrix(); aetheria$actionPushed = false; }
+    }
+
     @Inject(method = "extractRenderState(Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V", at = @At("TAIL"), require = 0)
     private void aetheria$renderHud(GuiGraphicsExtractor g, CallbackInfo ci) { McBridge.renderInGame(g); }
 

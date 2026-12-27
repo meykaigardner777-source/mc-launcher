@@ -77,12 +77,22 @@ public final class TitleBgEngine {
             || "3d_end".equals(st) || "3d_sky_islands".equals(st) || "3d_aurora_peaks".equals(st);
     }
 
+        private static String resolveOwTime(ClientConfig cfg) {
+        String raw = cfg.getString("bg_ow_time", "day");
+        if (!"auto".equalsIgnoreCase(raw)) return raw;
+        int hr = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
+        if (hr >= 5 && hr <= 7) return "sunrise";
+        if (hr >= 8 && hr <= 16) return "day";
+        if (hr >= 17 && hr <= 19) return "sunset";
+        return "night";
+    }
+
     private static String buildBakeKey(String st, ClientConfig cfg, String panoPreset) {
         if ("mc_panorama".equals(st)) {
             return "mc_panorama|" + (panoPreset == null ? "vanilla" : panoPreset.toLowerCase());
         }
         if ("3d_overworld".equals(st) || "3d_sky_islands".equals(st)) {
-            return st + "|" + cfg.getString("bg_ow_time", "day")
+            return st + "|" + resolveOwTime(cfg)
                 + "|" + Math.round(cfg.getDouble("bg_ow_clouds", 0.75) * 20)
                 + "|" + Math.round(cfg.getDouble("bg_ow_fog", 0.35) * 20);
         }
@@ -123,7 +133,7 @@ public final class TitleBgEngine {
         }
 
         final String bakeStyle = st;
-        final String owTime = cfg.getString("bg_ow_time", "day");
+        final String owTime = resolveOwTime(cfg);
         final double owClouds = cfg.getDouble("bg_ow_clouds", 0.75);
         final double owFog = cfg.getDouble("bg_ow_fog", 0.35);
         final String nBiome = cfg.getString("bg_nether_biome", "crimson");
@@ -245,7 +255,7 @@ public final class TitleBgEngine {
             if (scene != null && !scene.isEmpty()) {
                 double yOrb = camYawDeg + smoothParX * 12.0;
                 double pOrb = Math.max(15.0, Math.min(48.0, 24.0 - smoothParY * 5.0));
-                int lMode = "night".equalsIgnoreCase(cfg.getString("bg_ow_time", "day")) ? 3 : ("sunset".equalsIgnoreCase(cfg.getString("bg_ow_time", "day")) ? 2 : 1);
+                String owT = resolveOwTime(cfg); int lMode = "night".equalsIgnoreCase(owT) ? 3 : (("sunset".equalsIgnoreCase(owT) || "sunrise".equalsIgnoreCase(owT)) ? 2 : 1);
                 DioramaEngine.drawScene(g, mc, 0, 0, sw, sh, scene, null, dId, 8.0, 72.0, 8.0, yOrb, pOrb, 54.0, 62.0, lMode, true, (float) (yOrb + 180.0));
                 if (dim > 0.01) g.fill(0, 0, sw, sh, ClientState.withAlpha(0xFF000000, (int) Math.round(dim * 255.0)));
                 return true;
