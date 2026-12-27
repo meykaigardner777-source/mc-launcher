@@ -426,7 +426,11 @@ public final class ClientState {
     }
     public static void updateDeathRecap(String armor, String target, int curX, int curY, int curZ, String dim) {
         if (armor != null && !armor.isEmpty()) recapArmor = armor;
-        if (target != null && !target.isEmpty()) recapTarget = target;
+        if (target != null && !target.isEmpty() && !"None".equalsIgnoreCase(target)) {
+            recapTarget = target;
+        } else if (hasStickyTarget()) {
+            recapTarget = getStickyTargetName();
+        }
         recapReach = lastReachBlocks;
         recapCps = getLeftCps() + getRightCps();
         recapWp = getNearestWaypointText(curX, curY, curZ, dim);

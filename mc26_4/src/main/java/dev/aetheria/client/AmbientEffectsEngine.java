@@ -906,86 +906,106 @@ public final class AmbientEffectsEngine {
             }
         }
 
-                // 1b. Custom Multi-Layered Volumetric 3D Clouds
+                // 1b. Custom Multi-Layered Volumetric 3D Clouds (sculpted cumulus + high cirrus + storm glow)
         if (overworld && cfg.getBool("amb_clouds_enabled", true)) {
-            int layers = Math.max(1, Math.min(5, (int) Math.round(cfg.getDouble("amb_cloud_layers", 3.0))));
-            double baseY = cfg.getDouble("amb_cloud_base_y", 148.0);
-            double spacing = cfg.getDouble("amb_cloud_spacing", 22.0);
-            double cScale = Math.max(0.5, Math.min(2.5, cfg.getDouble("amb_cloud_scale", 1.0)));
-            double cThick = Math.max(1.0, Math.min(12.0, cfg.getDouble("amb_cloud_thickness", 4.0)));
-            double cOpac = Math.max(0.15, Math.min(1.0, cfg.getDouble("amb_cloud_opacity", 0.78)));
-            double cSpd = cfg.getDouble("amb_cloud_speed", 1.0);
-            String cStyle = cfg.getString("amb_cloud_style", "realistic");
+            boolean skipUnderground = (py < 45.0) && !mc.level.canSeeSky(mc.player.blockPosition());
+            if (!skipUnderground) {
+                int layers = Math.max(1, Math.min(5, (int) Math.round(cfg.getDouble("amb_cloud_layers", 3.0))));
+                double baseY = cfg.getDouble("amb_cloud_base_y", 148.0);
+                double spacing = cfg.getDouble("amb_cloud_spacing", 22.0);
+                double cScale = Math.max(0.5, Math.min(2.5, cfg.getDouble("amb_cloud_scale", 1.0)));
+                double cThick = Math.max(1.0, Math.min(12.0, cfg.getDouble("amb_cloud_thickness", 4.0)));
+                double cOpac = Math.max(0.15, Math.min(1.0, cfg.getDouble("amb_cloud_opacity", 0.78)));
+                double cSpd = cfg.getDouble("amb_cloud_speed", 1.0);
+                String cStyle = cfg.getString("amb_cloud_style", "realistic");
 
-            double sunElev = Math.cos(((tod / 24000.0) - 0.25) * Math.PI * 2.0);
-            boolean isSunset = Math.abs(sunElev) < 0.28;
-            boolean isNightSky = sunElev < -0.18;
-            boolean storm = mc.level.isRaining();
+                double sunElev = Math.cos(((tod / 24000.0) - 0.25) * Math.PI * 2.0);
+                boolean isSunset = Math.abs(sunElev) < 0.28;
+                boolean isNightSky = sunElev < -0.18;
+                boolean storm = mc.level.isRaining();
+                long sinceLightning = System.currentTimeMillis() - lastStormFlashMs;
+                boolean lightningLit = mc.level.isThundering() && sinceLightning >= 0 && sinceLightning < 190L;
 
-            int topRgb, botRgb;
-            if ("warm_gold".equalsIgnoreCase(cStyle)) {
-                topRgb = 0xFEF08A; botRgb = 0xEA580C;
-            } else if ("cyber_aurora".equalsIgnoreCase(cStyle)) {
-                topRgb = 0x67E8F9; botRgb = 0x7C3AED;
-            } else if ("cotton_candy".equalsIgnoreCase(cStyle)) {
-                topRgb = 0xFBCFE8; botRgb = 0x93C5FD;
-            } else if (storm) {
-                topRgb = 0x64748B; botRgb = 0x334155;
-            } else if (isSunset) {
-                topRgb = 0xFDE68A; botRgb = 0xFB7185;
-            } else if (isNightSky) {
-                topRgb = 0x475569; botRgb = 0x1E293B;
-            } else {
-                topRgb = 0xFFFFFF; botRgb = 0xCBD5E1;
-            }
+                int topRgb, botRgb;
+                if ("warm_gold".equalsIgnoreCase(cStyle)) {
+                    topRgb = 0xFEF08A; botRgb = 0xEA580C;
+                } else if ("cyber_aurora".equalsIgnoreCase(cStyle)) {
+                    topRgb = 0x67E8F9; botRgb = 0x7C3AED;
+                } else if ("cotton_candy".equalsIgnoreCase(cStyle)) {
+                    topRgb = 0xFBCFE8; botRgb = 0x93C5FD;
+                } else if (storm) {
+                    topRgb = lightningLit ? 0xE0F2FE : 0x64748B;
+                    botRgb = lightningLit ? 0x93C5FD : 0x334155;
+                } else if (isSunset) {
+                    topRgb = 0xFDE68A; botRgb = 0xFB7185;
+                } else if (isNightSky) {
+                    topRgb = 0x475569; botRgb = 0x1E293B;
+                } else {
+                    topRgb = 0xFFFFFF; botRgb = 0xCBD5E1;
+                }
 
-            double tNow = System.currentTimeMillis() / 1000.0;
-            for (int l = 0; l < layers; l++) {
-                double ly = baseY + l * spacing;
-                if (Math.abs(ly - py) > 190.0) continue;
-                double drift = tNow * cSpd * (1.1 + l * 0.52);
-                double ox = windX * drift * 8.0 + l * 53.0;
-                double oz = windZ * drift * 8.0 - l * 37.0;
-                double cell = (26.0 + l * 5.0) * cScale;
-                double maxR = cell * 4.5;
-                int gpx = (int) Math.floor((px - ox) / cell);
-                int gpz = (int) Math.floor((pz - oz) / cell);
-                boolean cirrus = l >= 3;
-                double layerThick = cirrus ? Math.max(1.2, cThick * 0.48) : cThick;
-                double layerOpac = cOpac * (cirrus ? 0.58 : (1.0 - l * 0.08));
+                double tNow = System.currentTimeMillis() / 1000.0;
+                for (int l = 0; l < layers; l++) {
+                    double ly = baseY + l * spacing;
+                    if (Math.abs(ly - py) > 210.0) continue;
+                    double drift = tNow * cSpd * (1.0 + l * 0.58);
+                    double ox = windX * drift * 8.5 + l * 61.0;
+                    double oz = windZ * drift * 8.5 - l * 41.0;
+                    double cell = (28.0 + l * 6.0) * cScale;
+                    double maxR = cell * 4.6;
+                    int gpx = (int) Math.floor((px - ox) / cell);
+                    int gpz = (int) Math.floor((pz - oz) / cell);
+                    boolean cirrus = l >= 3;
+                    double layerThick = cirrus ? Math.max(1.2, cThick * 0.45) : cThick;
+                    double layerOpac = cOpac * (cirrus ? 0.54 : (1.0 - l * 0.08));
 
-                for (int gz = -4; gz <= 4; gz++) {
-                    for (int gx = -4; gx <= 4; gx++) {
-                        int cx = gpx + gx, cz = gpz + gz;
-                        int h = (cx * 73856093) ^ (cz * 19349663) ^ (l * 83492791);
-                        h = (h ^ (h >>> 13)) * 1274126177;
-                        double rnd = ((h ^ (h >>> 16)) & 0x7FFFFFFF) / (double) 0x7FFFFFFF;
-                        if (rnd < (cirrus ? 0.68 : 0.60)) continue;
+                    for (int gz = -4; gz <= 4; gz++) {
+                        for (int gx = -4; gx <= 4; gx++) {
+                            int cx = gpx + gx, cz = gpz + gz;
+                            int h = (cx * 73856093) ^ (cz * 19349663) ^ (l * 83492791);
+                            h = (h ^ (h >>> 13)) * 1274126177;
+                            double rnd = ((h ^ (h >>> 16)) & 0x7FFFFFFF) / (double) 0x7FFFFFFF;
+                            if (rnd < (cirrus ? 0.68 : 0.62)) continue;
 
-                        double wx = (cx + 0.5) * cell + ox;
-                        double wz = (cz + 0.5) * cell + oz;
-                        double dist = Math.hypot(wx - px, wz - pz);
-                        if (dist > maxR) continue;
-                        double fade = Math.max(0.0, Math.min(1.0, 1.0 - Math.max(0.0, dist - maxR * 0.62) / (maxR * 0.38)));
-                        int aMain = Math.max(8, Math.min(245, (int) Math.round(fade * layerOpac * 185.0)));
-                        int aBot = Math.max(6, Math.round(aMain * 0.85F));
-                        int aTop = Math.max(6, Math.round(aMain * 0.90F));
+                            double jx = (((h >> 4) & 31) / 31.0 - 0.5) * cell * 0.45;
+                            double jz = (((h >> 9) & 31) / 31.0 - 0.5) * cell * 0.45;
+                            double wx = (cx + 0.5) * cell + ox + jx;
+                            double wz = (cz + 0.5) * cell + oz + jz;
+                            double dist = Math.hypot(wx - px, wz - pz);
+                            if (dist > maxR) continue;
 
-                        double wMain = cell * (0.42 + (rnd - 0.5) * 0.45);
-                        double dMain = cell * (0.38 + ((h & 15) / 32.0));
-                        Gizmos.cuboid(new AABB(wx - wMain, ly, wz - dMain, wx + wMain, ly + layerThick, wz + dMain),
-                                GizmoStyle.fill((aMain << 24) | topRgb));
-                        if (!cirrus) {
-                            Gizmos.cuboid(new AABB(wx - wMain * 0.82, ly - layerThick * 0.38, wz - dMain * 0.82, wx + wMain * 0.82, ly, wz + dMain * 0.82),
-                                    GizmoStyle.fill((aBot << 24) | botRgb));
-                            Gizmos.cuboid(new AABB(wx - wMain * 0.58 + (rnd * 3.0), ly + layerThick, wz - dMain * 0.58, wx + wMain * 0.58 + (rnd * 3.0), ly + layerThick * 1.55, wz + dMain * 0.58),
-                                    GizmoStyle.fill((aTop << 24) | topRgb));
+                            double fade = Math.max(0.0, Math.min(1.0, 1.0 - Math.max(0.0, dist - maxR * 0.60) / (maxR * 0.40)));
+                            int aMain = Math.max(8, Math.min(240, (int) Math.round(fade * layerOpac * 180.0)));
+                            int aBot = Math.max(6, Math.round(aMain * 0.86F));
+                            int aTop = Math.max(6, Math.round(aMain * 0.92F));
+
+                            double wMain = cell * (0.40 + (rnd - 0.6) * 0.55);
+                            double dMain = cell * (0.34 + ((h & 15) / 36.0));
+                            if (cirrus) {
+                                // Long wispy wind-streaked cirrus deck
+                                double stretch = 1.65;
+                                Gizmos.cuboid(new AABB(wx - wMain * stretch, ly, wz - dMain * 0.55, wx + wMain * stretch, ly + layerThick, wz + dMain * 0.55),
+                                        GizmoStyle.fill((aMain << 24) | topRgb));
+                            } else {
+                                // Main cumulus core
+                                Gizmos.cuboid(new AABB(wx - wMain, ly, wz - dMain, wx + wMain, ly + layerThick, wz + dMain),
+                                        GizmoStyle.fill((aMain << 24) | topRgb));
+                                // Shaded underbelly
+                                Gizmos.cuboid(new AABB(wx - wMain * 0.80, ly - layerThick * 0.36, wz - dMain * 0.80, wx + wMain * 0.80, ly, wz + dMain * 0.80),
+                                        GizmoStyle.fill((aBot << 24) | botRgb));
+                                // Two overlapping sculpted upper puffs for organic silhouette
+                                double p1x = wx + (((h >> 14) & 7) - 3.5) * 0.8;
+                                double p1z = wz + (((h >> 17) & 7) - 3.5) * 0.8;
+                                Gizmos.cuboid(new AABB(p1x - wMain * 0.62, ly + layerThick, p1z - dMain * 0.62, p1x + wMain * 0.62, ly + layerThick * 1.62, p1z + dMain * 0.62),
+                                        GizmoStyle.fill((aTop << 24) | topRgb));
+                                Gizmos.cuboid(new AABB(wx - wMain * 0.36, ly + layerThick * 1.50, wz - dMain * 0.36, wx + wMain * 0.36, ly + layerThick * 1.95, wz + dMain * 0.36),
+                                        GizmoStyle.fill((aTop << 24) | topRgb));
+                            }
                         }
                     }
                 }
             }
         }
-
         // 2. Concentric Expanding Ripples (outer + faint inner ring)
         synchronized (RIPPLES) {
             for (int i = RIPPLES.size() - 1; i >= 0; i--) {

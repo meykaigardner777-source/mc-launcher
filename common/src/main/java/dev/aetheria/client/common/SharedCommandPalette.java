@@ -50,7 +50,9 @@ public final class SharedCommandPalette {
         }));
         all.add(new CmdItem("act_fb", "Toggle Fullbright", "Action", "Instant max brightness toggle", "fullbright", () -> cfg.setOption("util_fullbright", Boolean.valueOf(!cfg.getBool("util_fullbright", false)))));
         all.add(new CmdItem("act_prof", "Cycle HUD Profile (" + cfg.activeProfile + ")", "Action", "Switch between PvP / Survival / SMP / Minimal / Cinematic", "scoreboard", cfg::cycleProfilePreset));
-        all.add(new CmdItem("act_meteor", "Launch Shooting Star (Sky Studio)", "Action", "Trigger a meteor streak across the sky", "skybox", () -> { if (g != null) g.spawnPreviewMeteor(); }));
+                all.add(new CmdItem("act_meteor", "Launch Shooting Star (Sky Studio)", "Action", "Trigger a meteor streak across the sky", "skybox", () -> { if (g != null) g.spawnPreviewMeteor(); }));
+        all.add(new CmdItem("act_clouds", (cfg.getBool("amb_clouds_enabled", true) ? "Disable" : "Enable") + " Multi-Layered Clouds", "Action", "Toggle 3D volumetric multi-layer clouds", "ambient_fx", () -> cfg.setOption("amb_clouds_enabled", Boolean.valueOf(!cfg.getBool("amb_clouds_enabled", true)))));
+        all.add(new CmdItem("act_hitsnd", (cfg.getBool("pvp_hit_sound", false) ? "Disable" : "Enable") + " Custom Hit Sounds", "Action", "Toggle combo-pitched melee hit chime", "hit_kill_fx", () -> cfg.setOption("pvp_hit_sound", Boolean.valueOf(!cfg.getBool("pvp_hit_sound", false)))));
         all.add(new CmdItem("act_title_ed", "Edit Homescreen Layout", "Screen", "Drag & scale 20 title screen widgets", "watermark", () -> { if (host != null) host.openTitleEditor(); }));
         all.add(new CmdItem("act_pause_ed", "Edit Pause Screen Layout", "Screen", "Drag & scale 22 pause screen widgets", "watermark", () -> { if (host != null) host.openPauseEditor(); }));
 

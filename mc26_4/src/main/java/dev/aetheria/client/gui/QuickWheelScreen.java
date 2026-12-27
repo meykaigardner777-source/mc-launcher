@@ -74,8 +74,14 @@ public class QuickWheelScreen extends Screen {
 
     @Override public void extractRenderState(GuiGraphicsExtractor g) {
         Minecraft mc = Minecraft.getInstance();
+        if (!mc.isWindowActive()) {
+            executed = true;
+            mc.gui.setScreen(null);
+            return;
+        }
         if (!executed && wheelKeyCode > 0 && !InputConstants.isKeyDown(wheelKeyCode)) {
             executed = true;
+            McBridge.draw(null, mc).playClickSound();
             wheel.executeHovered(actions(mc));
             return;
         }
@@ -99,9 +105,16 @@ public class QuickWheelScreen extends Screen {
     }
 
     @Override public boolean keyPressed(KeyEvent event) {
+        Minecraft mc = Minecraft.getInstance();
         if (event.key() == InputConstants.KEY_ESCAPE) {
             executed = true;
-            Minecraft.getInstance().gui.setScreen(null);
+            mc.gui.setScreen(null);
+            return true;
+        }
+        if (!executed && event.key() >= InputConstants.KEY_1 && event.key() <= InputConstants.KEY_8) {
+            executed = true;
+            McBridge.draw(null, mc).playClickSound();
+            wheel.executeIndex(event.key() - InputConstants.KEY_1, actions(mc));
             return true;
         }
         return super.keyPressed(event);

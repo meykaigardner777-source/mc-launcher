@@ -67,6 +67,7 @@ public class MultiPlayerGameModeMixin {
                 float pitch = cfg.getBool("pvp_hit_sound_pitch_combo", true)
                     ? Math.min(1.65F, 0.90F + ClientState.getComboCount() * 0.08F)
                     : 1.0F;
+                if (!player.onGround() && player.fallDistance > 0.0F) pitch = Math.min(1.85F, pitch + 0.14F);
                 float vol = (float) Math.max(0.05, Math.min(1.0, cfg.getDouble("pvp_hit_sound_vol", 0.70)));
                 try { mc.getSoundManager().play(SimpleSoundInstance.forUI(sh, pitch, vol)); } catch (Throwable ignored) {}
             }

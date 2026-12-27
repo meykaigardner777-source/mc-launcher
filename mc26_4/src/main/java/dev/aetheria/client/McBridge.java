@@ -675,7 +675,39 @@ public final class McBridge {
                     curDrawG.pose().translate(-pivotX, -pivotY);
                 }
             }
-            @Override public void spawnPreviewMeteor() { SkyboxEngine.spawnManualMeteor(); }
+                        @Override public void spawnPreviewMeteor() { SkyboxEngine.spawnManualMeteor(); }
+            @Override public void playHitSoundPreview() {
+                ClientConfig cfg = ClientConfig.get();
+                String st = cfg.getString("pvp_hit_sound_type", "orb");
+                var sh = switch (st) {
+                    case "anvil" -> soundHolder(SoundEvents.ANVIL_LAND);
+                    case "bell" -> soundHolder(SoundEvents.NOTE_BLOCK_BELL);
+                    case "amethyst" -> soundHolder(SoundEvents.AMETHYST_BLOCK_CHIME);
+                    case "click" -> soundHolder(SoundEvents.UI_BUTTON_CLICK);
+                    default -> soundHolder(SoundEvents.EXPERIENCE_ORB_PICKUP);
+                };
+                float vol = (float) Math.max(0.05, Math.min(1.0, cfg.getDouble("pvp_hit_sound_vol", 0.70)));
+                try { mc.getSoundManager().play(SimpleSoundInstance.forUI(sh, 1.0F, vol)); } catch (Throwable ignored) {}
+            }
+            @Override public void playKillFxPreview() {
+                ClientConfig cfg = ClientConfig.get();
+                if (cfg.getBool("pvp_kill_sound", false)) {
+                    try { mc.getSoundManager().play(SimpleSoundInstance.forUI(soundHolder(SoundEvents.ARROW_HIT_PLAYER), 1.25F, 0.85F)); } catch (Throwable ignored) {}
+                }
+                if (mc.player != null && mc.level != null) {
+                    Vec3 fwd = mc.player.getEyePosition(1.0F).add(mc.player.getViewVector(1.0F).scale(2.5));
+                    String kfx = cfg.getString("pvp_kill_effect", "none");
+                    if ("sculk".equals(kfx)) {
+                        for (int i = 0; i < 14; i++) mc.particleEngine.createParticle(net.minecraft.core.particles.ParticleTypes.SCULK_CHARGE_POP, fwd.x, fwd.y, fwd.z, (Math.random() - 0.5) * 0.28, Math.random() * 0.22, (Math.random() - 0.5) * 0.28);
+                    } else if ("blood".equals(kfx)) {
+                        for (int i = 0; i < 18; i++) mc.particleEngine.createParticle(net.minecraft.core.particles.ParticleTypes.CRIT, fwd.x, fwd.y, fwd.z, (Math.random() - 0.5) * 0.35, Math.random() * 0.25, (Math.random() - 0.5) * 0.35);
+                    } else if ("sparkle".equals(kfx)) {
+                        for (int i = 0; i < 16; i++) mc.particleEngine.createParticle(net.minecraft.core.particles.ParticleTypes.FIREWORK, fwd.x, fwd.y, fwd.z, (Math.random() - 0.5) * 0.28, 0.08 + Math.random() * 0.22, (Math.random() - 0.5) * 0.28);
+                    } else if ("explosion".equals(kfx)) {
+                        mc.particleEngine.createParticle(net.minecraft.core.particles.ParticleTypes.EXPLOSION, fwd.x, fwd.y, fwd.z, 0.0, 0.0, 0.0);
+                    }
+                }
+            }
             @Override public void popTransform() { if (curDrawG != null) curDrawG.pose().popMatrix(); }
                         private void drawRealGlassWindowBackdrop(int x, int y, int w, int h, int mx, int my) {
                 ClientConfig cfg = ClientConfig.get();

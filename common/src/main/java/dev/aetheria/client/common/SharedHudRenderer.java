@@ -370,12 +370,12 @@ public final class SharedHudRenderer {
             boolean compact = ClientConfig.get().getBool("pvp_supplies_compact", false);
             int cellW = compact ? 18 : 22;
             w = 5 * cellW + px * 2;
-            h = 18 + py * 2;
+            h = (compact ? 18 : 20) + py * 2;
         } else if ("reach".equals(m.id) && ClientConfig.get().getBool("reach_graph", false)) {
-            w = 114; h = 44;
+            w = 122; h = 44;
         } else if ("compass".equals(m.id) && ClientConfig.get().getBool("compass_bar_mode", false)) {
             w = Math.max(120, Math.min(280, (int) Math.round(ClientConfig.get().getDouble("compass_bar_width", 180.0)))) + px * 2;
-            h = 22 + py * 2;
+            h = 26 + py * 2;
         } else if ("target_hud".equals(m.id)) {
             if (!editorPreview && (d.targetName() == null || d.targetName().isEmpty() || d.targetHealth() <= 0.0F)) return new int[]{0, 0};
             w = 132; h = 38;
@@ -451,11 +451,13 @@ public final class SharedHudRenderer {
             else if ("ping".equals(m.id)) renderPingHud(g, d, m, px, py, textCol, shadow);
             else if ("saturation".equals(m.id) && editorPreview && "appleskin".equalsIgnoreCase(ClientConfig.get().getString("saturation_style", "appleskin"))) g.text("Hunger Overlay", px, py, 0xFFFFD166, shadow);
             else if ("paperdoll".equals(m.id)) { /* screen-space 3D model drawn after popTransform */ }
-            else if ("pvp_supplies".equals(m.id)) renderPvpSupplies(g, d, px, py, textCol, shadow);
-            else if ("compass".equals(m.id) && ClientConfig.get().getBool("compass_bar_mode", false)) renderCompassBar(g, d, px, py, boxW, textCol, shadow);
+            else if ("pvp_supplies".equals(m.id)) renderPvpSupplies(g, d, px, py, textCol, shadow, editorPreview);
+            else if ("compass".equals(m.id) && ClientConfig.get().getBool("compass_bar_mode", false)) renderCompassBar(g, d, px, py, boxW, boxH, textCol, shadow);
             else if ("reach".equals(m.id) && ClientConfig.get().getBool("reach_graph", false)) {
                 float[] hist = ClientState.getReachHistory();
-                String hdr = "R:" + ClientState.formatFixed2(ClientState.getLastReach()) + " A:" + ClientState.formatFixed2(ClientState.getAvgReach()) + " M:" + ClientState.formatFixed2(ClientState.getMaxReach());
+                boolean empty = editorPreview && ClientState.getMaxReach() <= 0.01;
+                if (empty) hist = new float[]{2.4F, 2.7F, 2.85F, 2.95F, 2.6F, 2.92F, 2.98F, 2.88F, 2.75F, 2.94F};
+                String hdr = empty ? "R:2.94 A:2.82 M:2.98" : ("R:" + ClientState.formatFixed2(ClientState.getLastReach()) + " A:" + ClientState.formatFixed2(ClientState.getAvgReach()) + " M:" + ClientState.formatFixed2(ClientState.getMaxReach()));
                 drawTextSpaced(g, hdr, px, py, textCol, shadow, m.letterSpacing);
                 g.drawSparkline(px, py + 11, boxW - px * 2, boxH - py * 2 - 11, hist, hist.length, 4.5F, textCol, ClientState.withAlpha(textCol, 40));
             }
@@ -494,44 +496,68 @@ public final class SharedHudRenderer {
         }
     }
 
-        private static void renderPvpSupplies(UiBridge.UiDraw g, UiBridge.HudData d, int px, int py, int textCol, boolean shadow) {
+        private static void renderPvpSupplies(UiBridge.UiDraw g, UiBridge.HudData d, int px, int py, int textCol, boolean shadow, boolean editorPreview) {
         String[] keys = {"totem", "apple", "pearl", "arrow", "xp"};
         String[] fallbacks = {"T", "G", "P", "A", "X"};
+        int[] demoCounts = {2, 16, 8, 64, 32};
         boolean compact = ClientConfig.get().getBool("pvp_supplies_compact", false);
         int cellW = compact ? 18 : 22;
+        boolean pulseWarn = ((System.currentTimeMillis() / 260L) % 2L) == 0L;
+
         for (int i = 0; i < keys.length; i++) {
             int cx = px + i * cellW;
             int cnt = d.countItem(keys[i]);
-            if (g.supportsItemIcons()) g.drawNamedItemIcon(keys[i], cx, py);
-            else g.text(fallbacks[i], cx + 4, py + 4, textCol, shadow);
+            if (editorPreview && cnt == 0 && d.usedSlots() == 0) cnt = demoCounts[i];
+            boolean emptyTotemWarn = !editorPreview && "totem".equals(keys[i]) && cnt > 0 && !d.hasOffhandTotem();
+            if (!compact) {
+                int cellBrd = emptyTotemWarn ? (pulseWarn ? 0xFFEF4444 : 0xFFF59E0B) : 0x26FFFFFF;
+                g.drawGlassCard(cx, py, 20, 20, 4, 0x3809090B, cellBrd);
+            }
+            int ix = cx + (compact ? 0 : 2), iy = py + (compact ? 0 : 2);
+            if (g.supportsItemIcons()) g.drawNamedItemIcon(keys[i], ix, iy);
+            else g.text(fallbacks[i], ix + 4, iy + 4, textCol, shadow);
             String s = String.valueOf(cnt);
-            int col = cnt == 0 ? 0xFF71717A : (("totem".equals(keys[i]) && !d.hasOffhandTotem()) ? 0xFFF59E0B : textCol);
-            float sc = 0.72F;
+            int col = cnt == 0 ? 0xFF71717A : (emptyTotemWarn ? (pulseWarn ? 0xFFEF4444 : 0xFFF59E0B) : textCol);
+            float sc = 0.68F;
             int tw = Math.round(g.textWidth(s) * sc);
-            g.pushTransform(cx + 16 - tw, py + 11, sc);
+            g.pushTransform(ix + 16 - tw, iy + 11, sc);
             try { g.text(s, 0, 0, col, true); }
             finally { g.popTransform(); }
         }
     }
 
-    private static void renderCompassBar(UiBridge.UiDraw g, UiBridge.HudData d, int px, int py, int boxW, int textCol, boolean shadow) {
+    private static void renderCompassBar(UiBridge.UiDraw g, UiBridge.HudData d, int px, int py, int boxW, int boxH, int textCol, boolean shadow) {
         ClientConfig cfg = ClientConfig.get();
         int barW = boxW - px * 2;
         int midX = px + barW / 2;
         float yaw = ((d.yaw() % 360.0F) + 360.0F) % 360.0F;
-        g.fill(px, py + 10, px + barW, py + 11, 0x33FFFFFF);
-        g.fill(midX, py + 4, midX + 1, py + 17, textCol);
+
+        g.fill(px, py + 11, px + barW, py + 12, 0x38FFFFFF);
+        g.fill(midX - 1, py + 9, midX + 2, py + 14, ClientState.withAlpha(textCol, 220));
+
+        for (int deg = 0; deg < 360; deg += 15) {
+            float diff = ((deg - yaw) % 360.0F + 540.0F) % 360.0F - 180.0F;
+            if (Math.abs(diff) <= 84.0F) {
+                int sx = midX + Math.round((diff / 85.0F) * (barW * 0.48F));
+                boolean card = (deg % 90 == 0);
+                boolean inter = (deg % 45 == 0);
+                g.fill(sx, py + (card ? 9 : (inter ? 10 : 11)), sx + 1, py + (card ? 14 : 13), card ? 0xBBFFFFFF : 0x55FFFFFF);
+            }
+        }
 
         String[] dirs = {"S", "SW", "W", "NW", "N", "NE", "E", "SE"};
         for (int i = 0; i < dirs.length; i++) {
             float targetYaw = i * 45.0F;
             float diff = ((targetYaw - yaw) % 360.0F + 540.0F) % 360.0F - 180.0F;
-            if (Math.abs(diff) <= 85.0F) {
+            if (Math.abs(diff) <= 82.0F) {
                 int sx = midX + Math.round((diff / 85.0F) * (barW * 0.48F));
-                g.fill(sx, py + 9, sx + 1, py + 13, 0x99FFFFFF);
                 g.text(dirs[i], sx - g.textWidth(dirs[i]) / 2, py + 1, (i % 2 == 0) ? textCol : ClientState.UI_TEXT_MUTED, shadow);
             }
         }
+
+        String focusedLabel = null;
+        int focusedCol = textCol;
+        float bestAbsDiff = 9.0F;
 
         if (cfg.getBool("compass_show_wps", true)) {
             boolean sync = cfg.getBool("wp_nether_sync", true);
@@ -541,10 +567,17 @@ public final class SharedHudRenderer {
                 if (pos == null) continue;
                 double angDeg = Math.toDegrees(Math.atan2(-(pos[0] + 0.5 - d.posX()), pos[2] + 0.5 - d.posZ()));
                 float diff = (float) (((angDeg - yaw) % 360.0 + 540.0) % 360.0 - 180.0);
-                if (Math.abs(diff) <= 85.0F) {
+                if (Math.abs(diff) <= 82.0F) {
                     int sx = midX + Math.round((diff / 85.0F) * (barW * 0.48F));
                     int wc = ClientState.parseHexColor(wp.color, 0xFF22D3EE);
-                    g.drawCircleFilled(sx, py + 15, 3, wc);
+                    g.drawCircleFilled(sx, py + 14, 3, 0xCC09090B);
+                    g.drawCircleFilled(sx, py + 14, 2, wc);
+                    if (Math.abs(diff) < bestAbsDiff) {
+                        bestAbsDiff = Math.abs(diff);
+                        long dist = Math.round(Math.hypot(pos[0] - d.posX(), pos[2] - d.posZ()));
+                        focusedLabel = wp.name + " " + dist + "m";
+                        focusedCol = wc;
+                    }
                 }
             }
         }
@@ -557,12 +590,29 @@ public final class SharedHudRenderer {
                 if (dist > 1200.0) continue;
                 double angDeg = Math.toDegrees(Math.atan2(-(sp.x - d.posX()), sp.z - d.posZ()));
                 float diff = (float) (((angDeg - yaw) % 360.0 + 540.0) % 360.0 - 180.0);
-                if (Math.abs(diff) <= 85.0F) {
+                if (Math.abs(diff) <= 82.0F) {
                     int sx = midX + Math.round((diff / 85.0F) * (barW * 0.48F));
-                    g.drawCircleFilled(sx, py + 15, 2, structureColor(sp.type));
+                    int sc = structureColor(sp.type);
+                    g.drawCircleFilled(sx, py + 14, 2, sc);
+                    if (Math.abs(diff) < bestAbsDiff) {
+                        bestAbsDiff = Math.abs(diff);
+                        focusedLabel = sp.name + " " + Math.round(dist) + "m";
+                        focusedCol = sc;
+                    }
                 }
             }
         }
+
+        if (focusedLabel == null) {
+            int degInt = ((Math.round(yaw) % 360) + 360) % 360;
+            focusedLabel = degInt + "\u00b0";
+            focusedCol = ClientState.UI_TEXT_MUTED;
+        }
+        float lsc = 0.72F;
+        int lw = Math.round(g.textWidth(focusedLabel) * lsc);
+        g.pushTransform(midX - lw * 0.5F, py + 18, lsc);
+        try { g.text(focusedLabel, 0, 0, focusedCol, shadow); }
+        finally { g.popTransform(); }
     }
 
     private static void renderPingHud(UiBridge.UiDraw g, UiBridge.HudData d, ClientConfig.HudModule m, int px, int py, int textCol, boolean shadow) {
