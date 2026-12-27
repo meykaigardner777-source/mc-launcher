@@ -2872,7 +2872,7 @@ public class SharedModMenu {
             }
         };
     }
-        private SettingRow hitboxPreviewRow() {
+    private SettingRow hitboxPreviewRow() {
         return new SettingRow() {
             @Override public int height() { return 102; }
             @Override public boolean renderOrHandle(UiBridge.UiDraw g, int x, int y, int w, int mx, int my, boolean click, int accent, int accentFg, int menuRad) {
@@ -2888,7 +2888,8 @@ public class SharedModMenu {
                 g.text("LIVE 3D HITBOX PREVIEW", x + 12, y + 7, ClientState.UI_TEXT_MUTED, false);
                 if (g.drawHitboxPreview(px, py, pw, ph, mx, my, hbPrevHover, hbPrevHit)) return false;
 
-                ClientConfig cfg = ClientConfig.get(); boolean ch = cfg.getBool("hb_chroma", false) || "chroma".equals(cfg.getString("hb_color_mode", "single"));
+                ClientConfig cfg = ClientConfig.get();
+                boolean ch = cfg.getBool("hb_chroma", false) || "chroma".equals(cfg.getString("hb_color_mode", "single"));
                 int col = hbPrevHit ? ClientState.parseHexColor(cfg.getString("hb_hit_color", "#ef4444"), 0xFFEF4444)
                     : (hbPrevHover ? ClientState.parseHexColor(cfg.getString("hb_hover_color", "#10b981"), 0xFF10B981)
                     : (ch ? ClientState.getChromaColor(2.0, 0.85, 45.0, 0.5, 0.5) : ClientState.parseHexColor(cfg.getString("hb_color", "#22d3ee"), 0xFF22D3EE)));
@@ -2901,15 +2902,20 @@ public class SharedModMenu {
             }
         };
     }
-    }
-        private SettingRow blockBreakPreviewRow() {
+
+    private SettingRow blockBreakPreviewRow() {
         return new SettingRow() {
             @Override public int height() { return 94; }
             @Override public boolean renderOrHandle(UiBridge.UiDraw g, int x, int y, int w, int mx, int my, boolean click, int accent, int accentFg, int menuRad) {
                 if (click) return false;
-                ClientConfig cfg = ClientConfig.get(); String style = cfg.getString("bb_style", "shrink"); boolean progCol = cfg.getBool("bb_progress_color", true); double fillA = cfg.getDouble("bb_fill_alpha", 0.30);
+                ClientConfig cfg = ClientConfig.get();
+                String style = cfg.getString("bb_style", "shrink");
+                boolean progCol = cfg.getBool("bb_progress_color", true);
+                double fillA = cfg.getDouble("bb_fill_alpha", 0.30);
                 float p = (System.currentTimeMillis() % 1800L) / 1800.0F;
-                int col = progCol ? (p < 0.5F ? ClientState.lerpColor(0xFF10B981, 0xFFF59E0B, p * 2.0F) : ClientState.lerpColor(0xFFF59E0B, 0xFFEF4444, (p - 0.5F) * 2.0F)) : ClientState.parseHexColor(cfg.getString("bb_color", "#22d3ee"), 0xFF22D3EE);
+                int col = progCol
+                    ? (p < 0.5F ? ClientState.lerpColor(0xFF10B981, 0xFFF59E0B, p * 2.0F) : ClientState.lerpColor(0xFFF59E0B, 0xFFEF4444, (p - 0.5F) * 2.0F))
+                    : ClientState.parseHexColor(cfg.getString("bb_color", "#22d3ee"), 0xFF22D3EE);
                 g.drawGlassCard(x, y, w, 94, menuRad, 0xFF14141B, ClientState.UI_BORDER);
                 g.text("LIVE BLOCK BREAK PREVIEW: " + style.toUpperCase() + " (" + Math.round(p * 100) + "%)", x + 12, y + 7, ClientState.UI_TEXT_MUTED, false);
                 int px = x + 12, py = y + 20, pw = w - 24, ph = 66;
@@ -2927,7 +2933,7 @@ public class SharedModMenu {
             }
         };
     }
-    }
+
     private SettingRow viewmodelPreviewRow() {
         return new SettingRow() {
             @Override public int height() { return 94; }
@@ -2946,6 +2952,7 @@ public class SharedModMenu {
             }
         };
     }
+
     private SettingRow lowShieldPreviewRow() {
         return new SettingRow() {
             @Override public int height() { return 88; }
@@ -2962,6 +2969,7 @@ public class SharedModMenu {
             }
         };
     }
+
     private SettingRow lowFirePreviewRow() {
         return new SettingRow() {
             @Override public int height() { return 84; }
@@ -2986,7 +2994,6 @@ public class SharedModMenu {
         g.drawCircleFilled(x + 7, y + 5, 2, hidden ? ClientState.UI_TEXT_DIM : col);
         if (hidden) g.drawLine(x + 2, y + 8, x + 12, y + 1, 1, 0xFFEF4444);
     }
-
     private SettingRow waypointRow(final ClientConfig.Waypoint wp) {
         return new SettingRow() {
             @Override public int height() { return 38; }
