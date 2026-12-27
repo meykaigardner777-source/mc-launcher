@@ -34,6 +34,8 @@
     "GuiGraphicsExtractorMixin",
     "EntityPortraitWidgetMixin",
     "PlayerTabOverlayMixin",
+    "AbstractClientPlayerMixin",
+    "PlayerInfoMixin",
     "ClientClockManagerMixin",
     "LevelMixin",
     "FogRendererMixin",

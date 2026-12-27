@@ -341,6 +341,7 @@ public class SharedPauseScreen {
                 String loc = d.hasWorld() ? (d.isSingleplayer() ? "Singleplayer" : d.serverIp()) : "Paused";
                 String stats = d.fps() + " FPS  \u2022  " + (d.isSingleplayer() ? "Local" : (d.pingMs() + "ms"));
                 g.text(trimText(g, loc + "  \u2022  " + stats, bw - 102), 12, 22, ClientState.scaleAlpha(ClientState.UI_TEXT_MUTED, pw.textOpacity), false);
+                if (g.supportsPlayerHead()) g.drawPlayerHead(g.currentUsername(), g.currentUuid(), bw - 104, 10, 18);
                 g.drawRoundedRect(bw - 82, 10, 52, 18, 4, ClientState.withAlpha(accent, 40));
                 String prf = cfg.activeProfile.toUpperCase();
                 g.text(prf, bw - 82 + (52 - g.textWidth(prf)) / 2, 15, accent, false);

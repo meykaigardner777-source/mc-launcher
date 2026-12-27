@@ -39,6 +39,11 @@ public class AetheriaClientMod implements ClientModInitializer {
         ClientConfig.get().init(FabricLoader.getInstance().getConfigDir());
         try {
             MicrosoftAuth.syncFromLauncher();
+            Minecraft mc0 = Minecraft.getInstance();
+            if (mc0 != null) {
+                PlayerHeadCache.restoreSavedSkinOverrides(mc0);
+                MicrosoftAuth.autoRefreshAccountsAsync(McBridge.draw(null, mc0));
+            }
             long now = System.currentTimeMillis();
             for (ClientConfig.AccountEntry a : ClientConfig.get().accounts) {
                 if ("msa".equalsIgnoreCase(a.type) && a.refreshToken != null && !a.refreshToken.isEmpty()

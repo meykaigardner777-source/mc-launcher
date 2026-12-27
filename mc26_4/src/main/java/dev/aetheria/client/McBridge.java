@@ -873,6 +873,7 @@ public final class McBridge {
             @Override public void drawPlayerHead(String name, String uuid, int x, int y, int size) {
                 if (curDrawG == null || mc == null || name == null || name.isEmpty()) return;
                 try {
+                    if (PlayerHeadCache.getCustomSkinTex(name) != null) { PlayerHeadCache.drawHead(curDrawG, mc, name, uuid, x, y, size); return; }
                     PlayerInfo pi = mc.getConnection() != null ? mc.getConnection().getPlayerInfo(name) : null;
                     if (pi != null) { net.minecraft.client.gui.components.PlayerFaceExtractor.extractRenderState(curDrawG, pi.getSkin(), x, y, size); return; }
                     PlayerHeadCache.drawHead(curDrawG, mc, name, uuid, x, y, size);
@@ -988,6 +989,62 @@ public final class McBridge {
             @Override public String clipboardText() { try { return mc.keyboardHandler.getClipboard(); } catch (Throwable t) { return ""; } }
             @Override public void setClipboardText(String txt) { try { mc.keyboardHandler.setClipboard(txt == null ? "" : txt); } catch (Throwable ignored) {} }
             @Override public String lastServerIp() { return mc.getCurrentServer() != null ? mc.getCurrentServer().ip : "Singleplayer"; }
+                        @Override public void pickSkinPngAsync(java.util.function.Consumer<byte[]> onPicked) {
+                Thread pt = new Thread(() -> {
+                    String picked = null;
+                    try {
+                        Class<?> tf = Class.forName("org.lwjgl.util.tinyfd.TinyFileDialogs");
+                        Class<?> mem = Class.forName("org.lwjgl.system.MemoryStack");
+                        Object stack = mem.getMethod("stackPush").invoke(null);
+                        try {
+                            Object ptrBuf = mem.getMethod("mallocPointer", int.class).invoke(stack, 1);
+                            Object pat = mem.getMethod("UTF8", CharSequence.class).invoke(stack, "*.png");
+                            ptrBuf.getClass().getMethod("put", java.nio.ByteBuffer.class).invoke(ptrBuf, pat);
+                            ptrBuf.getClass().getMethod("flip").invoke(ptrBuf);
+                            Object res = tf.getMethod("tinyfd_openFileDialog", CharSequence.class, CharSequence.class, ptrBuf.getClass(), CharSequence.class, boolean.class)
+                                .invoke(null, "Select Minecraft Skin (.png)", "", ptrBuf, "PNG Images (*.png)", Boolean.FALSE);
+                            if (res != null) picked = res.toString();
+                        } finally {
+                            mem.getMethod("close").invoke(stack);
+                        }
+                    } catch (Throwable ignored) {}
+                    if (picked == null || picked.isEmpty()) {
+                        try {
+                            javax.swing.JFileChooser fc = new javax.swing.JFileChooser();
+                            fc.setDialogTitle("Select Minecraft Skin (.png)");
+                            fc.setFileFilter(new javax.swing.filechooser.FileNameExtensionFilter("PNG Skin (*.png)", "png"));
+                            if (fc.showOpenDialog(null) == javax.swing.JFileChooser.APPROVE_OPTION && fc.getSelectedFile() != null) {
+                                picked = fc.getSelectedFile().getAbsolutePath();
+                            }
+                        } catch (Throwable ignored) {}
+                    }
+                    if (picked != null && !picked.trim().isEmpty()) {
+                        try {
+                            byte[] bytes = java.nio.file.Files.readAllBytes(java.nio.file.Path.of(picked.trim()));
+                            if (onPicked != null) onPicked.accept(bytes);
+                        } catch (Throwable ex) {
+                            MicrosoftAuth.statusMsg = "Could not read skin file: " + ex.getMessage();
+                        }
+                    }
+                }, "aetheria-skin-picker");
+                pt.setDaemon(true);
+                pt.start();
+            }
+            @Override public void applyLiveSkinFromUsername(String targetUser, String sourceUsername, boolean slim) {
+                PlayerHeadCache.applySkinFromUsernameAsync(mc, targetUser, sourceUsername, slim);
+            }
+            @Override public void applyLiveSkinFromPng(String targetUser, byte[] pngBytes, boolean slim) {
+                PlayerHeadCache.applyCustomSkinBytes(mc, targetUser, pngBytes, slim, true);
+            }
+            @Override public void resetLiveSkin(String targetUser) {
+                PlayerHeadCache.clearCustomSkin(targetUser);
+            }
+            @Override public byte[] getLiveSkinBytes(String targetUser) {
+                return PlayerHeadCache.getCustomSkinBytes(targetUser);
+            }
+            @Override public void drawSkinComposite(String username, String uuid, int x, int y, int size, boolean slim) {
+                PlayerHeadCache.drawCompositeBody(curDrawG, mc, username, uuid, x, y, size);
+            }
             @Override public void openUrl(String url) {
                 try {
                     String os = System.getProperty("os.name", "").toLowerCase();

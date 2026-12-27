@@ -95,9 +95,9 @@ public class ClientConfig {
         public boolean enabled = true, hideCoords = false;
     }
     public static class AccountEntry {
-        public String id, name, type = "offline", tag = "Alt", uuid = "", accessToken = "", refreshToken = "";
+        public String id, name, type = "offline", tag = "Alt", uuid = "", accessToken = "", refreshToken = "", oauthClientId = "", skinUsername = "", skinFileB64 = "";
         public long expiresAt = 0L;
-        public boolean pinned = false;
+        public boolean pinned = false, skinSlim = false;
     }
     public static class TitleWidget {
         public String id, label, desc = "", bgColor = "#121219", textColor = "#f4f4f5", borderColor = "#27272a", customText = "";
@@ -926,6 +926,7 @@ public class ClientConfig {
         accounts.add(a); activeAccountId = a.id; save(); return a;
     }
 
+    public synchronized AccountEntry findAccount(String id) { if (id == null) return null; for (AccountEntry a : accounts) if (id.equals(a.id)) return a; return null; }
     public synchronized void removeAccount(String id) {
         for (int i = accounts.size() - 1; i >= 0; i--) if (id.equals(accounts.get(i).id)) accounts.remove(i);
         if (id.equals(activeAccountId)) activeAccountId = accounts.isEmpty() ? "" : accounts.get(0).id; save();
@@ -1131,6 +1132,10 @@ public class ClientConfig {
                     a.accessToken = o.has("accessToken") ? o.get("accessToken").getAsString() : "";
                     a.refreshToken = o.has("refreshToken") ? o.get("refreshToken").getAsString() : "";
                     a.expiresAt = o.has("expiresAt") ? o.get("expiresAt").getAsLong() : 0L;
+                    a.oauthClientId = o.has("oauthClientId") ? o.get("oauthClientId").getAsString() : "";
+                    a.skinUsername = o.has("skinUsername") ? o.get("skinUsername").getAsString() : "";
+                    a.skinFileB64 = o.has("skinFileB64") ? o.get("skinFileB64").getAsString() : "";
+                    a.skinSlim = o.has("skinSlim") && o.get("skinSlim").getAsBoolean();
                     accounts.add(a);
                 }
             }
@@ -1278,6 +1283,10 @@ public class ClientConfig {
             if (a.accessToken != null && !a.accessToken.isEmpty()) ao.addProperty("accessToken", a.accessToken);
             if (a.refreshToken != null && !a.refreshToken.isEmpty()) ao.addProperty("refreshToken", a.refreshToken);
             if (a.expiresAt > 0L) ao.addProperty("expiresAt", Long.valueOf(a.expiresAt));
+            if (a.oauthClientId != null && !a.oauthClientId.isEmpty()) ao.addProperty("oauthClientId", a.oauthClientId);
+            if (a.skinUsername != null && !a.skinUsername.isEmpty()) ao.addProperty("skinUsername", a.skinUsername);
+            if (a.skinFileB64 != null && !a.skinFileB64.isEmpty()) ao.addProperty("skinFileB64", a.skinFileB64);
+            if (a.skinSlim) ao.addProperty("skinSlim", Boolean.TRUE);
             accArr.add(ao);
         }
         root.add("accounts", accArr);

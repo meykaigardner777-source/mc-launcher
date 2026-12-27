@@ -359,7 +359,7 @@ public class SharedTitleScreen {
         else if ("account".equals(tw.id) || "clock".equals(tw.id) || "fps_badge".equals(tw.id)
               || "skin_card".equals(tw.id) || "system_info".equals(tw.id)) { baseW = 148; baseH = 28; }
         else if ("profile_pill".equals(tw.id) || "version_badge".equals(tw.id) || "session_timer".equals(tw.id)
-              || "mod_count".equals(tw.id) || "waypoint_count".equals(tw.id)) { baseW = 134; baseH = 20; }
+              || "mod_count".equals(tw.id) || "waypoint_count".equals(tw.id)) { baseW = "profile_pill".equals(tw.id) ? 156 : 134; baseH = 20; }
         else if ("custom_note".equals(tw.id)) { baseW = 220; baseH = 22; }
         int w = (int) Math.round(baseW * tw.scale), h = (int) Math.round(baseH * tw.scale);
         int x = (int) Math.round(tw.x * sw) - w / 2, y = (int) Math.round(tw.y * sh) - h / 2;
@@ -430,8 +430,10 @@ public class SharedTitleScreen {
                 g.text("FPS: " + g.liveFps(), 10, 6, txt, tw.shadow);
                 g.text(cachedRam, 10, 16, ClientState.scaleAlpha(ClientState.UI_TEXT_DIM, tw.textOpacity * wEase), false);
             } else if ("profile_pill".equals(tw.id)) {
-                String lbl = "PROFILE: " + cfg.activeProfile.toUpperCase();
-                g.text(lbl, (bw - g.textWidth(lbl)) / 2, (bh - 8) / 2, txt, tw.shadow);
+                if (g.supportsPlayerHead()) g.drawPlayerHead(g.currentUsername(), g.currentUuid(), 5, (bh - 14) / 2, 14);
+                String lbl = cfg.activeProfile.toUpperCase() + " \u2022 " + g.currentUsername();
+                int tx = g.supportsPlayerHead() ? 23 : (bw - g.textWidth(lbl)) / 2;
+                g.text(trimText(g, lbl, bw - tx - 6), tx, (bh - 8) / 2, txt, tw.shadow);
             } else if ("version_badge".equals(tw.id)) {
                 String lbl = "Aetheria 1.2 \u2022 " + g.mcVersion();
                 g.text(lbl, (bw - g.textWidth(lbl)) / 2, (bh - 8) / 2, txt, tw.shadow);

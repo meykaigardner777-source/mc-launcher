@@ -96,7 +96,9 @@ public class SharedModMenu {
 
     private String activeMenu = "all", editingModId = null, inspectorTab = "settings", settingsSubTab = "themes", ambientSubTab = "general", chatSubTab = "general", skySubTab = "presets", searchQuery = "", listeningKeyOptId = null, modTextFieldKey = "", modTextBuf = "";
     private String editingWaypointId = null, editingWpField = "", wpEditBuf = "";
-    private String editingTitleWidgetId = null, editingPauseWidgetId = null, titleTextBuf = "";
+    private String editingTitleWidgetId = null, editingPauseWidgetId = null, editingAccountId = null, titleTextBuf = "";
+    private String skinUserInput = "";
+    private boolean skinInputFocused = false;
     private String accountInput = "", msaInput = "", accTagFilter = "All", accStatusMsg = "", waypointNameInput = "", hoveredTooltip = null;
     private boolean searchFocused = false, accountInputFocused = false, msaInputFocused = false, waypointInputFocused = false, titleTextFocused = false, modTextInputFocused = false;
     private boolean onlyEnabledFilter = false, wpShowAllWorlds = false, seedInputFocused = false;
@@ -162,7 +164,7 @@ public class SharedModMenu {
         return new SharedCommandPalette.Host() {
             @Override public void openModConfig(String modId) {
                 if ("skybox".equals(modId)) { clearSubEdits(); activeMenu = "skybox"; resetScroll(); }
-                else { editingModId = modId; editingWaypointId = null; editingTitleWidgetId = null; editingPauseWidgetId = null; resetScroll(); }
+                else { editingModId = modId; editingWaypointId = null; editingTitleWidgetId = null; editingPauseWidgetId = null; editingAccountId = null; skinInputFocused = false; resetScroll(); }
             }
             @Override public void openMenuTab(String tab, String subTab) {
                 clearSubEdits(); activeMenu = tab;
@@ -333,6 +335,7 @@ public class SharedModMenu {
                 if (msaInputFocused) { msaInput = ClientState.deleteLastWord(msaInput); return true; }
                 if (waypointInputFocused) { waypointNameInput = ClientState.deleteLastWord(waypointNameInput); return true; }
                 if (titleTextFocused) { titleTextBuf = ClientState.deleteLastWord(titleTextBuf); return true; }
+                if (skinInputFocused) { skinUserInput = ClientState.deleteLastWord(skinUserInput); return true; }
                 if (modTextInputFocused) { modTextBuf = ClientState.deleteLastWord(modTextBuf); commitModTextFieldSilent(); return true; }
             }
             if (ClientState.isKey(keyCode, "A", 65)) {
@@ -342,6 +345,7 @@ public class SharedModMenu {
                 if (msaInputFocused) { msaInput = ""; return true; }
                 if (waypointInputFocused) { waypointNameInput = ""; return true; }
                 if (titleTextFocused) { titleTextBuf = ""; return true; }
+                if (skinInputFocused) { skinUserInput = ""; return true; }
                 if (modTextInputFocused) { modTextBuf = ""; commitModTextFieldSilent(); return true; }
             }
         }
@@ -354,6 +358,7 @@ public class SharedModMenu {
         if (!editingWpField.isEmpty() && (ClientState.isKey(keyCode, "ENTER", 257) || ClientState.isKey(keyCode, "KP_ENTER", 335))) { commitWpField(); return true; }
         if (seedInputFocused && (ClientState.isKey(keyCode, "ENTER", 257) || ClientState.isKey(keyCode, "KP_ENTER", 335))) { ClientConfig.get().setWorldSeed(ClientState.getCurrentWorldKey(), seedInput.trim()); seedInputFocused = false; return true; }
         if (titleTextFocused && (ClientState.isKey(keyCode, "ENTER", 257) || ClientState.isKey(keyCode, "KP_ENTER", 335))) { titleTextFocused = false; ClientConfig.get().save(); return true; }
+        if (skinInputFocused && (ClientState.isKey(keyCode, "ENTER", 257) || ClientState.isKey(keyCode, "KP_ENTER", 335))) { applySkinInputForEditingAcc(); return true; }
         if (modTextInputFocused && (ClientState.isKey(keyCode, "ENTER", 257) || ClientState.isKey(keyCode, "KP_ENTER", 335))) { commitModTextField(); return true; }
         if (msaInputFocused && (ClientState.isKey(keyCode, "ENTER", 257) || ClientState.isKey(keyCode, "KP_ENTER", 335))) {
             if (!msaInput.trim().isEmpty()) { MicrosoftAuth.loginAsync(msaInput.trim(), uiHostBridge); msaInput = ""; msaInputFocused = false; }
@@ -395,6 +400,7 @@ public class SharedModMenu {
             if (isBackspace && modTextBuf.length() > 0) { modTextBuf = modTextBuf.substring(0, modTextBuf.length() - 1); commitModTextFieldSilent(); return true; }
             if (isEscape) { modTextInputFocused = false; return true; }
         }
+        if (skinInputFocused) { if (isBackspace && skinUserInput.length() > 0) { skinUserInput = skinUserInput.substring(0, skinUserInput.length() - 1); return true; } if (isEscape) { skinInputFocused = false; return true; } }
         if (msaInputFocused) { if (isBackspace && msaInput.length() > 0) { msaInput = msaInput.substring(0, msaInput.length() - 1); return true; } if (isEscape) { msaInputFocused = false; return true; } }
         if (waypointInputFocused) { if (isBackspace && waypointNameInput.length() > 0) { waypointNameInput = waypointNameInput.substring(0, waypointNameInput.length() - 1); return true; } if (isEscape) { waypointInputFocused = false; return true; } }
         if (accountInputFocused) { if (isBackspace && accountInput.length() > 0) { accountInput = accountInput.substring(0, accountInput.length() - 1); return true; } if (isEscape) { accountInputFocused = false; return true; } }
@@ -442,6 +448,7 @@ public class SharedModMenu {
             }
             return true;
         }
+        if (skinInputFocused) { if (ch >= 32 && ch != 127 && skinUserInput.length() < 260) skinUserInput += ch; return true; }
         if (msaInputFocused) { if (ch >= 33 && ch <= 126 && msaInput.length() < 2400) msaInput += ch; return true; }
         if (waypointInputFocused) { if (ch >= 32 && ch != 127 && waypointNameInput.length() < 24) waypointNameInput += ch; return true; }
         if (accountInputFocused) { if (ch >= 33 && ch <= 126 && accountInput.length() < 16) accountInput += ch; return false; }
@@ -510,7 +517,7 @@ public class SharedModMenu {
     public boolean isCapturingInput() {
         return cmdPalette.isOpen() || listeningKeyOptId != null || searchFocused || accountInputFocused || msaInputFocused
             || waypointInputFocused || titleTextFocused || modTextInputFocused || !editingWpField.isEmpty()
-            || seedInputFocused || SharedChatFeatures.isShareModalOpen();
+            || seedInputFocused || skinInputFocused || SharedChatFeatures.isShareModalOpen();
     }
 
     public boolean handleEscape() {
@@ -526,7 +533,7 @@ public class SharedModMenu {
         if (waypointInputFocused) { waypointInputFocused = false; return true; }
         if (searchFocused && !searchQuery.isEmpty()) { searchQuery = ""; resetScroll(); return true; }
         if (editingWaypointId != null) { commitWpField(); editingWaypointId = null; cardExpand.snapClosed(); resetScroll(); return true; }
-        if (editingTitleWidgetId != null || editingPauseWidgetId != null) { editingTitleWidgetId = null; editingPauseWidgetId = null; cardExpand.snapClosed(); resetScroll(); return true; }
+        if (editingTitleWidgetId != null || editingPauseWidgetId != null) { editingTitleWidgetId = null; editingPauseWidgetId = null; editingAccountId = null; skinInputFocused = false; cardExpand.snapClosed(); resetScroll(); return true; }
         if (editingModId != null) { editingModId = null; cardExpand.snapClosed(); resetScroll(); return true; }
         ClientConfig.get().save();
         return false;
@@ -534,7 +541,7 @@ public class SharedModMenu {
 
     private void clearSubEdits() {
         editingModId = null; editingWaypointId = null; editingWpField = ""; wpEditBuf = "";
-        editingTitleWidgetId = null; editingPauseWidgetId = null; titleTextFocused = false; modTextInputFocused = false; modTextFieldKey = ""; seedInputFocused = false;
+        editingTitleWidgetId = null; editingPauseWidgetId = null; editingAccountId = null; skinInputFocused = false; titleTextFocused = false; modTextInputFocused = false; modTextFieldKey = ""; seedInputFocused = false;
         listeningKeyOptId = null; searchFocused = false; accountInputFocused = false; msaInputFocused = false; waypointInputFocused = false;
         cardExpand.snapClosed();
     }
@@ -771,7 +778,7 @@ public class SharedModMenu {
             g.fill(px + compactSideW + 2, py + topH, px + panelW - 1, py + topH + 1, ClientState.UI_BORDER);
             String crumb = editingWaypointId != null ? "Waypoints > Edit Waypoint"
                 : editingTitleWidgetId != null ? "Homescreen > Edit Widget"
-                : editingPauseWidgetId != null ? "Pause Screen > Edit Widget"
+                : editingPauseWidgetId != null ? "Pause Screen > Edit Widget" : editingAccountId != null ? "Accounts > Profile Settings"
                 : editingModId != null ? ("Mods > " + getModTitle(editingModId))
                 : "title_screen".equals(activeMenu) ? "Screens > Homescreen"
                 : "pause_screen".equals(activeMenu) ? "Screens > Pause Screen"
@@ -923,8 +930,12 @@ public class SharedModMenu {
                     g.drawGlassCard(acX, acY, acW, accCardH, Math.max(4, menuRad - 2), acSel ? 0xFF1A1B24 : (acHov ? 0xFF16161F : 0xFF121218), acSel ? accent : ClientState.UI_BORDER);
                     int avX = acX + (sideExpandT < 0.15F ? Math.max(2, (acW - 22) / 2) : 6);
                     g.drawRoundedRect(avX, acY + 7, 22, 22, 5, ClientState.withAlpha(isMsa ? 0xFF10B981 : accent, 45));
-                    String ini = curUser.isEmpty() ? "P" : curUser.substring(0, 1).toUpperCase();
-                    g.text(ini, avX + 11 - g.textWidth(ini) / 2, acY + 14, isMsa ? 0xFF10B981 : accent, false);
+                    if (g.supportsPlayerHead()) {
+                        g.drawPlayerHead(curUser, g.currentUuid(), avX + 1, acY + 8, 20);
+                    } else {
+                        String ini = curUser.isEmpty() ? "P" : curUser.substring(0, 1).toUpperCase();
+                        g.text(ini, avX + 11 - g.textWidth(ini) / 2, acY + 14, isMsa ? 0xFF10B981 : accent, false);
+                    }
                     g.drawCircleFilled(avX + 20, acY + 27, 3, isMsa ? 0xFF10B981 : 0xFFF59E0B);
                     if (sideExpandT > 0.18F) {
                         float aA = SharedAnimationEngine.clamp01((sideExpandT - 0.18F) / 0.60F);
@@ -988,7 +999,7 @@ public class SharedModMenu {
     }
 
     private boolean renderMainContentWithPushback(UiBridge.UiDraw g, int cx, int cy, int cw, int ch, int mx, int my, boolean click, int accent, int accentFg, int menuRad, boolean isPalette) {
-        boolean isSub = editingWaypointId != null || editingTitleWidgetId != null || editingPauseWidgetId != null || editingModId != null;
+        boolean isSub = editingWaypointId != null || editingTitleWidgetId != null || editingPauseWidgetId != null || editingAccountId != null || editingModId != null;
 
         if (isSub) {
             if (!click && cardExpand.isAnimating()) {
@@ -1002,12 +1013,14 @@ public class SharedModMenu {
                     if (editingWaypointId != null) return renderWaypointSettingsPage(g, cx, cy, cw, ch, mx, my, false, accent, accentFg, menuRad);
                     if (editingTitleWidgetId != null) return renderTitleOrPauseWidgetSettingsPage(g, false, cx, cy, cw, ch, mx, my, false, accent, accentFg, menuRad);
                     if (editingPauseWidgetId != null) return renderTitleOrPauseWidgetSettingsPage(g, true, cx, cy, cw, ch, mx, my, false, accent, accentFg, menuRad);
+                    if (editingAccountId != null) return renderAccountSettingsPage(g, cx, cy, cw, ch, mx, my, false, accent, accentFg, menuRad);
                     return renderModSettingsPage(g, cx, cy, cw, ch, mx, my, false, accent, accentFg, menuRad);
                 } finally { g.disableScissor(); }
             }
             if (editingWaypointId != null) return renderWaypointSettingsPage(g, cx, cy, cw, ch, mx, my, click, accent, accentFg, menuRad);
             if (editingTitleWidgetId != null) return renderTitleOrPauseWidgetSettingsPage(g, false, cx, cy, cw, ch, mx, my, click, accent, accentFg, menuRad);
             if (editingPauseWidgetId != null) return renderTitleOrPauseWidgetSettingsPage(g, true, cx, cy, cw, ch, mx, my, click, accent, accentFg, menuRad);
+            if (editingAccountId != null) return renderAccountSettingsPage(g, cx, cy, cw, ch, mx, my, click, accent, accentFg, menuRad);
             return renderModSettingsPage(g, cx, cy, cw, ch, mx, my, click, accent, accentFg, menuRad);
         }
 
@@ -1035,7 +1048,7 @@ public class SharedModMenu {
     }
 
     private boolean renderActiveContent(UiBridge.UiDraw g, int cx, int cy, int cw, int ch, int mx, int my, boolean click, int accent, int accentFg, int menuRad, boolean isPalette) {
-        boolean isSub = editingWaypointId != null || editingTitleWidgetId != null || editingPauseWidgetId != null || editingModId != null;
+        boolean isSub = editingWaypointId != null || editingTitleWidgetId != null || editingPauseWidgetId != null || editingAccountId != null || editingModId != null;
         if (isSub || "title_screen".equals(activeMenu) || "pause_screen".equals(activeMenu) || "skybox".equals(activeMenu)
                 || "waypoints".equals(activeMenu) || "accounts".equals(activeMenu) || "ui_engine".equals(activeMenu) || "profiles".equals(activeMenu)) {
             return renderMainContentWithPushback(g, cx, cy, cw, ch, mx, my, click, accent, accentFg, menuRad, isPalette);
@@ -1681,111 +1694,325 @@ public class SharedModMenu {
         ClientConfig.get().save();
     }
 
+    private void applySkinInputForEditingAcc() {
+        ClientConfig.AccountEntry a = ClientConfig.get().findAccount(editingAccountId);
+        if (a == null || uiHostBridge == null) return;
+        String raw = skinUserInput.trim();
+        if (raw.isEmpty()) return;
+        if (raw.toLowerCase().endsWith(".png") && !raw.startsWith("http")) {
+            try {
+                byte[] b = java.nio.file.Files.readAllBytes(java.nio.file.Path.of(raw.replace("\"", "")));
+                uiHostBridge.applyLiveSkinFromPng(a.name, b, a.skinSlim);
+                skinInputFocused = false;
+                return;
+            } catch (Throwable ex) {
+                MicrosoftAuth.statusMsg = "Could not load file: " + ex.getMessage();
+                return;
+            }
+        }
+        uiHostBridge.applyLiveSkinFromUsername(a.name, raw, a.skinSlim);
+        skinInputFocused = false;
+    }
+
     private boolean renderAccountsPage(UiBridge.UiDraw g, int cx, int cy, int cw, int ch, int mx, int my, boolean click, int accent, int accentFg, int menuRad) {
-        ClientConfig cfg = ClientConfig.get(); String curName = g.currentUsername();
+        ClientConfig cfg = ClientConfig.get();
+        String curName = g.currentUsername();
+        String curUuid = g.currentUuid();
         boolean curMsa = "msa".equalsIgnoreCase(g.currentAccountType());
         if (!click) {
             g.drawGlassCard(cx, cy, cw, 38, menuRad, 0xFF14141B, curMsa ? 0xFF10B981 : accent);
             g.drawRoundedRect(cx + 8, cy + 7, 24, 24, 5, ClientState.withAlpha(curMsa ? 0xFF10B981 : accent, 45));
-            String ini = curName.isEmpty() ? "P" : curName.substring(0, 1).toUpperCase();
-            g.text(ini, cx + 20 - g.textWidth(ini) / 2, cy + 15, curMsa ? 0xFF10B981 : accent, false);
-            g.text((curMsa ? "[MSA] " : "[ALT] ") + curName, cx + 40, cy + 9, ClientState.UI_TEXT, false);
-            String stLine = !MicrosoftAuth.statusMsg.isEmpty() ? MicrosoftAuth.statusMsg : (accStatusMsg.isEmpty() ? "Sync launcher MSAs, sign in with Microsoft, or manage offline alts" : accStatusMsg);
-            g.text(trimToWidth(g, stLine, cw - 290), cx + 40, cy + 22, MicrosoftAuth.busy ? 0xFFF59E0B : ClientState.UI_TEXT_MUTED, false);
-        }
-        if (drawBtn(g, "acc_sync", cx + cw - 242, cy + 9, 74, 20, Math.max(2, menuRad / 2), "Sync MSA", 0xFF162C25, 0xFF6EE7B7, false, mx, my, click)) {
-            MicrosoftAuth.syncFromLauncherAsync(null); return true;
-        }
-        if (drawBtn(g, "acc_mslogin", cx + cw - 164, cy + 9, 76, 20, Math.max(2, menuRad / 2), "MS Login", accent, accentFg, true, mx, my, click)) {
-            g.openUrl(MicrosoftAuth.getAuthorizeUrl());
-            MicrosoftAuth.statusMsg = "Browser opened! Paste redirect URL or code below & click Verify.";
-            msaInputFocused = true; accountInputFocused = false; searchFocused = false; waypointInputFocused = false;
-            return true;
-        }
-        if (drawBtn(g, "acc_savecur", cx + cw - 84, cy + 9, 74, 20, Math.max(2, menuRad / 2), "Save Cur", 0xFF1E1E28, ClientState.UI_TEXT, false, mx, my, click)) {
-            cfg.addAccount(curName, curMsa ? "msa" : "offline", curMsa ? "Main" : "Alt"); accStatusMsg = "Saved " + curName + "."; return true;
-        }
-
-        int msaY = cy + 43, msaW = cw - 116; boolean mHov = mx >= cx && mx <= cx + msaW && my >= msaY && my <= msaY + 20;
-        if (!click) {
-            inputGlow.drawInputBox(g, "msa_in", cx, msaY, msaW, 20, Math.max(3, menuRad / 2), msaInputFocused, accent, frameDt);
-            String disp = msaInput.isEmpty() ? (msaInputFocused ? "_" : "Paste Microsoft redirect URL, code, or MC token...") : trimToWidth(g, msaInput + (msaInputFocused ? "_" : ""), msaW - 14);
-            g.text(disp, cx + 7, msaY + 6, msaInput.isEmpty() ? ClientState.UI_TEXT_DIM : ClientState.UI_TEXT, false);
-        } else if (mHov) { g.playClickSound(); msaInputFocused = true; accountInputFocused = false; searchFocused = false; waypointInputFocused = false; return true; }
-        else if (mx < cx || mx > cx + cw || my < msaY || my > msaY + 20) msaInputFocused = false;
-
-        if (drawBtn(g, "acc_paste", cx + msaW + 4, msaY, 48, 20, Math.max(3, menuRad / 2), "Paste", 0xFF1E1E28, ClientState.UI_TEXT, false, mx, my, click)) {
-            String clip = g.clipboardText();
-            if (clip != null && !clip.trim().isEmpty()) { msaInput = clip.trim(); msaInputFocused = true; }
-            return true;
-        }
-        if (drawBtn(g, "acc_verify", cx + msaW + 56, msaY, 60, 20, Math.max(3, menuRad / 2), "Verify", 0xFF162C25, 0xFF6EE7B7, false, mx, my, click)) {
-            if (!msaInput.trim().isEmpty()) { MicrosoftAuth.loginAsync(msaInput.trim(), uiHostBridge); msaInput = ""; msaInputFocused = false; }
-            return true;
-        }
-
-        int addY = cy + 68, accInW = cw - 82;
-        if (!click) {
-            g.drawGlassCard(cx, addY, cw, 22, Math.max(3, menuRad / 2), 0xFF141724, ClientState.getThemeBorder());
-            inputGlow.drawInputBox(g, "acc_alt_in", cx + 3, addY + 1, accInW, 20, 4, accountInputFocused, accent, frameDt);
-            g.text(accountInput.isEmpty() ? (accountInputFocused ? "_" : "Type Offline Alt username...") : (accountInput + (accountInputFocused ? "_" : "")), cx + 9, addY + 7, accountInput.isEmpty() ? ClientState.UI_TEXT_DIM : ClientState.UI_TEXT, false);
-            drawBtn(g, "acc_add", cx + accInW + 7, addY + 1, 72, 20, 4, "+ Save Alt", accent, accentFg, true, mx, my, false);
-        } else {
-            if (mx >= cx + 3 && mx <= cx + 3 + accInW && my >= addY + 1 && my <= addY + 21) {
-                g.playClickSound(); accountInputFocused = true; msaInputFocused = false; searchFocused = false; waypointInputFocused = false; return true;
+            if (g.supportsPlayerHead()) {
+                g.drawPlayerHead(curName, curUuid, cx + 9, cy + 8, 22);
+            } else {
+                String ini = curName.isEmpty() ? "P" : curName.substring(0, 1).toUpperCase();
+                g.text(ini, cx + 20 - g.textWidth(ini) / 2, cy + 15, curMsa ? 0xFF10B981 : accent, false);
             }
-            if (drawBtn(g, "acc_add", cx + accInW + 7, addY + 1, 72, 20, 4, "+ Save Alt", accent, accentFg, true, mx, my, true)) {
-                if (!accountInput.trim().isEmpty()) {
-                    String added = accountInput.trim(); cfg.addAccount(added, "offline", "Alt"); accountInput = ""; accountInputFocused = false;
-                    accStatusMsg = g.switchAccount(added, "", "", "offline") ? ("Switched live session to " + added) : ("Saved " + added + "!");
-                }
+            g.text((curMsa ? "[MSA] " : "[ALT] ") + curName, cx + 40, cy + 9, ClientState.UI_TEXT, false);
+            String stLine = !MicrosoftAuth.statusMsg.isEmpty() ? MicrosoftAuth.statusMsg : "OAuth auto-refresh enabled • Save current profile or sign in";
+            g.text(trimToWidth(g, stLine, cw - 208), cx + 40, cy + 22, (MicrosoftAuth.busy || MicrosoftAuth.oauthPending) ? 0xFFF59E0B : ClientState.UI_TEXT_MUTED, false);
+        }
+        String oauthLbl = MicrosoftAuth.oauthPending ? "Cancel" : "OAuth Login";
+        if (drawBtn(g, "acc_oauth", cx + cw - 166, cy + 9, 82, 20, Math.max(2, menuRad / 2), oauthLbl, MicrosoftAuth.oauthPending ? 0xFF3B1A1E : accent, MicrosoftAuth.oauthPending ? 0xFFFFFFFF : accentFg, !MicrosoftAuth.oauthPending, mx, my, click)) {
+            if (MicrosoftAuth.oauthPending) MicrosoftAuth.cancelOAuthLogin();
+            else MicrosoftAuth.startOAuthLoginAsync(uiHostBridge);
+            return true;
+        }
+        if (drawBtn(g, "acc_savecur", cx + cw - 78, cy + 9, 68, 20, Math.max(2, menuRad / 2), "Save Cur", 0xFF1E1E28, ClientState.UI_TEXT, false, mx, my, click)) {
+            cfg.addOrUpdateAccount(curName, curMsa ? "msa" : "offline", curMsa ? "Main" : "Alt", curUuid, "", "", 0L);
+            accStatusMsg = "Saved " + curName + ".";
+            MicrosoftAuth.statusMsg = "Saved profile card: " + curName;
+            return true;
+        }
+
+        int gridTop = cy + 44;
+        if (MicrosoftAuth.oauthPending && !MicrosoftAuth.userCode.isEmpty()) {
+            if (!click) {
+                g.drawGlassCard(cx, gridTop, cw, 24, 5, 0xFF161D2C, accent);
+                g.text("OAuth Code: " + MicrosoftAuth.userCode + "  (Enter in browser - waiting...)", cx + 10, gridTop + 8, ClientState.UI_TEXT, false);
+            }
+            if (drawBtn(g, "acc_ocpy", cx + cw - 134, gridTop + 3, 56, 18, 4, "Copy", 0xFF1E2232, ClientState.UI_TEXT, false, mx, my, click)) {
+                g.setClipboardText(MicrosoftAuth.userCode); return true;
+            }
+            if (drawBtn(g, "acc_oopn", cx + cw - 74, gridTop + 3, 66, 18, 4, "Open Link", accent, accentFg, true, mx, my, click)) {
+                String u = MicrosoftAuth.verificationUri.isEmpty() ? "https://www.microsoft.com/link" : MicrosoftAuth.verificationUri;
+                g.openUrl(u + "?otc=" + MicrosoftAuth.userCode);
                 return true;
             }
+            gridTop += 30;
         }
 
-        int fx = cx, fy = cy + 93;
-        for (int i = 0; i < ACC_FILTER_TAGS.length; i++) {
-            String t = ACC_FILTER_TAGS[i]; int tw = g.textWidth(t) + 14; boolean sel = accTagFilter.equalsIgnoreCase(t);
-            if (drawBtn(g, "accf_" + t, fx, fy, tw, 17, 5, t, sel ? ClientState.withAlpha(accent, 45) : 0xFF15151D, sel ? ClientState.UI_TEXT : ClientState.UI_TEXT_MUTED, false, mx, my, click)) { accTagFilter = t; resetScroll(); return true; }
-            fx += tw + 4;
-        }
         List<ClientConfig.AccountEntry> shown = new ArrayList<ClientConfig.AccountEntry>();
-        for (int pass = 0; pass < 2; pass++) for (ClientConfig.AccountEntry a : cfg.accounts) { if ((pass == 0) != a.pinned) continue; if (!"All".equalsIgnoreCase(accTagFilter) && !accTagFilter.equalsIgnoreCase(a.tag)) continue; shown.add(a); }
-        int listY = cy + 115, listH = ch - 115, rowH = 34, gap = 5, rw = cw - 10, totalH = Math.max(0, shown.size() * (rowH + gap) - gap);
-        maxScrollPx = Math.max(0, totalH - listH); scrollPhys.setMaxScroll(maxScrollPx); int curScroll = scrollPhys.posInt();
-        if (!click && shown.isEmpty()) g.text("No accounts yet. Click 'Sync MSA', 'MS Login', or '+ Add Offline Alt'!", cx + 8, listY + 14, ClientState.UI_TEXT_MUTED, false);
+        for (int pass = 0; pass < 2; pass++) {
+            for (ClientConfig.AccountEntry a : cfg.accounts) if ((pass == 0) == a.pinned) shown.add(a);
+        }
+
+        int listH = (cy + ch) - gridTop;
+        int cols = Math.max(2, Math.min(3, (cw - 6) / 140));
+        int gap = 6, cardW = (cw - 6 - gap * (cols - 1)) / cols, cardH = 122;
+        int rowsCount = (int) Math.ceil(shown.size() / (double) cols);
+        int totalH = Math.max(0, rowsCount * (cardH + gap) - gap);
+        maxScrollPx = Math.max(0, totalH - listH); scrollPhys.setMaxScroll(maxScrollPx);
+        int curScroll = scrollPhys.posInt();
+
+        if (!click) g.enableScissor(cx - 2, gridTop, cx + cw, cy + ch);
+        if (!click && shown.isEmpty()) {
+            g.text("No saved profile cards yet. Click 'OAuth Login' or 'Save Cur' above!", cx + 8, gridTop + 16, ClientState.UI_TEXT_MUTED, false);
+        }
+
         for (int i = 0; i < shown.size(); i++) {
-            ClientConfig.AccountEntry a = shown.get(i); int ry = listY + i * (rowH + gap) - curScroll; if (ry < listY || ry + rowH > listY + listH) continue;
+            ClientConfig.AccountEntry a = shown.get(i);
+            int bx = cx + (i % cols) * (cardW + gap);
+            int by = gridTop + (i / cols) * (cardH + gap) - curScroll;
+            if (by + cardH < gridTop || by > cy + ch) continue;
+
             boolean inUse = a.name.equalsIgnoreCase(curName);
             boolean isMsa = "msa".equalsIgnoreCase(a.type);
-            if (!click) {
-                g.drawGlassCard(cx, ry, rw, rowH, Math.max(3, menuRad / 2), 0xFF14141B, inUse ? (isMsa ? 0xFF10B981 : accent) : ClientState.UI_BORDER);
-                g.text(a.name + (inUse ? "  [IN USE]" : ""), cx + 28, ry + 7, inUse ? (isMsa ? 0xFF6EE7B7 : accent) : ClientState.UI_TEXT, false);
-                g.text((isMsa ? "MICROSOFT MSA" : "OFFLINE ALT") + (a.uuid != null && a.uuid.length() >= 8 ? (" \u2022 " + a.uuid.substring(0, 8)) : ""), cx + 28, ry + 19, isMsa ? 0xFF34D399 : ClientState.UI_TEXT_DIM, false);
-            }
-            if (drawBtn(g, "apin_" + a.id, cx + 6, ry + 8, 16, 18, 4, a.pinned ? "*" : ".", 0x00000000, a.pinned ? accent : ClientState.UI_TEXT_DIM, false, mx, my, click)) { a.pinned = !a.pinned; cfg.save(); return true; }
-            int rightEdge = cx + rw - 8;
-            if (drawBtn(g, "adel_" + a.id, rightEdge - 28, ry + 8, 28, 18, 4, "Del", 0xFF3B1A1E, 0xFFFFFFFF, false, mx, my, click)) { cfg.removeAccount(a.id); return true; }
-            if (drawBtn(g, "ause_" + a.id, rightEdge - 74, ry + 8, 42, 18, 4, inUse ? "Active" : "Use", inUse ? accent : 0xFF1E293B, inUse ? accentFg : ClientState.UI_TEXT, inUse, mx, my, click)) {
-                cfg.activeAccountId = a.id; cfg.save();
-                accStatusMsg = g.switchAccount(a.name, a.uuid, a.accessToken, a.type) ? ("Switched live session to " + a.name + (isMsa ? " (MSA)" : "")) : ("Selected " + a.name);
-                return true;
-            }
-            int xShift = rightEdge - 78;
-            if (isMsa) {
-                if (drawBtn(g, "aref_" + a.id, xShift - 42, ry + 8, 38, 18, 4, "Refr", 0xFF162C25, 0xFF6EE7B7, false, mx, my, click)) {
-                    MicrosoftAuth.refreshOrVerifyAsync(a, uiHostBridge); return true;
+            boolean hov = mx >= bx && mx <= bx + cardW && my >= Math.max(gridTop, by) && my <= Math.min(cy + ch, by + cardH);
+            float cSc = !click ? hoverScale.scaleFor("acard_" + a.id, hov, frameDt, 1.035F) : 1.0F;
+            boolean cPushed = !click && SharedAnimationEngine.HoverScaleHelper.push(g, bx + cardW * 0.5F, by + cardH * 0.5F, cSc);
+            try {
+                if (!click) {
+                    int cardBrd = inUse ? (isMsa ? 0xFF10B981 : accent) : ClientState.getThemeBorder();
+                    g.drawGlassCard(bx, by, cardW, cardH, menuRad, ClientState.lerpColor(ClientState.getThemeCardBg(), ClientState.getThemeCardHoverBg(), animHover("acard_" + a.id, hov)), cardBrd);
+                    g.drawCircleFilled(bx + 9, by + 11, 3, inUse ? (isMsa ? 0xFF10B981 : accent) : (isMsa ? 0xFF059669 : ClientState.UI_TEXT_DIM));
+
+                    int headSz = 34;
+                    int hx = bx + (cardW - headSz) / 2, hy = by + 9;
+                    g.drawGlassCard(hx - 2, hy - 2, headSz + 4, headSz + 4, 6, 0xFF0C0E14, inUse ? accent : ClientState.UI_BORDER);
+                    if (g.supportsPlayerHead()) {
+                        g.drawPlayerHead(a.name, a.uuid, hx, hy, headSz);
+                    } else {
+                        String ini = a.name.isEmpty() ? "P" : a.name.substring(0, 1).toUpperCase();
+                        g.text(ini, hx + headSz / 2 - g.textWidth(ini) / 2, hy + 13, accent, false);
+                    }
+
+                    String dispName = trimToWidth(g, a.name, cardW - 14);
+                    g.text(dispName, bx + (cardW - g.textWidth(dispName)) / 2, by + 50, inUse ? 0xFFFFFFFF : ClientState.UI_TEXT, false);
+                    String sub = isMsa ? ("MSA" + (a.refreshToken != null && !a.refreshToken.isEmpty() ? " \u2022 Auto" : "")) : "Offline";
+                    g.text(sub, bx + (cardW - g.textWidth(sub)) / 2, by + 61, isMsa ? 0xFF34D399 : ClientState.UI_TEXT_DIM, false);
                 }
-                xShift -= 44;
+
+                if ((!click || (my >= gridTop && my <= cy + ch)) && drawBtn(g, "apin_" + a.id, bx + cardW - 20, by + 6, 14, 14, 7, a.pinned ? "*" : ".", 0x00000000, a.pinned ? accent : ClientState.UI_TEXT_DIM, false, mx, my, click)) {
+                    a.pinned = !a.pinned; cfg.save(); if (!click) g.disableScissor(); return true;
+                }
+
+                if (!click || (my >= gridTop && my <= cy + ch)) {
+                    int btnW = cardW - 14;
+                    if (drawBtn(g, "acfg_" + a.id, bx + 7, by + 74, btnW, 17, Math.max(2, menuRad / 2), "Settings", 0xFF1B1B24, ClientState.UI_TEXT_MUTED, false, mx, my, click)) {
+                        cardExpand.openFrom(bx, by, cardW, cardH, menuRad);
+                        editingAccountId = a.id;
+                        skinUserInput = a.skinUsername != null ? a.skinUsername : "";
+                        skinInputFocused = false;
+                        resetScroll();
+                        if (!click) g.disableScissor();
+                        return true;
+                    }
+                    if (drawBtn(g, "ause_" + a.id, bx + 7, by + 95, btnW, 18, Math.max(2, menuRad / 2), inUse ? "Active" : "Use", inUse ? accent : 0xFF1E293B, inUse ? accentFg : ClientState.UI_TEXT, inUse, mx, my, click)) {
+                        cfg.activeAccountId = a.id; cfg.save();
+                        g.switchAccount(a.name, a.uuid, a.accessToken, a.type);
+                        if (a.skinFileB64 != null && !a.skinFileB64.isEmpty()) {
+                            try { g.applyLiveSkinFromPng(a.name, Base64.getDecoder().decode(a.skinFileB64), a.skinSlim); } catch (Throwable ignored) {}
+                        } else if (a.skinUsername != null && !a.skinUsername.isEmpty()) {
+                            g.applyLiveSkinFromUsername(a.name, a.skinUsername, a.skinSlim);
+                        }
+                        if (isMsa && a.refreshToken != null && !a.refreshToken.isEmpty() && (a.expiresAt <= 0L || (a.expiresAt - System.currentTimeMillis()) < 900_000L)) {
+                            MicrosoftAuth.refreshOrVerifyAsync(a, uiHostBridge);
+                        }
+                        MicrosoftAuth.statusMsg = "Switched to " + a.name + (isMsa ? " (MSA)" : "");
+                        if (!click) g.disableScissor();
+                        return true;
+                    }
+                }
+            } finally {
+                SharedAnimationEngine.HoverScaleHelper.pop(g, cPushed);
             }
-            if (drawBtn(g, "adn_" + a.id, xShift - 18, ry + 8, 16, 18, 4, "v", 0xFF191922, ClientState.UI_TEXT_MUTED, false, mx, my, click)) { cfg.moveAccount(a.id, 1); return true; }
-            if (drawBtn(g, "aup_" + a.id, xShift - 36, ry + 8, 16, 18, 4, "^", 0xFF191922, ClientState.UI_TEXT_MUTED, false, mx, my, click)) { cfg.moveAccount(a.id, -1); return true; }
-            if (drawBtn(g, "atag_" + a.id, xShift - 80, ry + 8, 40, 18, 4, a.tag.toUpperCase(), 0xFF1E1E28, ClientState.UI_TEXT_MUTED, false, mx, my, click)) { cfg.cycleAccountTag(a); return true; }
         }
-        if (!click && maxScrollPx > 0) drawScrollbar(g, cx + cw - 4, listY, listH, totalH, curScroll, accent);
+        if (!click) {
+            SharedAnimationEngine.drawScrollBlurOverlay(g, scrollPhys.velocity(), ClientConfig.get().cachedScrollPhysics, cx - 2, gridTop, cw + 2, listH);
+            g.disableScissor();
+        }
+        if (!click && maxScrollPx > 0) drawScrollbar(g, cx + cw - 4, gridTop, listH, totalH, curScroll, accent);
         return false;
     }
 
+    private boolean renderAccountSettingsPage(UiBridge.UiDraw g, int cx, int cy, int cw, int ch, int mx, int my, boolean click, int accent, int accentFg, int menuRad) {
+        final ClientConfig cfg = ClientConfig.get();
+        final ClientConfig.AccountEntry a = cfg.findAccount(editingAccountId);
+        if (a == null) { editingAccountId = null; skinInputFocused = false; return false; }
+        boolean inUse = a.name.equalsIgnoreCase(g.currentUsername());
+        boolean isMsa = "msa".equalsIgnoreCase(a.type);
+
+        if (drawBtn(g, "accs_back", cx, cy, 56, 20, Math.max(2, menuRad / 2), "< Back", 0xFF191922, ClientState.UI_TEXT, false, mx, my, click)) {
+            editingAccountId = null; skinInputFocused = false; cardExpand.snapClosed(); resetScroll(); return true;
+        }
+        if (!click) {
+            int tx = cx + 64;
+            if (g.supportsPlayerHead()) { g.drawPlayerHead(a.name, a.uuid, tx, cy + 2, 16); tx += 22; }
+            g.text(a.name + (isMsa ? " (MSA)" : " (Offline)"), tx, cy + 6, ClientState.UI_TEXT, false);
+        }
+        if (drawBtn(g, "accs_use", cx + cw - 114, cy, 54, 20, Math.max(2, menuRad / 2), inUse ? "Active" : "Use", inUse ? accent : 0xFF1E293B, inUse ? accentFg : ClientState.UI_TEXT, inUse, mx, my, click)) {
+            cfg.activeAccountId = a.id; cfg.save();
+            g.switchAccount(a.name, a.uuid, a.accessToken, a.type);
+            if (a.skinFileB64 != null && !a.skinFileB64.isEmpty()) {
+                try { g.applyLiveSkinFromPng(a.name, Base64.getDecoder().decode(a.skinFileB64), a.skinSlim); } catch (Throwable ignored) {}
+            } else if (a.skinUsername != null && !a.skinUsername.isEmpty()) {
+                g.applyLiveSkinFromUsername(a.name, a.skinUsername, a.skinSlim);
+            }
+            return true;
+        }
+        if (drawBtn(g, "accs_del", cx + cw - 54, cy, 54, 20, Math.max(2, menuRad / 2), "Delete", 0xFF3B1A1E, 0xFFFFFFFF, false, mx, my, click)) {
+            cfg.removeAccount(a.id); editingAccountId = null; skinInputFocused = false; cardExpand.snapClosed(); resetScroll(); return true;
+        }
+
+        List<SettingRow> rows = new ArrayList<SettingRow>();
+        rows.add(accordionRow("acc_skin", "SKIN MANAGER (LIVE IN-GAME)"));
+        if (!foldedAccordions.contains("acc_skin")) {
+            rows.add(new SettingRow() {
+                @Override public int height() { return 96; }
+                @Override public boolean renderOrHandle(UiBridge.UiDraw g2, int x, int y, int w, int mx2, int my2, boolean ck, int ac, int afg, int mr) {
+                    if (!ck) {
+                        g2.drawGlassCard(x, y, w, 96, mr, 0xFF14141B, ClientState.UI_BORDER);
+                        g2.drawGlassCard(x + 10, y + 10, 62, 76, 6, 0xFF0C0E14, ClientState.UI_BORDER);
+                        g2.drawSkinComposite(a.name, a.uuid, x + 23, y + 16, 64, a.skinSlim);
+                        g2.text("Active Skin Preview", x + 84, y + 14, ClientState.UI_TEXT, false);
+                        String srcTxt = (a.skinUsername != null && !a.skinUsername.isEmpty()) ? ("Source: " + a.skinUsername)
+                            : ((a.skinFileB64 != null && !a.skinFileB64.isEmpty()) ? "Source: Uploaded .PNG" : "Source: Account Default");
+                        g2.text(trimToWidth(g2, srcTxt, w - 98), x + 84, y + 28, ClientState.UI_TEXT_MUTED, false);
+                        String stMsg = !MicrosoftAuth.statusMsg.isEmpty() ? MicrosoftAuth.statusMsg : "Updates live in-game, on body & profile badges";
+                        g2.text(trimToWidth(g2, stMsg, w - 98), x + 84, y + 41, ClientState.UI_TEXT_DIM, false);
+                    }
+                    if (drawBtn(g2, "sk_slim", x + 84, y + 60, 126, 22, 5, a.skinSlim ? "Model: Slim (3px)" : "Model: Classic (4px)", 0xFF1E2232, ClientState.UI_TEXT, false, mx2, my2, ck)) {
+                        a.skinSlim = !a.skinSlim; cfg.save();
+                        byte[] curBytes = g2.getLiveSkinBytes(a.name);
+                        if (curBytes != null) g2.applyLiveSkinFromPng(a.name, curBytes, a.skinSlim);
+                        else if (a.skinFileB64 != null && !a.skinFileB64.isEmpty()) {
+                            try { g2.applyLiveSkinFromPng(a.name, Base64.getDecoder().decode(a.skinFileB64), a.skinSlim); } catch (Throwable ignored) {}
+                        }
+                        return true;
+                    }
+                    if (drawBtn(g2, "sk_rst", x + 216, y + 60, 96, 22, 5, "Reset Skin", 0xFF2B181E, ClientState.UI_TEXT, false, mx2, my2, ck)) {
+                        g2.resetLiveSkin(a.name);
+                        skinUserInput = "";
+                        MicrosoftAuth.statusMsg = "Reset skin to default for " + a.name;
+                        return true;
+                    }
+                    return false;
+                }
+            });
+            rows.add(new SettingRow() {
+                @Override public int height() { return 48; }
+                @Override public boolean renderOrHandle(UiBridge.UiDraw g2, int x, int y, int w, int mx2, int my2, boolean ck, int ac, int afg, int mr) {
+                    int inW = w - 100;
+                    boolean inHov = mx2 >= x + 12 && mx2 <= x + 12 + inW && my2 >= y + 20 && my2 <= y + 40;
+                    if (!ck) {
+                        g2.drawGlassCard(x, y, w, 48, mr, ClientState.getThemeCardBg(), skinInputFocused ? ac : ClientState.getThemeBorder());
+                        g2.text("Switch Skin by Minecraft Username (or .png path / URL)", x + 12, y + 7, ClientState.UI_TEXT, false);
+                        inputGlow.drawInputBox(g2, "sk_user_in", x + 12, y + 20, inW, 20, 5, skinInputFocused, ac, frameDt);
+                        String disp = skinUserInput.isEmpty() ? (skinInputFocused ? "_" : "Type username (e.g. Notch)...") : trimToWidth(g2, skinUserInput + (skinInputFocused ? "_" : ""), inW - 12);
+                        g2.text(disp, x + 18, y + 26, skinUserInput.isEmpty() && !skinInputFocused ? ClientState.UI_TEXT_DIM : ClientState.UI_TEXT, false);
+                    } else if (inHov) {
+                        g2.playClickSound(); skinInputFocused = true; searchFocused = false; return true;
+                    } else if (mx2 < x || mx2 > x + w || my2 < y || my2 > y + 48) {
+                        skinInputFocused = false;
+                    }
+                    if (drawBtn(g2, "sk_apply_u", x + 16 + inW, y + 20, 74, 20, 5, "Apply Skin", ac, afg, true, mx2, my2, ck)) {
+                        applySkinInputForEditingAcc(); return true;
+                    }
+                    return false;
+                }
+            });
+            rows.add(new SettingRow() {
+                @Override public int height() { return 40; }
+                @Override public boolean renderOrHandle(UiBridge.UiDraw g2, int x, int y, int w, int mx2, int my2, boolean ck, int ac, int afg, int mr) {
+                    if (!ck) {
+                        g2.drawGlassCard(x, y, w, 40, mr, ClientState.getThemeCardBg(), ClientState.getThemeBorder());
+                        g2.text("Upload Custom Skin (.png)", x + 12, y + 8, ClientState.UI_TEXT, false);
+                        g2.text("Choose a 64x64 or 64x32 PNG file from your PC", x + 12, y + 21, ClientState.UI_TEXT_DIM, false);
+                    }
+                    int bx = isMsa ? (x + w - 210) : (x + w - 104);
+                    if (drawBtn(g2, "sk_up_png", bx, y + 10, 94, 20, 5, "Upload .PNG", ac, afg, true, mx2, my2, ck)) {
+                        g2.pickSkinPngAsync(bytes -> {
+                            if (bytes != null) g2.applyLiveSkinFromPng(a.name, bytes, a.skinSlim);
+                        });
+                        return true;
+                    }
+                    if (isMsa && drawBtn(g2, "sk_up_mj", x + w - 110, y + 10, 100, 20, 5, "Sync Mojang", 0xFF162C25, 0xFF6EE7B7, false, mx2, my2, ck)) {
+                        byte[] b = g2.getLiveSkinBytes(a.name);
+                        if (b == null && a.skinFileB64 != null && !a.skinFileB64.isEmpty()) {
+                            try { b = Base64.getDecoder().decode(a.skinFileB64); } catch (Throwable ignored) {}
+                        }
+                        if (b != null) MicrosoftAuth.uploadSkinToMojangAsync(a, b, a.skinSlim);
+                        else MicrosoftAuth.statusMsg = "Apply a username or upload a .png skin first!";
+                        return true;
+                    }
+                    return false;
+                }
+            });
+        }
+
+        rows.add(accordionRow("acc_meta", "PROFILE & OAUTH SETTINGS"));
+        if (!foldedAccordions.contains("acc_meta")) {
+            rows.add(new SettingRow() {
+                @Override public int height() { return 36; }
+                @Override public boolean renderOrHandle(UiBridge.UiDraw g2, int x, int y, int w, int mx2, int my2, boolean ck, int ac, int afg, int mr) {
+                    if (!ck) { g2.drawGlassCard(x, y, w, 36, mr, ClientState.getThemeCardBg(), ClientState.getThemeBorder()); g2.text("Profile Tag", x + 12, y + 8, ClientState.UI_TEXT, false); g2.text("Categorize this profile card", x + 12, y + 20, ClientState.UI_TEXT_DIM, false); }
+                    if (drawBtn(g2, "accs_tag", x + w - 84, y + 8, 74, 20, 5, a.tag.toUpperCase(), 0xFF1E2232, ac, false, mx2, my2, ck)) {
+                        cfg.cycleAccountTag(a); return true;
+                    }
+                    return false;
+                }
+            });
+            rows.add(new SettingRow() {
+                @Override public int height() { return 36; }
+                @Override public boolean renderOrHandle(UiBridge.UiDraw g2, int x, int y, int w, int mx2, int my2, boolean ck, int ac, int afg, int mr) {
+                    if (!ck) { g2.drawGlassCard(x, y, w, 36, mr, ClientState.getThemeCardBg(), ClientState.getThemeBorder()); g2.text("Pin Card to Top", x + 12, y + 8, ClientState.UI_TEXT, false); g2.text("Keep this profile first in the grid", x + 12, y + 20, ClientState.UI_TEXT_DIM, false); }
+                    if (drawSwitch(g2, "accs_pin", x + w - 48, y + 9, 38, 18, a.pinned, ac, afg, mx2, my2, ck)) {
+                        a.pinned = !a.pinned; cfg.save(); return true;
+                    }
+                    return false;
+                }
+            });
+            if (isMsa) {
+                rows.add(new SettingRow() {
+                    @Override public int height() { return 36; }
+                    @Override public boolean renderOrHandle(UiBridge.UiDraw g2, int x, int y, int w, int mx2, int my2, boolean ck, int ac, int afg, int mr) {
+                        if (!ck) {
+                            g2.drawGlassCard(x, y, w, 36, mr, ClientState.getThemeCardBg(), ClientState.getThemeBorder());
+                            g2.text("Microsoft OAuth Token (Auto-Updates)", x + 12, y + 8, ClientState.UI_TEXT, false);
+                            String exp = (a.refreshToken != null && !a.refreshToken.isEmpty()) ? "Refresh token saved • Auto-refreshes before expiry" : "Session token only (re-login via OAuth to enable auto-update)";
+                            g2.text(exp, x + 12, y + 20, ClientState.UI_TEXT_DIM, false);
+                        }
+                        if (drawBtn(g2, "accs_ref", x + w - 94, y + 8, 84, 20, 5, "Refresh Now", 0xFF162C25, 0xFF6EE7B7, false, mx2, my2, ck)) {
+                            MicrosoftAuth.refreshOrVerifyAsync(a, uiHostBridge); return true;
+                        }
+                        return false;
+                    }
+                });
+            }
+        }
+        return renderScrollableRows(g, rows, cx, cy + 26, cw - 10, ch - 26, cw, mx, my, click, accent, accentFg, menuRad);
+    }
     private boolean renderHomescreenPage(UiBridge.UiDraw g, int cx, int cy, int cw, int ch, int mx, int my, boolean click, int accent, int accentFg, int menuRad) {
         ClientConfig cfg = ClientConfig.get();
         if (cfg.titleWidgets.isEmpty()) cfg.resetTitleLayout();
@@ -2004,10 +2231,10 @@ public class SharedModMenu {
         final ClientConfig cfg = ClientConfig.get();
         final String wId = isPause ? editingPauseWidgetId : editingTitleWidgetId;
         final ClientConfig.TitleWidget tw = (isPause ? cfg.pauseWidgets : cfg.titleWidgets).get(wId);
-        if (tw == null) { editingTitleWidgetId = null; editingPauseWidgetId = null; titleTextFocused = false; return false; }
+        if (tw == null) { editingTitleWidgetId = null; editingPauseWidgetId = null; editingAccountId = null; skinInputFocused = false; titleTextFocused = false; return false; }
 
         if (drawBtn(g, "tws_back", cx, cy, 56, 20, Math.max(2, menuRad / 2), "< Back", 0xFF191922, ClientState.UI_TEXT, false, mx, my, click)) {
-            editingTitleWidgetId = null; editingPauseWidgetId = null; titleTextFocused = false; resetScroll(); return true;
+            editingTitleWidgetId = null; editingPauseWidgetId = null; editingAccountId = null; skinInputFocused = false; titleTextFocused = false; resetScroll(); return true;
         }
         if (!click) g.text("Widget: " + tw.label, cx + 64, cy + 6, ClientState.UI_TEXT, false);
         if (drawBtn(g, "tws_rst", cx + cw - 110, cy, 56, 20, Math.max(2, menuRad / 2), "Reset", 0xFF191922, ClientState.UI_TEXT_MUTED, false, mx, my, click)) {

@@ -31,6 +31,12 @@ public final class UiBridge {
         default String mcVersion() { return "26.4"; }
         default String lastServerIp() { return "Singleplayer"; }
         default void openUrl(String url) {}
+        default void pickSkinPngAsync(java.util.function.Consumer<byte[]> onPicked) {}
+        default void applyLiveSkinFromUsername(String targetUser, String sourceUsername, boolean slim) {}
+        default void applyLiveSkinFromPng(String targetUser, byte[] pngBytes, boolean slim) {}
+        default void resetLiveSkin(String targetUser) {}
+        default byte[] getLiveSkinBytes(String targetUser) { return null; }
+        default void drawSkinComposite(String username, String uuid, int x, int y, int size, boolean slim) {}
         default String clipboardText() { return ""; }
         default void setClipboardText(String txt) {}
         default void drawMinimapTerrain(int x, int y, int size, boolean circle, double zoom) {}
