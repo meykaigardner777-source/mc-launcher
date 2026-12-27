@@ -16,7 +16,7 @@ public final class ClientState {
     private static boolean freeLookReturning = false;
     private static String lowDurabilityBanner = "", toastBanner = "";
     private static long lowDurabilityUntilMs = 0L, toastUntilMs = 0L;
-    private static long lastZoomFrameNs = 0L, lastHitTimeMs = 0L, lastOnePctSortMs = 0L;
+    private static long lastZoomFrameNs = 0L, lastHitTimeMs = 0L, lastOnePctSortMs = 0L, lastAttackRecordMs = 0L;
     private static final Map<String, Integer> HEX_COLOR_CACHE = new HashMap<String, Integer>();
     private static int comboCount = 0, swingsTotal = 0, swingsLanded = 0, killCount = 0, deathCount = 0, lastAttackedEntityId = -1;
     private static long lastAttackedEntityMs = 0L;
@@ -381,7 +381,21 @@ public final class ClientState {
     public static boolean isBypassToggleSneak() { return bypassToggleSneak; }
     public static void setBypassToggleSneak(boolean bypass) { bypassToggleSneak = bypass; }
 
-    public static void recordAttack(double distance) { long now = System.currentTimeMillis(); comboCount = (now - lastHitTimeMs < 4000L) ? comboCount + 1 : 1; lastHitTimeMs = now; lastReachBlocks = distance; swingsLanded++; }
+    public static void recordAttack(double distance) {
+        long now = System.currentTimeMillis();
+        if (now - lastAttackRecordMs < 20L) {
+            if (distance > 0.0) lastReachBlocks = distance;
+            return;
+        }
+        lastAttackRecordMs = now;
+        comboCount = (now - lastHitTimeMs < 4000L) ? comboCount + 1 : 1;
+        lastHitTimeMs = now;
+        lastReachBlocks = distance;
+        swingsLanded++;
+    }
+    public static long getLastHitAgeMs() {
+        return lastHitTimeMs == 0L ? Long.MAX_VALUE : Math.max(0L, System.currentTimeMillis() - lastHitTimeMs);
+    }
     public static void tickComboTimeout() { if (comboCount > 0 && System.currentTimeMillis() - lastHitTimeMs > 4000L) comboCount = 0; }
     public static int getComboCount() { return comboCount; } public static double getLastReach() { return lastReachBlocks; }
     public static int getHitAccuracyPct() { return swingsTotal <= 0 ? 100 : Math.min(100, (int) Math.round((swingsLanded * 100.0) / swingsTotal)); }
