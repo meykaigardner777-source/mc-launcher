@@ -34,6 +34,7 @@ import org.joml.Matrix4f;
 import org.joml.Matrix4fc;
 import org.joml.Vector3f;
 import org.joml.Vector4f;
+import org.joml.Vector4fc;
 
 import java.awt.*;
 import java.awt.geom.Ellipse2D;
@@ -149,7 +150,13 @@ public final class SkyboxEngine {
             .withPrimitiveTopology(PrimitiveTopology.QUADS)
             .withCull(false)
             .build();
-        try { return RenderPipelines.register(built); } catch (Throwable ignored) { return built; }
+        try {
+            var m = RenderPipelines.class.getDeclaredMethod("register", RenderPipeline.class);
+            m.setAccessible(true);
+            return (RenderPipeline) m.invoke(null, built);
+        } catch (Throwable ignored) {
+            return built;
+        }
     }
 
     private static synchronized void ensureAtlasAndPipelines(Minecraft mc) {
@@ -723,7 +730,7 @@ public final class SkyboxEngine {
             var device = RenderSystem.getDevice();
             vbuf = device.createBuffer(() -> "aetheria_skybox_vbo", GpuBuffer.USAGE_VERTEX, vbData);
             var ds = mesh.drawState();
-            var seq = RenderSystem.getSequentialBuffer(ds.mode());
+            var seq = RenderSystem.getSequentialBuffer(PrimitiveTopology.QUADS);
             GpuBuffer idxBuf = seq.getBuffer(ds.indexCount());
             GpuBufferSlice dyn = RenderSystem.getDynamicUniforms().writeTransform(
                 new Matrix4f(poseMat), new Vector4f(1, 1, 1, 1), new Vector3f(0, 0, 0), new Matrix4f()
@@ -734,7 +741,7 @@ public final class SkyboxEngine {
             try (RenderPass pass = encoder.createRenderPass(
                     () -> "aetheria_skybox",
                     target.getColorTextureView(),
-                    OptionalInt.empty(),
+                    Optional.<Vector4fc>empty(),
                     target.getDepthTextureView(),
                     OptionalDouble.empty())) {
                 pass.setPipeline(pipeline);
@@ -743,7 +750,7 @@ public final class SkyboxEngine {
                 pass.bindTexture("Sampler0", texView, linearSampler);
                 pass.setVertexBuffer(0, vbuf.slice());
                 pass.setIndexBuffer(idxBuf, seq.type());
-                pass.drawIndexed(0, 0, ds.indexCount(), 1);
+                pass.drawIndexed(ds.indexCount(), 1, 0, 0, 0);
             }
         } catch (Throwable t) {
             if (!gpuErrorLogged) {

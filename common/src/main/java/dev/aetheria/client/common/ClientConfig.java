@@ -986,33 +986,6 @@ public class ClientConfig {
         HudModule sip = hudModules.get("server_ip"); if (sip != null) sip.color = "#93c5fd";
     }
 
-    private void applyMinimalDefaults() {
-        HudModule fps = hudModules.get("fps");
-        if (fps != null) { fps.x = 0.025; fps.y = 0.955; fps.scale = 1.0; fps.opacity = 0.85; fps.borderRadius = 2; fps.bg = true; fps.border = false; fps.anchor = "top-left"; fps.color = "#ffffff"; fps.bgColor = "#09090b"; fps.borderColor = "#09090b"; fps.borderColor2 = "#09090b"; }
-        HudModule ping = hudModules.get("ping");
-        if (ping != null) { ping.x = 0.100; ping.y = 0.955; ping.scale = 1.0; ping.opacity = 0.85; ping.borderRadius = 2; ping.bg = true; ping.border = false; ping.anchor = "top-left"; ping.color = "#ffffff"; ping.bgColor = "#09090b"; ping.borderColor = "#09090b"; ping.borderColor2 = "#09090b"; }
-        HudModule coords = hudModules.get("coords");
-        if (coords != null) { coords.x = 0.0; coords.y = 0.0; coords.scale = 1.0; coords.opacity = 0.85; coords.borderRadius = 2; coords.bg = true; coords.border = false; coords.anchor = "top-left"; coords.color = "#ffffff"; coords.bgColor = "#09090b"; coords.borderColor = "#09090b"; coords.borderColor2 = "#09090b"; }
-        HudModule pot = hudModules.get("potions");
-        if (pot != null) { pot.x = 1.0; pot.y = 0.0; pot.scale = 0.85; pot.opacity = 0.0; pot.borderRadius = 2; pot.bg = true; pot.border = false; pot.anchor = "top-right"; pot.color = "#c4b5fd"; pot.bgColor = "#09090b"; pot.borderColor = "#09090b"; pot.borderColor2 = "#09090b"; }
-        HudModule arm = hudModules.get("armor");
-        if (arm != null) { arm.x = 0.733; arm.y = 1.0; arm.scale = 0.75; arm.opacity = 0.0; arm.borderRadius = 2; arm.bg = false; arm.border = false; arm.anchor = "bottom-right"; arm.color = "#ffffff"; arm.bgColor = "#09090b"; arm.borderColor = "#09090b"; arm.borderColor2 = "#09090b"; }
-        HudModule hb = hudModules.get("hotbar");
-        if (hb != null) { hb.x = 0.5; hb.y = 1.0; hb.scale = 0.85; hb.opacity = 0.35; hb.borderRadius = 2; hb.bg = false; hb.border = false; hb.anchor = "bottom-center"; hb.color = "#ffffff"; hb.bgColor = "#09090b"; hb.borderColor = "#09090b"; hb.borderColor2 = "#09090b"; }
-        HudModule sb = hudModules.get("scoreboard");
-        if (sb != null) { sb.x = 1.0; sb.y = 0.5; sb.scale = 0.80; sb.opacity = 0.35; sb.borderRadius = 2; sb.bg = false; sb.border = false; sb.anchor = "mid-right"; sb.color = "#ffffff"; sb.bgColor = "#09090b"; sb.borderColor = "#09090b"; sb.borderColor2 = "#09090b"; }
-        HudModule sat = hudModules.get("saturation");
-        if (sat != null) { sat.x = 0.5; sat.y = 0.73; sat.scale = 1.0; sat.opacity = 0.35; sat.borderRadius = 2; sat.bg = true; sat.border = false; sat.anchor = "bottom-center"; sat.color = "#ffffff"; sat.bgColor = "#09090b"; sat.borderColor = "#09090b"; sat.borderColor2 = "#09090b"; }
-        HudModule cb = hudModules.get("chat_box");
-        if (cb != null) { cb.x = 0.003; cb.y = 0.78; cb.scale = 1.0; cb.opacity = 0.35; cb.borderRadius = 2; cb.bg = false; cb.border = false; cb.anchor = "bottom-left"; cb.color = "#ffffff"; cb.bgColor = "#09090b"; cb.borderColor = "#09090b"; cb.borderColor2 = "#09090b"; }
-        HudModule ts = hudModules.get("togglesprint"); if (ts != null) ts.color = "#fde68a";
-        HudModule cmb = hudModules.get("combo"); if (cmb != null) cmb.color = "#fca5a5";
-        HudModule rch = hudModules.get("reach"); if (rch != null) rch.color = "#fca5a5";
-        HudModule bio = hudModules.get("biome"); if (bio != null) bio.color = "#a5f3fc";
-        HudModule dc = hudModules.get("day_count"); if (dc != null) dc.color = "#fde047";
-        HudModule sip = hudModules.get("server_ip"); if (sip != null) sip.color = "#93c5fd";
-    }
-
     private void applyFactoryPreset(String name) {
         for (HudModule m : hudModules.values()) if (!"hotbar".equals(m.id)) setModuleEnabledSilent(m, false);
         if ("PvP".equalsIgnoreCase(name)) enableOnly(new String[]{"fps","ping","cps","keystrokes","togglesprint","potions","armor","durability","combo","reach","hit_accuracy","target_hud","compass","session","pearl_cd","shield_cd","hotbar","scoreboard"});
