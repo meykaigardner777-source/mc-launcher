@@ -2987,7 +2987,7 @@ public class SharedModMenu {
         if (hidden) g.drawLine(x + 2, y + 8, x + 12, y + 1, 1, 0xFFEF4444);
     }
 
-    private SettingRow waypointRow(final ClientConfig.Waypoint wp) {
+    private SettingRow waypointRow(    private SettingRow waypointRow(final ClientConfig.Waypoint wp) {
         return new SettingRow() {
             @Override public int height() { return 38; }
             @Override public boolean renderOrHandle(UiBridge.UiDraw g, int x, int y, int w, int mx, int my, boolean click, int accent, int accentFg, int menuRad) {
@@ -3189,13 +3189,15 @@ public class SharedModMenu {
         colorHueCache.put(target, Float.valueOf(hue));
         writeColorTarget(target, ClientState.toHexColor(ClientState.hsbToRgb(hue, sat, bri)));
     }
+
     private void applyColorHue(String target, int mx) {
         float hue = Math.max(0.0F, Math.min(0.999F, (mx - colorHueX) / (float) Math.max(1, colorHueW)));
         colorHueCache.put(target, Float.valueOf(hue));
         float[] cur = ClientState.rgbToHsb(readColorTarget(target));
         writeColorTarget(target, ClientState.toHexColor(ClientState.hsbToRgb(hue, Math.max(0.15F, cur[1]), Math.max(0.25F, cur[2]))));
     }
-    private SettingRow colorRow(final String label, final String target) {
+
+        private SettingRow colorRow(final String label, final String target) {
         return new SettingRow() {
             @Override public int height() { return 102; }
             @Override public boolean renderOrHandle(UiBridge.UiDraw g, int x, int y, int w, int mx, int my, boolean click, int accent, int accentFg, int menuRad) {
@@ -3329,6 +3331,7 @@ public class SharedModMenu {
         if (pixelMirrorY) arr[(n - 1 - row) * n + col] = nv;
         if (pixelMirrorX && pixelMirrorY) arr[(n - 1 - row) * n + (n - 1 - col)] = nv;
     }
+
     private void applyCrosshairPaintDrag(int mx, int my) {
         int n = SharedHudRenderer.XHAIR_GRID_SIZE, cell = 10;
         if (mx < pxGridX || mx >= pxGridX + n * cell || my < pxGridY || my >= pxGridY + n * cell) return;
@@ -3338,7 +3341,8 @@ public class SharedModMenu {
         paintCrosshairCell(arr, n, (my - pxGridY) / cell, (mx - pxGridX) / cell, pxPaintVal ? '1' : '0');
         ClientConfig.get().setOption(optKey, new String(arr));
     }
-    private String normalizePixelGrid(String raw, int n) { int len = n * n; char[] out = new char[len]; Arrays.fill(out, '0'); if (raw != null) { int copy = Math.min(len, raw.length()); for (int i = 0; i < copy; i++) if (raw.charAt(i) == '1') out[i] = '1'; } return new String(out); }
+
+        private String normalizePixelGrid(String raw, int n) { int len = n * n; char[] out = new char[len]; Arrays.fill(out, '0'); if (raw != null) { int copy = Math.min(len, raw.length()); for (int i = 0; i < copy; i++) if (raw.charAt(i) == '1') out[i] = '1'; } return new String(out); }
     private SettingRow seedInputRow() {
         return new SettingRow() {
             @Override public int height() { return 48; }
