@@ -2987,7 +2987,7 @@ public class SharedModMenu {
         if (hidden) g.drawLine(x + 2, y + 8, x + 12, y + 1, 1, 0xFFEF4444);
     }
 
-    private SettingRow waypointRow(    private SettingRow waypointRow(final ClientConfig.Waypoint wp) {
+    private SettingRow waypointRow(final ClientConfig.Waypoint wp) {
         return new SettingRow() {
             @Override public int height() { return 38; }
             @Override public boolean renderOrHandle(UiBridge.UiDraw g, int x, int y, int w, int mx, int my, boolean click, int accent, int accentFg, int menuRad) {
@@ -3324,7 +3324,7 @@ public class SharedModMenu {
             }
         };
     }
-    private void paintCrosshairCell(char[] arr, int n, int row, int col, char nv) {
+        private void paintCrosshairCell(char[] arr, int n, int row, int col, char nv) {
         if (row < 0 || row >= n || col < 0 || col >= n) return;
         arr[row * n + col] = nv;
         if (pixelMirrorX) arr[row * n + (n - 1 - col)] = nv;
@@ -3342,7 +3342,8 @@ public class SharedModMenu {
         ClientConfig.get().setOption(optKey, new String(arr));
     }
 
-        private String normalizePixelGrid(String raw, int n) { int len = n * n; char[] out = new char[len]; Arrays.fill(out, '0'); if (raw != null) { int copy = Math.min(len, raw.length()); for (int i = 0; i < copy; i++) if (raw.charAt(i) == '1') out[i] = '1'; } return new String(out); }
+    private String normalizePixelGrid(String raw, int n) { int len = n * n; char[] out = new char[len]; Arrays.fill(out, '0'); if (raw != null) { int copy = Math.min(len, raw.length()); for (int i = 0; i < copy; i++) if (raw.charAt(i) == '1') out[i] = '1'; } return new String(out); }
+
     private SettingRow seedInputRow() {
         return new SettingRow() {
             @Override public int height() { return 48; }
