@@ -34,6 +34,8 @@ public class AetheriaClientMod implements ClientModInitializer {
     private static final Map<String, Integer> PREV_INV_COUNTS = new HashMap<String, Integer>();
     private static long lastLowArmorChimeMs = 0L;
     private static int clientTickCount = 0;
+    private static double lastKillX = 0.0, lastKillY = 0.0, lastKillZ = 0.0;
+    private static boolean hasKillPos = false;
 
     @Override
     public void onInitializeClient() {
@@ -319,6 +321,5 @@ public class AetheriaClientMod implements ClientModInitializer {
             AmbientEffectsEngine.tick(mc);
             if (!cfg.getBool("perf_unfocused_fps", true) || mc.isWindowActive()) McBridge.emitWorldGizmosFallback(mc);
         }
-        +
     }
 }

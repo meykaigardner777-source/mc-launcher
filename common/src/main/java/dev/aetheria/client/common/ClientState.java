@@ -21,6 +21,11 @@ public final class ClientState {
     private static int comboCount = 0, swingsTotal = 0, swingsLanded = 0, killCount = 0, deathCount = 0, lastAttackedEntityId = -1;
     private static long lastAttackedEntityMs = 0L;
     private static double lastReachBlocks = 0.0, maxReachBlocks = 0.0, reachSumBlocks = 0.0, allocRateMbSec = 0.0;
+    private static float lastTickMs = 0.0F;
+    private static long lastAllocSampleMs = 0L, lastUsedHeapBytes = 0L;
+    private static String recapArmor = "None", recapTarget = "None", recapWp = "No Waypoints";
+    private static double recapReach = 0.0;
+    private static int recapCps = 0;
     private static String stickyTargetName = "";
     private static float stickyTargetHp = 0.0F, stickyTargetMaxHp = 20.0F, stickyTargetAbs = 0.0F;
     private static double stickyTargetDist = 0.0;

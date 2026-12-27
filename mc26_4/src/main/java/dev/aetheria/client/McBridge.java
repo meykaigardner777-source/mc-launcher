@@ -626,6 +626,8 @@ public final class McBridge {
             else if (s.is(Items.GOLDEN_APPLE) || s.is(Items.ENCHANTED_GOLDEN_APPLE)) cInvApple += cnt;
             else if (s.is(Items.ARROW) || s.is(Items.SPECTRAL_ARROW) || s.is(Items.TIPPED_ARROW)) cInvArrow += cnt;
             else if (s.is(Items.POTION) || s.is(Items.SPLASH_POTION) || s.is(Items.LINGERING_POTION)) cInvPotion += cnt;
+            else if (s.is(Items.ENDER_PEARL)) cInvPearl += cnt;
+            else if (s.is(Items.EXPERIENCE_BOTTLE)) cInvXp += cnt;
             else if (s.is(Items.IRON_INGOT)) cInvIron += cnt;
             else if (s.is(Items.GOLD_INGOT)) cInvGold += cnt;
             else if (s.is(Items.DIAMOND)) cInvDiamond += cnt;
@@ -1250,6 +1252,7 @@ public final class McBridge {
         if (SINGLETON_DATA != null) return SINGLETON_DATA;
         SINGLETON_DATA = new UiBridge.HudData() {
             @Override public boolean isFirstPerson() { return mc.options == null || mc.options.getCameraType().isFirstPerson(); }
+            @Override public boolean hasOffhandTotem() { return mc.player != null && mc.player.getOffhandItem().is(Items.TOTEM_OF_UNDYING); }
             @Override public boolean hasWorld() { return mc.player != null && mc.level != null; }
             @Override public String dimensionId() { return cDimId; }
             @Override public boolean isSingleplayer() { return mc.getSingleplayerServer() != null; }
@@ -1349,6 +1352,8 @@ public final class McBridge {
                 if ("apple".equals(kw)) return cInvApple;
                 if ("arrow".equals(kw)) return cInvArrow;
                 if ("totem".equals(kw)) return cInvTotem;
+                if ("pearl".equals(kw)) return cInvPearl;
+                if ("xp".equals(kw)) return cInvXp;
                 if ("iron".equals(kw)) return cInvIron;
                 if ("gold".equals(kw)) return cInvGold;
                 if ("diamond".equals(kw)) return cInvDiamond;

@@ -17,6 +17,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(Hud.class)
 public class HudMixin {
     @Unique private boolean aetheria$hotbarPushed = false;
+    @Unique private boolean aetheria$actionPushed = false;
 
     @Inject(method = "extractVignette", at = @At("HEAD"), cancellable = true, require = 0)
     private void aetheria$noVignette(GuiGraphicsExtractor g, Entity e, CallbackInfo ci) {

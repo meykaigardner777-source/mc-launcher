@@ -20,6 +20,9 @@ public final class UiBridge {
         default void sendChatMessage(String text) {}
         default void playClickSound() {}
         default void spawnPreviewMeteor() {}
+        default void playHitSoundPreview() {}
+        default void playKillFxPreview() {}
+        default void drawNamedItemIcon(String itemKey, int x, int y) {}
         default void triggerToastMsg(String msg) { ClientState.triggerToast(msg); }
         default String currentUsername() { return "Player"; }
         default String currentUuid() { return ""; }
@@ -299,6 +302,8 @@ public final class UiBridge {
         default String heldItemName() { return ""; } String armorStatus();
         boolean isMoveW(); boolean isMoveA(); boolean isMoveS(); boolean isMoveD(); boolean isJumpDown();
         boolean targetPlayerInView(double range); boolean targetEntityInView(double range);
+        default double targetEntityDistance(double maxRange) { return -1.0; }
+        default boolean hasOffhandTotem() { return false; }
 
         default String dimensionId() { return "minecraft:overworld"; }
         default String worldKey() { return isSingleplayer() ? "sp:local" : ("srv:" + (serverIp() == null || serverIp().isEmpty() ? "local" : serverIp().toLowerCase())); }

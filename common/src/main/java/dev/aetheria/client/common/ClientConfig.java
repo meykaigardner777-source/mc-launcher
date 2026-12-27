@@ -690,8 +690,30 @@ public class ClientConfig {
     public synchronized String getWorldProfile(String worldKey) {
         return (worldKey != null && !worldKey.isEmpty()) ? worldProfiles.get(worldKey) : null;
     }
-    +
+
+    public synchronized void setWorldProfile(String worldKey, String prof) {
         if (worldKey != null && !worldKey.isEmpty() && prof != null && !prof.isEmpty()) { worldProfiles.put(worldKey, prof); save(); }
+    }
+
+    public String matchServerRuleProfile(String ip) {
+        if (ip == null || ip.trim().isEmpty()) return null;
+        String cleanIp = ip.trim().toLowerCase();
+        int colon = cleanIp.indexOf(':');
+        if (colon > 0) cleanIp = cleanIp.substring(0, colon);
+        String rules = getString("profile_server_rules", "");
+        if (rules.isEmpty()) return null;
+        for (String rule : rules.split(",")) {
+            int eq = rule.indexOf('=');
+            if (eq <= 0 || eq >= rule.length() - 1) continue;
+            String pat = rule.substring(0, eq).trim().toLowerCase();
+            String prof = rule.substring(eq + 1).trim();
+            if (pat.isEmpty() || prof.isEmpty()) continue;
+            String regex = pat.replace(".", "\\.").replace("*", ".*");
+            try {
+                if (cleanIp.matches(regex)) return prof;
+            } catch (Exception ignored) {}
+        }
+        return null;
     }
 
     private JsonObject captureCurrentProfileSnapshot() {

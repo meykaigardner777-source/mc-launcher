@@ -400,6 +400,7 @@ public final class DioramaEngine {
                 || lightMode != lastLightMode || cutawayY != lastCutawayY || texW != lastRenderW || texH != lastRenderH;
 
         boolean animRefresh = (now - lastRenderMs >= 95L);
+        if ((camChanged && (now - lastRenderMs >= 16L)) || animRefresh) {
             dirtyFlag = false;
             lastTx = targetX; lastTy = targetY; lastTz = targetZ;
             lastYaw = yawDeg; lastPitch = pitchDeg; lastDist = distance;
@@ -643,6 +644,7 @@ public final class DioramaEngine {
         final float fFogStart = fogStart, fFogSpan = Math.max(16.0F, fogEnd - fogStart);
         final int fogR = (skyHor >> 16) & 0xFF, fogG = (skyHor >> 8) & 0xFF, fogB = skyHor & 0xFF;
         final int strips = Math.max(4, Math.min(16, Runtime.getRuntime().availableProcessors() * 2));
+        final float animTime = (System.currentTimeMillis() % 100000L) / 1000.0F;
 
         IntStream.range(0, strips).parallel().forEach(s -> {
             int yStart = (s * rh) / strips, yEnd = ((s + 1) * rh) / strips;

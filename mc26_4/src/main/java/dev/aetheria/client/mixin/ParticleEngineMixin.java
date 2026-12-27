@@ -70,7 +70,7 @@ public class ParticleEngineMixin {
                 double yr = Math.toRadians(cam.yRot()), pr = Math.toRadians(cam.xRot());
                 double cosP = Math.cos(pr);
                 double fx = -Math.sin(yr) * cosP, fy = -Math.sin(pr), fz = Math.cos(yr) * cosP;
-                +
+                if (dx * fx + dy * fy + dz * fz < -2.0) {
                     cir.setReturnValue(null);
                 }
             }
