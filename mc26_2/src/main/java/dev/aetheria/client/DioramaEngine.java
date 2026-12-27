@@ -348,7 +348,7 @@ public final class DioramaEngine {
         m[mi] = mat; m[mi + 1] = face; m[mi + 2] = tint; m[mi + 3] = extra;
     }
 
-        private static void ensureTex(Minecraft mc, int guiW, int guiH) {
+            private static void ensureTex(Minecraft mc, int guiW, int guiH) {
         if (mc == null) return;
         int fbW = mc.getWindow() != null ? mc.getWindow().getWidth() : guiW;
         int fbH = mc.getWindow() != null ? mc.getWindow().getHeight() : guiH;
@@ -359,6 +359,16 @@ public final class DioramaEngine {
         colorBuf = new int[w * h];
         depthBuf = new float[w * h];
         dirtyFlag = true;
+    }
+
+    private static void uploadColorBuf(Minecraft mc) {
+        try (NativeImage ni = new NativeImage(NativeImage.Format.RGBA, texW, texH, true)) {
+            for (int py = 0; py < texH; py++) {
+                int row = py * texW;
+                for (int px = 0; px < texW; px++) ni.setPixel(px, py, colorBuf[row + px]);
+            }
+            dioramaRes = AetheriaTextures.replace(mc, TEX_ID, "aetheria_diorama_3d_hq", ni, false, dioramaRes);
+        }
     }
 
     private static void uploadColorBuf(Minecraft mc) {

@@ -4,13 +4,11 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import dev.aetheria.client.ResourcePackHelper;
 import dev.aetheria.client.common.ClientConfig;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.item.ItemStackRenderState;
+import net.minecraft.client.renderer.state.level.FirstPersonHandsAndItemsRenderState;
+import net.minecraft.client.renderer.state.level.PlayerRenderState;
 import net.minecraft.world.InteractionHand;
-import net.minecraft.world.entity.HumanoidArm;
-import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import org.spongepowered.asm.mixin.Mixin;
@@ -29,11 +27,12 @@ public class ItemInHandRendererMixin {
     @Unique private static boolean aetheria$initAngles = false;
 
     @Unique
-    private static void aetheria$applyTransform(PoseStack ps, boolean isMain, ItemStack stack, boolean isBlocking) {
+    private static void aetheria$applyTransform(PoseStack ps, boolean isMain) {
         ClientConfig cfg = ClientConfig.get();
+        Minecraft mc = Minecraft.getInstance();
+
         if (cfg.getBool("amb_enabled", true) && cfg.getBool("amb_hand_physics", true)) {
             long nowNs = System.nanoTime();
-            Minecraft mc = Minecraft.getInstance();
             if (mc != null && mc.player != null) {
                 float curYaw = mc.player.getYRot();
                 float curPitch = mc.player.getXRot();
@@ -64,6 +63,7 @@ public class ItemInHandRendererMixin {
             double by = Math.sin(t * 0.0024) * 0.0060;
             ps.translate((isMain ? bx : -bx) + aetheria$swayX, by + aetheria$swayY, 0.0);
         }
+
         if (cfg.getBool("vm_enabled", false)) {
             double vx = cfg.getDouble(isMain ? "vm_main_x" : "vm_off_x", 0.0);
             double vy = cfg.getDouble(isMain ? "vm_main_y" : "vm_off_y", 0.0);
@@ -76,6 +76,12 @@ public class ItemInHandRendererMixin {
                 ps.scale(vs, vs, vs);
             }
         }
+
+        ItemStack stack = (mc != null && mc.player != null)
+            ? (isMain ? mc.player.getMainHandItem() : mc.player.getOffhandItem())
+            : ItemStack.EMPTY;
+        boolean isBlocking = mc != null && mc.player != null && mc.player.isBlocking();
+
         if (stack != null && !stack.isEmpty()) {
             if (stack.is(Items.SHIELD) && cfg.getBool("pvp_low_shield", false)
                     && (cfg.getBool("pvp_low_shield_override_rp", true) || !ResourcePackHelper.hasCustomShield())) {
@@ -93,32 +99,25 @@ public class ItemInHandRendererMixin {
         }
     }
 
-    @Inject(method = "submitArmWithItem(Lnet/minecraft/client/player/AbstractClientPlayer;FFLnet/minecraft/world/InteractionHand;FLnet/minecraft/world/item/ItemStack;FLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;I)V", at = @At("HEAD"), require = 0)
-    private void aetheria$armPre(AbstractClientPlayer player, float partialTicks, float pitch, InteractionHand hand, float swingProgress, ItemStack stack, float equipProgress, PoseStack ps, SubmitNodeCollector collector, int light, CallbackInfo ci) {
+    @Inject(method = "submitArmWithItem(Lnet/minecraft/client/renderer/state/level/PlayerRenderState;Lnet/minecraft/client/renderer/state/level/FirstPersonHandsAndItemsRenderState;FFLnet/minecraft/world/InteractionHand;FLnet/minecraft/client/renderer/item/ItemStackRenderState;FLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;I)V", at = @At("HEAD"), require = 0)
+    private void aetheria$armStatePre(PlayerRenderState playerState, FirstPersonHandsAndItemsRenderState state, float partialTicks, float xRot, InteractionHand hand, float swingProgress, ItemStackRenderState itemState, float equipProgress, PoseStack ps, SubmitNodeCollector collector, int light, CallbackInfo ci) {
         ps.pushPose();
-        if (stack == null || stack.isEmpty()) {
-            aetheria$applyTransform(ps, hand == InteractionHand.MAIN_HAND, stack, player.isBlocking());
-        }
+        aetheria$applyTransform(ps, hand == InteractionHand.MAIN_HAND);
     }
 
-    @Inject(method = "submitArmWithItem(Lnet/minecraft/client/player/AbstractClientPlayer;FFLnet/minecraft/world/InteractionHand;FLnet/minecraft/world/item/ItemStack;FLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;I)V", at = @At("RETURN"), require = 0)
-    private void aetheria$armPost(AbstractClientPlayer player, float partialTicks, float pitch, InteractionHand hand, float swingProgress, ItemStack stack, float equipProgress, PoseStack ps, SubmitNodeCollector collector, int light, CallbackInfo ci) {
+    @Inject(method = "submitArmWithItem(Lnet/minecraft/client/renderer/state/level/PlayerRenderState;Lnet/minecraft/client/renderer/state/level/FirstPersonHandsAndItemsRenderState;FFLnet/minecraft/world/InteractionHand;FLnet/minecraft/client/renderer/item/ItemStackRenderState;FLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;I)V", at = @At("RETURN"), require = 0)
+    private void aetheria$armStatePost(PlayerRenderState playerState, FirstPersonHandsAndItemsRenderState state, float partialTicks, float xRot, InteractionHand hand, float swingProgress, ItemStackRenderState itemState, float equipProgress, PoseStack ps, SubmitNodeCollector collector, int light, CallbackInfo ci) {
         ps.popPose();
     }
 
-    @Inject(method = "submitItem(Lnet/minecraft/world/entity/LivingEntity;Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/item/ItemDisplayContext;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;I)V", at = @At("HEAD"), require = 0)
-    private void aetheria$itemPre(LivingEntity entity, ItemStack stack, ItemDisplayContext ctx, PoseStack ps, SubmitNodeCollector collector, int light, CallbackInfo ci) {
+    @Inject(method = "submitArmWithItem(Lnet/minecraft/client/renderer/state/level/PlayerRenderState;Lnet/minecraft/client/renderer/state/level/FirstPersonHandsAndItemsRenderState;FFLnet/minecraft/world/InteractionHand;FLnet/minecraft/world/item/ItemStack;FLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;I)V", at = @At("HEAD"), require = 0)
+    private void aetheria$armStackPre(PlayerRenderState playerState, FirstPersonHandsAndItemsRenderState state, float partialTicks, float xRot, InteractionHand hand, float swingProgress, ItemStack stack, float equipProgress, PoseStack ps, SubmitNodeCollector collector, int light, CallbackInfo ci) {
         ps.pushPose();
-        Minecraft mc = Minecraft.getInstance();
-        if (mc != null && entity == mc.player && (ctx == ItemDisplayContext.FIRST_PERSON_RIGHT_HAND || ctx == ItemDisplayContext.FIRST_PERSON_LEFT_HAND)) {
-            boolean rightIsMain = !(entity instanceof Player p) || p.getMainArm() == HumanoidArm.RIGHT;
-            boolean isMain = (ctx == ItemDisplayContext.FIRST_PERSON_RIGHT_HAND) == rightIsMain;
-            aetheria$applyTransform(ps, isMain, stack, entity.isBlocking());
-        }
+        aetheria$applyTransform(ps, hand == InteractionHand.MAIN_HAND);
     }
 
-    @Inject(method = "submitItem(Lnet/minecraft/world/entity/LivingEntity;Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/item/ItemDisplayContext;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;I)V", at = @At("RETURN"), require = 0)
-    private void aetheria$itemPost(LivingEntity entity, ItemStack stack, ItemDisplayContext ctx, PoseStack ps, SubmitNodeCollector collector, int light, CallbackInfo ci) {
+    @Inject(method = "submitArmWithItem(Lnet/minecraft/client/renderer/state/level/PlayerRenderState;Lnet/minecraft/client/renderer/state/level/FirstPersonHandsAndItemsRenderState;FFLnet/minecraft/world/InteractionHand;FLnet/minecraft/world/item/ItemStack;FLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;I)V", at = @At("RETURN"), require = 0)
+    private void aetheria$armStackPost(PlayerRenderState playerState, FirstPersonHandsAndItemsRenderState state, float partialTicks, float xRot, InteractionHand hand, float swingProgress, ItemStack stack, float equipProgress, PoseStack ps, SubmitNodeCollector collector, int light, CallbackInfo ci) {
         ps.popPose();
     }
 }

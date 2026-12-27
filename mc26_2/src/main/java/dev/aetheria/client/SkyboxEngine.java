@@ -139,7 +139,7 @@ public final class SkyboxEngine {
         } catch (Throwable ignored) {}
     }
 
-        private static RenderPipeline buildSkyPipeline(String name, BlendFunction blend) {
+            private static RenderPipeline buildSkyPipeline(String name, BlendFunction blend) {
         return RenderPipeline.builder(RenderPipelines.GLOBALS_SNIPPET)
             .withLocation(Identifier.fromNamespaceAndPath("aetheria", "pipeline/" + name))
             .withBindGroupLayout(BindGroupLayouts.PROJECTION)
@@ -243,7 +243,7 @@ public final class SkyboxEngine {
         g.fill(p);
     }
 
-        private static GpuTextureView ensureCustomImage(Minecraft mc, String fileName) {
+            private static GpuTextureView ensureCustomImage(Minecraft mc, String fileName) {
         if (fileName == null || fileName.isEmpty()) return null;
         if (customImgRes != null && fileName.equals(loadedImgName)) return customImgRes.textureView();
         loadedImgName = fileName;
