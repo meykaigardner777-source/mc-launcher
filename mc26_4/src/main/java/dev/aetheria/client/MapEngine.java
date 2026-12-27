@@ -857,24 +857,138 @@ public final class MapEngine {
             SamplerContext ctx = SamplerContext.builder().build();
             if ("minecraft:overworld".equals(dim)) {
                 NoiseGeneratorSettings settings = noiseSettingsGetter.getOrThrow(NoiseGeneratorSettings.OVERWORLD).value();
-                RandomState rs = RandomState.create(noiseParams, seed, settings);
-                Climate.Sampler climate = rs.createClimateSampler(ctx);
                 HolderGetter<MultiNoiseBiomeSourceParameterList> pList = provider.lookupOrThrow(Registries.MULTI_NOISE_BIOME_SOURCE_PARAMETER_LIST);
-                var resolver = MultiNoiseBiomeSource.createFromPreset(pList.getOrThrow(MultiNoiseBiomeSourceParameterLists.OVERWORLD)).createResolver(climate);
+                BiomeSource biomeSource = MultiNoiseBiomeSource.createFromPreset(pList.getOrThrow(MultiNoiseBiomeSourceParameterLists.OVERWORLD));
+                RandomState rs = createRandomStateCompat(noiseParams, seed, settings, biomeSource);
+                if (rs == null) return null;
+                Climate.Sampler climate = rs.createClimateSampler(ctx);
+                var resolver = biomeSource.createResolver(climate);
                 return new SeedSampler(resolver::getNoiseBiome, climate, rs, settings.noiseRouter().finalDensity(), dim);
             } else if ("minecraft:the_nether".equals(dim)) {
                 NoiseGeneratorSettings settings = noiseSettingsGetter.getOrThrow(NoiseGeneratorSettings.NETHER).value();
-                RandomState rs = RandomState.create(noiseParams, seed, settings);
-                Climate.Sampler climate = rs.createClimateSampler(ctx);
                 HolderGetter<MultiNoiseBiomeSourceParameterList> pList = provider.lookupOrThrow(Registries.MULTI_NOISE_BIOME_SOURCE_PARAMETER_LIST);
-                var resolver = MultiNoiseBiomeSource.createFromPreset(pList.getOrThrow(MultiNoiseBiomeSourceParameterLists.NETHER)).createResolver(climate);
+                BiomeSource biomeSource = MultiNoiseBiomeSource.createFromPreset(pList.getOrThrow(MultiNoiseBiomeSourceParameterLists.NETHER));
+                RandomState rs = createRandomStateCompat(noiseParams, seed, settings, biomeSource);
+                if (rs == null) return null;
+                Climate.Sampler climate = rs.createClimateSampler(ctx);
+                var resolver = biomeSource.createResolver(climate);
                 return new SeedSampler(resolver::getNoiseBiome, climate, rs, settings.noiseRouter().finalDensity(), dim);
             } else if ("minecraft:the_end".equals(dim)) {
                 NoiseGeneratorSettings settings = noiseSettingsGetter.getOrThrow(NoiseGeneratorSettings.END).value();
-                RandomState rs = RandomState.create(noiseParams, seed, settings);
+                BiomeSource biomeSource = TheEndBiomeSource.create(provider.lookupOrThrow(Registries.BIOME));
+                RandomState rs = createRandomStateCompat(noiseParams, seed, settings, biomeSource);
+                if (rs == null) return null;
                 Climate.Sampler climate = rs.createClimateSampler(ctx);
-                var resolver = TheEndBiomeSource.create(provider.lookupOrThrow(Registries.BIOME)).createResolver(climate);
+                var resolver = biomeSource.createResolver(climate);
                 return new SeedSampler(resolver::getNoiseBiome, climate, rs, settings.noiseRouter().finalDensity(), dim);
+            }
+        } catch (Throwable ignored) {}
+        return null;
+    }
+
+    private static RandomState createRandomStateCompat(HolderGetter<NormalNoise> noiseParams, long seed, NoiseGeneratorSettings settings, BiomeSource biomeSource) {
+        int minY = settings.noiseSettings().minY();
+        int height = settings.noiseSettings().height();
+        int seaLevel = settings.seaLevel();
+        Object heightAccessor = null;
+        try {
+            Class<?> lhaCls = Class.forName("net.minecraft.world.level.LevelHeightAccessor");
+            heightAccessor = lhaCls.getMethod("create", int.class, int.class).invoke(null, Integer.valueOf(minY), Integer.valueOf(height));
+        } catch (Throwable ignored) {}
+
+        Object chunkGen = null;
+        try {
+            Class<?> nbcgCls = Class.forName("net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator");
+            for (java.lang.reflect.Constructor<?> c : nbcgCls.getConstructors()) {
+                Class<?>[] pt = c.getParameterTypes();
+                if (pt.length == 2 && pt[0].isAssignableFrom(biomeSource.getClass()) && pt[1] == Holder.class) {
+                    chunkGen = c.newInstance(biomeSource, Holder.direct(settings));
+                    break;
+                }
+            }
+        } catch (Throwable ignored) {}
+
+        List<java.lang.reflect.Method> candidates = new ArrayList<java.lang.reflect.Method>();
+        for (java.lang.reflect.Method m : RandomState.class.getDeclaredMethods()) {
+            if (java.lang.reflect.Modifier.isStatic(m.getModifiers()) && m.getReturnType() == RandomState.class) {
+                candidates.add(m);
+            }
+        }
+        candidates.sort((a, b) -> {
+            String na = a.getName(), nb = b.getName();
+            int sa = "createForTesting".equals(na) ? 0 : ("createForGenerator".equals(na) ? 1 : 2);
+            int sb = "createForTesting".equals(nb) ? 0 : ("createForGenerator".equals(nb) ? 1 : 2);
+            return Integer.compare(sa, sb);
+        });
+
+        for (java.lang.reflect.Method m : candidates) {
+            Object[] args = bindRandomStateArgs(m.getParameterTypes(), noiseParams, seed, settings, heightAccessor, chunkGen, minY, height, seaLevel);
+            if (args != null) {
+                try {
+                    m.setAccessible(true);
+                    Object r = m.invoke(null, args);
+                    if (r instanceof RandomState rs) return rs;
+                } catch (Throwable ignored) {}
+            }
+        }
+
+        for (java.lang.reflect.Constructor<?> c : RandomState.class.getDeclaredConstructors()) {
+            Object[] args = bindRandomStateArgs(c.getParameterTypes(), noiseParams, seed, settings, heightAccessor, chunkGen, minY, height, seaLevel);
+            if (args != null) {
+                try {
+                    c.setAccessible(true);
+                    return (RandomState) c.newInstance(args);
+                } catch (Throwable ignored) {}
+            }
+        }
+        return null;
+    }
+
+    private static Object[] bindRandomStateArgs(Class<?>[] pt, HolderGetter<NormalNoise> noiseParams, long seed, NoiseGeneratorSettings settings,
+                                                Object heightAccessor, Object chunkGen, int minY, int height, int seaLevel) {
+        Object[] args = new Object[pt.length];
+        for (int i = 0; i < pt.length; i++) {
+            Class<?> t = pt[i];
+            String n = t.getName();
+            if (HolderGetter.class.isAssignableFrom(t)) args[i] = noiseParams;
+            else if (t == long.class || t == Long.class) args[i] = Long.valueOf(seed);
+            else if (t == NoiseGeneratorSettings.class) args[i] = settings;
+            else if (t == Holder.class) args[i] = Holder.direct(settings);
+            else if (t == boolean.class || t == Boolean.class) args[i] = Boolean.valueOf(settings.useLegacyRandomSource());
+            else if (t == int.class || t == Integer.class) args[i] = Integer.valueOf(seaLevel);
+            else if (n.endsWith("NoiseRouter")) args[i] = settings.noiseRouter();
+            else if (n.endsWith("LevelHeightAccessor") && heightAccessor != null) args[i] = heightAccessor;
+            else if (n.endsWith("ChunkGenerator") && chunkGen != null) args[i] = chunkGen;
+            else if (n.contains("VerticalAnchor$Context")) {
+                Object ctxObj = buildVerticalAnchorContext(t, heightAccessor, minY, height, seaLevel);
+                if (ctxObj == null) return null;
+                args[i] = ctxObj;
+            } else {
+                return null;
+            }
+        }
+        return args;
+    }
+
+    private static Object buildVerticalAnchorContext(Class<?> ctxCls, Object heightAccessor, int minY, int height, int seaLevel) {
+        if (ctxCls.isInterface()) {
+            return java.lang.reflect.Proxy.newProxyInstance(ctxCls.getClassLoader(), new Class<?>[]{ctxCls}, (proxy, method, args) -> {
+                String mn = method.getName().toLowerCase();
+                if (mn.contains("min")) return Integer.valueOf(minY);
+                if (mn.contains("height") || mn.contains("depth")) return Integer.valueOf(height);
+                if (mn.contains("sea")) return Integer.valueOf(seaLevel);
+                return Integer.valueOf(0);
+            });
+        }
+        try {
+            for (java.lang.reflect.Constructor<?> c : ctxCls.getConstructors()) {
+                Class<?>[] pt = c.getParameterTypes();
+                if (pt.length == 2 && heightAccessor != null && pt[0].isAssignableFrom(heightAccessor.getClass()) && (pt[1] == int.class || pt[1] == Integer.class)) {
+                    return c.newInstance(heightAccessor, Integer.valueOf(seaLevel));
+                }
+                if (pt.length == 3 && (pt[0] == int.class || pt[0] == Integer.class) && (pt[1] == int.class || pt[1] == Integer.class) && (pt[2] == int.class || pt[2] == Integer.class)) {
+                    return c.newInstance(Integer.valueOf(minY), Integer.valueOf(height), Integer.valueOf(seaLevel));
+                }
             }
         } catch (Throwable ignored) {}
         return null;
