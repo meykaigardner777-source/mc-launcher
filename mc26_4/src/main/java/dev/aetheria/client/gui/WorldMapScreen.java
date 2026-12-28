@@ -19,6 +19,7 @@ public class WorldMapScreen extends Screen {
     public WorldMapScreen() { super(Component.literal("Aetheria Worldmap")); }
     @Override public boolean isInputCaptured() { return map.isCapturingInput(); }
     @Override public boolean isPauseScreen() { return false; }
+    @Override public void removed() { McBridge.syncTextInput(Minecraft.getInstance(), this, false); super.removed(); }
 
     private SharedWorldMap.Actions actions(Minecraft mc) {
         return new SharedWorldMap.Actions() {
@@ -30,6 +31,7 @@ public class WorldMapScreen extends Screen {
     @Override public void extractRenderState(GuiGraphicsExtractor g) {
         int mx = g.mouseX(), my = g.mouseY();
         Minecraft mc = Minecraft.getInstance();
+        McBridge.syncTextInput(mc, this, map.isCapturingInput());
         map.render(McBridge.draw(g, mc), McBridge.data(mc), this.width, this.height, mx, my);
     }
 
@@ -39,7 +41,7 @@ public class WorldMapScreen extends Screen {
                 : (event.button() == InputConstants.MOUSE_BUTTON_MIDDLE ? 2 : -1));
         if (btn >= 0) {
             Minecraft mc = Minecraft.getInstance();
-            if (map.mouseClicked(McBridge.draw(null, mc), McBridge.data(mc), this.width, this.height, event.x(), event.y(), btn, actions(mc))) return true;
+            boolean hit = map.mouseClicked(McBridge.draw(null, mc), McBridge.data(mc), this.width, this.height, event.x(), event.y(), btn, actions(mc)); McBridge.syncTextInput(mc, this, map.isCapturingInput()); if (hit) return true;
         }
         return super.mouseClicked(event, dbl);
     }

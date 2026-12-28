@@ -652,6 +652,34 @@ public final class McBridge {
         cLookEnt = mc.hitResult instanceof EntityHitResult ehr ? ehr.getEntity().getName().getString() : "None";
     }
 
+    private static boolean textInputStarted = false;
+    private static Object textInputOwner = null;
+
+    public static void syncTextInput(Minecraft mc, Object owner, boolean wantTextInput) {
+        if (mc == null) return;
+        if (wantTextInput == textInputStarted && (!wantTextInput || owner == textInputOwner)) return;
+        textInputStarted = wantTextInput;
+        textInputOwner = wantTextInput ? owner : null;
+        try {
+            if (owner instanceof net.minecraft.client.gui.components.events.GuiEventListener gel) {
+                try {
+                    mc.getClass().getMethod("onTextInputFocusChange", net.minecraft.client.gui.components.events.GuiEventListener.class, boolean.class)
+                        .invoke(mc, gel, Boolean.valueOf(wantTextInput));
+                } catch (Throwable ignored) {}
+            }
+            Object tim = mc.getClass().getMethod("textInputManager").invoke(mc);
+            if (tim != null) {
+                if (wantTextInput && owner != null) {
+                    try { tim.getClass().getMethod("startTextInput", Object.class).invoke(tim, owner); return; } catch (Throwable ignored) {}
+                    try { tim.getClass().getMethod("onTextInputFocusChange", Object.class, boolean.class).invoke(tim, owner, Boolean.TRUE); } catch (Throwable ignored) {}
+                } else {
+                    try { tim.getClass().getMethod("stopTextInput").invoke(tim); return; } catch (Throwable ignored) {}
+                    try { tim.getClass().getMethod("onTextInputFocusChange", Object.class, boolean.class).invoke(tim, owner, Boolean.FALSE); } catch (Throwable ignored) {}
+                }
+            }
+        } catch (Throwable ignored) {}
+    }
+
     public static UiBridge.UiDraw draw(GuiGraphicsExtractor gIn, Minecraft mcIn) {
         if (gIn != null && gIn != curDrawG) SCISSOR_STACK.clear();
         curDrawG = gIn;
@@ -992,7 +1020,25 @@ public final class McBridge {
             @Override public String currentUsername() { return mc.getUser() != null ? mc.getUser().getName() : "Player"; }
             @Override public String currentUuid() { return mc.getUser() != null && mc.getUser().getProfileId() != null ? mc.getUser().getProfileId().toString() : ""; }
             @Override public String[] onlinePlayerNames() { return getOnlinePlayerNames(mc); }
+            @Override public String currentAccessToken() {
+                try {
+                    User u = mc.getUser();
+                    if (u != null) {
+                        for (String m : new String[]{"getAccessToken", "accessToken"}) {
+                            try {
+                                Object tok = u.getClass().getMethod(m).invoke(u);
+                                if (tok instanceof String s && !s.isEmpty() && !"0".equals(s)) return s;
+                            } catch (Throwable ignored) {}
+                        }
+                    }
+                } catch (Throwable ignored) {}
+                return "";
+            }
             @Override public String currentAccountType() {
+                String tok = currentAccessToken();
+                if (tok != null && tok.length() > 16) return "msa";
+                ClientConfig.AccountEntry curAcc = ClientConfig.get().findAccount(ClientConfig.get().activeAccountId);
+                if (curAcc != null && curAcc.name != null && curAcc.name.equalsIgnoreCase(currentUsername()) && "msa".equalsIgnoreCase(curAcc.type)) return "msa";
                 try {
                     User u = mc.getUser();
                     if (u != null) {
@@ -1171,8 +1217,8 @@ public final class McBridge {
                             return true;
                         }
                         if (pt.length == 5 && pt[0] == String.class && pt[1] == UUID.class && pt[2] == String.class) {
-                            Object uType = resolveUserType(pt[4], isMsa);
-                            ((MinecraftAccessor) (Object) mc).aetheria$setUser((User) c.newInstance(clean, id, tok, Optional.empty(), uType));
+                            Object arg4 = (pt[4] == Optional.class) ? Optional.empty() : resolveUserType(pt[4], isMsa);
+                            ((MinecraftAccessor) (Object) mc).aetheria$setUser((User) c.newInstance(clean, id, tok, Optional.empty(), arg4));
                             return true;
                         }
                     }

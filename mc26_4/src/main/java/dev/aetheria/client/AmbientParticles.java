@@ -199,7 +199,7 @@ public final class AmbientParticles {
             this.hasPhysics = false;
             this.lifetime = 80 + this.random.nextInt(70);
             this.glowScale = glowScale;
-            this.baseSize = (0.035F + this.random.nextFloat() * 0.028F) * glowScale;
+            this.baseSize = (0.062F + this.random.nextFloat() * 0.042F) * glowScale;
             this.quadSize = this.baseSize;
 
             float du = sprite.getU1() - sprite.getU0();

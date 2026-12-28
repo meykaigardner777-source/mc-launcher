@@ -1,42 +1,47 @@
 package dev.aetheria.client.mixin;
 
 import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
 import com.mojang.renderpearl.api.commands.RenderPass;
 import dev.aetheria.client.SkyboxEngine;
 import dev.aetheria.client.common.ClientConfig;
 import net.minecraft.client.Camera;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.SkyRenderer;
 import net.minecraft.client.renderer.state.level.SkyRenderState;
 import net.minecraft.world.level.MoonPhase;
-import org.joml.Vector3fc;
 import org.joml.Vector4fc;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(SkyRenderer.class)
 public class SkyRendererMixin {
     @Inject(method = "extractRenderState", at = @At("TAIL"), require = 0)
     private void aetheria$extractCustomSky(ClientLevel level, float partialTick, Camera camera, SkyRenderState state, CallbackInfo ci) {
+        if (ClientConfig.get().getBool("sky_enabled", false)) {
+            SkyboxEngine.preload(Minecraft.getInstance());
+        }
         SkyboxEngine.onExtractSkyState(level, state);
     }
 
-    @ModifyVariable(method = "renderSkyDisc(Lcom/mojang/renderpearl/api/commands/RenderPass;Lorg/joml/Vector3fc;)V", at = @At("HEAD"), ordinal = 0, argsOnly = true, require = 0)
-    private Vector3fc aetheria$customSkyDiscColor(Vector3fc skyColor) {
-        return ClientConfig.get().getBool("sky_enabled", false) ? SkyboxEngine.currentZenithVec3fc() : skyColor;
+    @Inject(method = "render(Lcom/mojang/renderpearl/api/buffers/GpuBufferSlice;Lnet/minecraft/client/renderer/state/level/SkyRenderState;)V", at = @At("HEAD"), require = 0)
+    private void aetheria$forceCustomSkyState(GpuBufferSlice skyBuffer, SkyRenderState state, CallbackInfo ci) {
+        if (state != null && ClientConfig.get().getBool("sky_enabled", false)) {
+            state.skyColor = SkyboxEngine.currentZenithVec3fc();
+        }
     }
 
-    @Inject(method = "renderSkyDisc(Lcom/mojang/renderpearl/api/commands/RenderPass;Lorg/joml/Vector3fc;)V", at = @At("RETURN"), require = 0)
-    private void aetheria$horizonLayersOverworld(RenderPass renderPass, Vector3fc skyColor, CallbackInfo ci) {
-        SkyboxEngine.renderHorizonLayers(renderPass, false);
+    @Inject(method = "renderSunMoonAndStars(Lcom/mojang/renderpearl/api/commands/RenderPass;Lcom/mojang/blaze3d/vertex/PoseStack;FFFLnet/minecraft/world/level/MoonPhase;FF)V", at = @At("HEAD"), require = 0)
+    private void aetheria$horizonLayersOverworld(RenderPass renderPass, PoseStack poseStack, float sunAngle, float moonAngle, float starAngle, MoonPhase moonPhase, float starBrightness, float rainBrightness, CallbackInfo ci) {
+        SkyboxEngine.renderHorizonLayers(renderPass, poseStack, false);
     }
 
     @Inject(method = "renderEndSky(Lcom/mojang/renderpearl/api/commands/RenderPass;)V", at = @At("RETURN"), require = 0)
     private void aetheria$horizonAndStarsEnd(RenderPass renderPass, CallbackInfo ci) {
-        SkyboxEngine.renderHorizonLayers(renderPass, true);
+        SkyboxEngine.renderHorizonLayers(renderPass, null, true);
     }
 
     @Inject(method = "renderSunriseAndSunset(Lcom/mojang/renderpearl/api/commands/RenderPass;Lcom/mojang/blaze3d/vertex/PoseStack;FLorg/joml/Vector4fc;)V", at = @At("HEAD"), cancellable = true, require = 0)

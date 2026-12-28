@@ -155,6 +155,15 @@ public final class SkyboxEngine {
             .build();
     }
 
+    public static void preload(Minecraft mc) {
+        if (mc == null) return;
+        ensureAtlasAndPipelines(mc);
+        ClientConfig cfg = ClientConfig.get();
+        if (cfg.getBool("sky_img_enabled", false)) {
+            ensureCustomImage(mc, cfg.getString("sky_img_file", ""));
+        }
+    }
+
     private static synchronized void ensureAtlasAndPipelines(Minecraft mc) {
         if (initFailed || mc == null) return;
         try {
@@ -440,18 +449,19 @@ public final class SkyboxEngine {
         return -1;
     }
 
-    public static void renderHorizonLayers(RenderPass pass, boolean isEnd) {
+    public static void renderHorizonLayers(RenderPass pass, boolean isEnd) { renderHorizonLayers(pass, null, isEnd); }
+    public static void renderHorizonLayers(RenderPass pass, PoseStack poseStack, boolean isEnd) {
         Minecraft mc = Minecraft.getInstance();
         if (mc == null || mc.level == null) return;
         ClientConfig cfg = ClientConfig.get();
         if (!cfg.getBool("sky_enabled", false)) return;
-        ensureAtlasAndPipelines(mc);
         if (pass == null || initFailed || atlasRes == null || SKY_TRANSLUCENT == null) return;
 
         Matrix4f worldCamMat = new Matrix4f(RenderSystem.getModelViewMatrixCopy());
+        if (poseStack != null) worldCamMat.mul(poseStack.last().pose());
 
         if (cfg.getBool("sky_img_enabled", false)) {
-            GpuTextureView imgView = ensureCustomImage(mc, cfg.getString("sky_img_file", ""));
+            GpuTextureView imgView = customImgRes != null && cfg.getString("sky_img_file", "").equals(loadedImgName) ? customImgRes.textureView() : null;
             if (imgView != null) {
                 Matrix4f imgMat = new Matrix4f(worldCamMat);
                 float rotDeg = (float) ((System.currentTimeMillis() / 1000.0) * cfg.getDouble("sky_img_speed", 0.25) * 4.0);
@@ -494,6 +504,25 @@ public final class SkyboxEngine {
                         u0, 0.0F, u1, 1.0F, eTint);
                 }
                 addSkyQuadDouble(bb, -r, 90.0F, -r, r, 90.0F, -r, r, 90.0F, r, -r, 90.0F, r, u0, 0.0F, u1, 1.0F, eTint);
+                any = true;
+            }
+
+            // Draw full custom Zenith sky dome in Overworld
+            if (!isEnd) {
+                int zCol = 0xFF000000 | (curZenithRgb & 0x00FFFFFF);
+                float u0 = 0.0F, u1 = 1.0F / COLS;
+                float r = 99.0F;
+                int segs = 20;
+                for (int s = 0; s < segs; s++) {
+                    double a0 = (s / (double) segs) * Math.PI * 2.0, a1 = ((s + 1) / (double) segs) * Math.PI * 2.0;
+                    addSkyQuadDouble(bb,
+                        (float) Math.cos(a0) * r, -18.0F, (float) Math.sin(a0) * r,
+                        (float) Math.cos(a1) * r, -18.0F, (float) Math.sin(a1) * r,
+                        (float) Math.cos(a1) * r, 96.0F, (float) Math.sin(a1) * r,
+                        (float) Math.cos(a0) * r, 96.0F, (float) Math.sin(a0) * r,
+                        u0, 0.0F, u1, 1.0F, zCol);
+                }
+                addSkyQuadDouble(bb, -r, 96.0F, -r, r, 96.0F, -r, r, 96.0F, r, -r, 96.0F, r, u0, 0.0F, u1, 1.0F, zCol);
                 any = true;
             }
 

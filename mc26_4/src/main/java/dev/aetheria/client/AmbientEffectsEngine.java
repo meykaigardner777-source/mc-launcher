@@ -452,6 +452,18 @@ public final class AmbientEffectsEngine {
 
         scanFeatureSlice(mc, (int) Math.floor(px), (int) Math.floor(py), (int) Math.floor(pz));
 
+        // Direct rain splash fallback for 26.4
+        if (overworld && raining && cfg.getBool("amb_rain_splashes", true) && py >= 40) {
+            double spRate = Math.max(0.2, cfg.getDouble("amb_splash_density", 1.0) * intensity);
+            int hits = Math.max(1, (int) Math.round(3.0 * spRate));
+            for (int i = 0; i < hits; i++) {
+                double rx = px + (RNG.nextDouble() - 0.5) * 20.0;
+                double rz = pz + (RNG.nextDouble() - 0.5) * 20.0;
+                int topY = mc.level.getHeight(Heightmap.Types.MOTION_BLOCKING, (int) Math.floor(rx), (int) Math.floor(rz));
+                if (Math.abs(topY - py) <= 10) onRealRainImpact(mc, rx, topY + 0.02, rz);
+            }
+        }
+
         // 1. Falling Leaves & Twigs
         if (overworld && (cfg.getBool("amb_leaves", true) || cfg.getBool("amb_twigs", true))) {
             boolean doLeaves = cfg.getBool("amb_leaves", true);
@@ -873,17 +885,36 @@ public final class AmbientEffectsEngine {
         boolean overworld = "minecraft:overworld".equals(mc.level.dimension().identifier().toString());
         long tod = effectiveTimeOfDay(mc);
 
+        // 1a. Wind-Slanted 3D Rain Streaks (works reliably on MC 26.4)
+        if (overworld && mc.level.isRaining() && cfg.getBool("amb_rain_dir", true)) {
+            double rDens = Math.max(0.25, Math.min(3.0, cfg.getDouble("amb_rain_density", 1.0) * intensity));
+            double slant = cfg.getDouble("amb_rain_slant", 1.0);
+            int streakCount = Math.min(90, Math.max(14, (int) Math.round(34 * rDens)));
+            double tFall = (System.currentTimeMillis() % 10000L) / 1000.0;
+            double sxOff = windX * 0.55 * slant;
+            double szOff = windZ * 0.55 * slant;
+            for (int i = 0; i < streakCount; i++) {
+                double h1 = cloudHash2(i, 17, 91), h2 = cloudHash2(i, 43, 91), h3 = cloudHash2(i, 79, 91);
+                double rx = px + (h1 - 0.5) * 20.0;
+                double rz = pz + (h2 - 0.5) * 20.0;
+                int topY = mc.level.getHeight(Heightmap.Types.MOTION_BLOCKING, (int) Math.floor(rx), (int) Math.floor(rz));
+                double ry = py + 8.0 - (((tFall * (15.0 + h3 * 6.0) + h3 * 16.0) % 16.0));
+                if (ry < topY + 0.4) continue;
+                Gizmos.line(new Vec3(rx, ry, rz), new Vec3(rx + sxOff, ry - 1.15, rz + szOff), 0x8893C5FD, 1.3F);
+            }
+        }
+
         // 1. Upgraded 9-Ray Volumetric Tapered Sunbeams
         if (overworld && !mc.level.isRaining() && cfg.getBool("amb_god_rays", true)) {
             double theta = ((tod / 24000.0) - 0.25) * Math.PI * 2.0;
             double sunX = -Math.sin(theta), sunY = Math.cos(theta), sunZ = -0.18;
-            if (sunY > 0.02 && sunY < 0.72) {
+            if (sunY > 0.02 && sunY < 0.88) {
                 double invL = 1.0 / Math.sqrt(sunX * sunX + sunY * sunY + sunZ * sunZ);
                 sunX *= invL; sunY *= invL; sunZ *= invL;
                 int playerSkyTop = mc.level.getHeight(Heightmap.Types.MOTION_BLOCKING, (int) Math.floor(px), (int) Math.floor(pz));
                 if (py >= playerSkyTop - 6) {
-                    int aOut = Math.max(10, Math.min(68, (int) Math.round(30 * intensity)));
-                    int aCore = Math.max(14, Math.min(88, (int) Math.round(44 * intensity)));
+                    int aOut = Math.max(18, Math.min(92, (int) Math.round(48 * intensity)));
+                    int aCore = Math.max(24, Math.min(120, (int) Math.round(72 * intensity)));
                     int rayColOuter = (aOut << 24) | (sunX > 0 ? 0xFDE047 : 0xFB923C);
                     int rayColCore  = (aCore << 24) | (sunX > 0 ? 0xFEF08A : 0xFDBA74);
                     double perpX = -sunZ, perpZ = sunX;

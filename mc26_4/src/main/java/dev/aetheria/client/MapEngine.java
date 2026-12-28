@@ -779,7 +779,7 @@ public final class MapEngine {
             Class<?> vrCls = Class.forName("net.minecraft.data.registries.VanillaRegistries");
             Object res = vrCls.getMethod("createLookup").invoke(null);
             if (res instanceof HolderLookup.Provider p) { vanillaLookupCache = p; return p; }
-        } catch (Throwable ignored) {}
+        } catch (Throwable t) { System.err.println("[Aetheria MapEngine] VanillaRegistries.createLookup failed: " + t); }
         return null;
     }
 
@@ -895,7 +895,7 @@ public final class MapEngine {
         try {
             HolderGetter<NoiseGeneratorSettings> noiseSettingsGetter = provider.lookupOrThrow(Registries.NOISE_SETTINGS);
             HolderGetter<NormalNoise> noiseParams = provider.lookupOrThrow(Registries.NOISE);
-            SamplerContext ctx = SamplerContext.builder().build();
+            SamplerContext ctx = createSamplerContextCompat();
             if ("minecraft:overworld".equals(dim)) {
                 NoiseGeneratorSettings settings = noiseSettingsGetter.getOrThrow(NoiseGeneratorSettings.OVERWORLD).value();
                 HolderGetter<MultiNoiseBiomeSourceParameterList> pList = provider.lookupOrThrow(Registries.MULTI_NOISE_BIOME_SOURCE_PARAMETER_LIST);
@@ -931,6 +931,14 @@ public final class MapEngine {
     }
 
     private static volatile boolean rsErrLogged = false;
+
+    private static SamplerContext createSamplerContextCompat() {
+        try {
+            Object f = SamplerContext.class.getField("EMPTY_UNCACHED").get(null);
+            if (f instanceof SamplerContext sc) return sc;
+        } catch (Throwable ignored) {}
+        return SamplerContext.builder().build();
+    }
 
         private static DensityFunction resolveFinalDensity(RandomState rs, NoiseGeneratorSettings settings) {
         if (rs != null) {
@@ -1186,7 +1194,7 @@ public final class MapEngine {
 
     private static void queueSeedWorldViewport(Minecraft mc, double centerX, double centerZ, double blocksPerPx, int screenW, int screenH, String dim, long seed) {
         String key = seed + "|" + dim + "|" + screenW + "|" + screenH;
-        if (key.equals(queuedViewKey) && Math.abs(centerX - queuedViewCx) <= blocksPerPx * 3.0 && Math.abs(centerZ - queuedViewCz) <= blocksPerPx * 3.0
+        if (svReady && key.equals(queuedViewKey) && Math.abs(centerX - queuedViewCx) <= blocksPerPx * 3.0 && Math.abs(centerZ - queuedViewCz) <= blocksPerPx * 3.0
                 && Math.abs(blocksPerPx - queuedViewBpp) <= Math.max(0.01, queuedViewBpp * 0.04)) return;
         queuedViewKey = key; queuedViewCx = centerX; queuedViewCz = centerZ; queuedViewBpp = blocksPerPx;
 
@@ -1574,6 +1582,7 @@ public final class MapEngine {
         int neededChunkRad = Math.max(112, Math.min(360, (int) Math.ceil((Math.max(w, h) * blocksPerPx) / 32.0) + 24));
         boolean seedDirty = ClientState.consumeSeedDirty();
         boolean pannedFar = cachedSeedChunkX == Integer.MIN_VALUE || Math.abs((long) centerCx - (long) cachedSeedChunkX) >= 24L || Math.abs((long) centerCz - (long) cachedSeedChunkZ) >= 24L;
+        if (!ClientState.hasActiveSeed()) seedDirty = true;
         if (seedDirty || pannedFar) {
             if (seedDirty) { SEED_BIOME_CHUNKS.clear(); clearSeed3dEntries(); dioramaEpoch++; svReady = false; queuedViewKey = ""; }
             queueSeedStructureWorker(mc, centerCx, centerCz, dim, wKey, seedDirty || pannedFar, neededChunkRad);

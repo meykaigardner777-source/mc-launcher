@@ -30,6 +30,7 @@ public final class UiBridge {
         default boolean switchAccount(String username, String uuid) { return false; }
         default boolean switchAccount(String username, String uuid, String accessToken, String accountType) { return switchAccount(username, uuid); }
         default String currentAccountType() { return "offline"; }
+        default String currentAccessToken() { return ""; }
         default int liveFps() { return 0; }
         default String mcVersion() { return "26.4"; }
         default String lastServerIp() { return "Singleplayer"; }

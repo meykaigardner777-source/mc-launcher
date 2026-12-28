@@ -36,6 +36,7 @@ public class AetheriaControlsScreen extends Screen {
     }
     @Override public boolean isInputCaptured() { return searchFocused || listeningKey != null; }
     @Override public boolean isPauseScreen() { return true; }
+    @Override public void removed() { McBridge.syncTextInput(Minecraft.getInstance(), this, false); super.removed(); }
 
     @Override public void extractRenderState(GuiGraphicsExtractor g) {
         int mx = g.mouseX(), my = g.mouseY();
@@ -44,6 +45,7 @@ public class AetheriaControlsScreen extends Screen {
         frameDt = Math.min(0.05F, Math.max(0.001F, (now - lastFrameNs) / 1_000_000_000.0F));
         lastFrameNs = now;
         scrollPhys.step(frameDt, ClientConfig.get().cachedScrollPhysics && ClientConfig.get().cachedUiAnims);
+        McBridge.syncTextInput(mc, this, searchFocused);
         AetheriaScreenHelper.drawBackdrop(g, mc, this.width, this.height, mx, my);
         handleFrame(McBridge.draw(g, mc), mc, mx, my, false);
     }

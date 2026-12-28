@@ -1047,8 +1047,13 @@ public class ClientConfig {
         if (name == null || name.trim().isEmpty()) return null;
         String clean = name.trim();
         String normType = (type == null || type.isEmpty()) ? "offline" : type;
+        // Remove stale offline duplicate when upgrading an account to MSA
+        if ("msa".equalsIgnoreCase(normType)) {
+            accounts.removeIf(a -> clean.equalsIgnoreCase(a.name) && !"msa".equalsIgnoreCase(a.type));
+        }
         for (AccountEntry a : accounts) {
-            if (clean.equalsIgnoreCase(a.name) && normType.equalsIgnoreCase(a.type)) {
+            if (clean.equalsIgnoreCase(a.name) && ("msa".equalsIgnoreCase(a.type) || normType.equalsIgnoreCase(a.type))) {
+                if ("msa".equalsIgnoreCase(normType)) a.type = "msa";
                 if (uuid != null && !uuid.isEmpty()) a.uuid = uuid;
                 if (accessToken != null && !accessToken.isEmpty()) a.accessToken = accessToken;
                 if (refreshToken != null && !refreshToken.isEmpty()) a.refreshToken = refreshToken;

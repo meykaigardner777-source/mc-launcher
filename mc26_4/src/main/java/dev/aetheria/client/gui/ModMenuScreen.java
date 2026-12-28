@@ -19,7 +19,8 @@ public class ModMenuScreen extends Screen {
     public ModMenuScreen(String initialModId, String initialTab) { super(Component.literal("Aetheria Client")); this.menu = new SharedModMenu(initialModId, initialTab); }
     @Override public boolean isInputCaptured() { return menu.isCapturingInput(); }
     @Override public boolean isPauseScreen() { return false; }
-    @Override public void onClose() { ClientConfig.get().save(); super.onClose(); }
+    @Override public void removed() { McBridge.syncTextInput(Minecraft.getInstance(), this, false); super.removed(); }
+    @Override public void onClose() { McBridge.syncTextInput(Minecraft.getInstance(), this, false); ClientConfig.get().save(); super.onClose(); }
 
     @Override public void extractRenderState(GuiGraphicsExtractor g) {
         int mx = g.mouseX(), my = g.mouseY();
@@ -35,19 +36,20 @@ public class ModMenuScreen extends Screen {
                 Math.max(0.28, cfg.getDouble("title_bg_dim", 0.18)),
                 cfg.getString("title_panorama_preset", "vanilla"));
         }
+        McBridge.syncTextInput(mc, this, menu.isCapturingTextInput());
         menu.render(McBridge.draw(g, mc), this.width, this.height, mx, my);
     }
 
     @Override public boolean mouseClicked(MouseButtonEvent event, boolean dbl) {
         if (event.button() == InputConstants.MOUSE_BUTTON_LEFT) {
             Minecraft mc = Minecraft.getInstance();
-            if (menu.mouseClicked(McBridge.draw(null, mc), this.width, this.height, event.x(), event.y(), new SharedModMenu.Actions() {
+            boolean hit = menu.mouseClicked(McBridge.draw(null, mc), this.width, this.height, event.x(), event.y(), new SharedModMenu.Actions() {
                 @Override public void openHudEditor() { mc.gui.setScreen(new HudEditorScreen(ModMenuScreen.this)); }
                 @Override public void openTitleEditor() { mc.gui.setScreen(new AetheriaTitleScreen(true)); }
                 @Override public void openPauseEditor() { mc.gui.setScreen(new AetheriaPauseScreen(true)); }
                 @Override public void openWorldMap() { mc.gui.setScreen(new WorldMapScreen()); }
                 @Override public void closeMenu() { TitleBgEngine.triggerTransition(-12.0F, 8.0F); mc.gui.setScreen(null); }
-            })) return true;
+            }); McBridge.syncTextInput(mc, this, menu.isCapturingTextInput()); if (hit) return true;
         }
         return super.mouseClicked(event, dbl);
     }

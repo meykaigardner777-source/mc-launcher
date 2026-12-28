@@ -24,6 +24,7 @@ public class AetheriaServerListScreen extends Screen {
 
     @Override public boolean isInputCaptured() { return listUi.isInputFocused(); }
     @Override public boolean isPauseScreen() { return false; }
+    @Override public void removed() { McBridge.syncTextInput(Minecraft.getInstance(), this, false); super.removed(); }
 
     private SharedServerList.HostActions actions(Minecraft mc) {
         return new SharedServerList.HostActions() {
@@ -41,6 +42,7 @@ public class AetheriaServerListScreen extends Screen {
     @Override public void extractRenderState(GuiGraphicsExtractor g) {
         int mx = g.mouseX(), my = g.mouseY();
         Minecraft mc = Minecraft.getInstance();
+        McBridge.syncTextInput(mc, this, listUi.isInputFocused());
         listUi.render(McBridge.draw(g, mc), this.width, this.height, mx, my, actions(mc));
     }
 
@@ -48,7 +50,7 @@ public class AetheriaServerListScreen extends Screen {
         int btn = event.button() == InputConstants.MOUSE_BUTTON_LEFT ? 0 : -1;
         if (btn >= 0) {
             Minecraft mc = Minecraft.getInstance();
-            if (listUi.mouseClicked(McBridge.draw(null, mc), this.width, this.height, event.x(), event.y(), btn, actions(mc))) return true;
+            boolean hit = listUi.mouseClicked(McBridge.draw(null, mc), this.width, this.height, event.x(), event.y(), btn, actions(mc)); McBridge.syncTextInput(mc, this, listUi.isInputFocused()); if (hit) return true;
         }
         return super.mouseClicked(event, dbl);
     }

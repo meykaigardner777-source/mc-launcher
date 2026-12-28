@@ -531,6 +531,12 @@ public class SharedModMenu {
         };
     }
 
+    public boolean isCapturingTextInput() {
+        return cmdPalette.isOpen() || searchFocused || accountInputFocused || msaInputFocused
+            || waypointInputFocused || titleTextFocused || modTextInputFocused || !editingWpField.isEmpty()
+            || seedInputFocused || skinInputFocused || SharedChatFeatures.isShareModalOpen();
+    }
+
     public boolean isCapturingInput() {
         return cmdPalette.isOpen() || listeningKeyOptId != null || searchFocused || accountInputFocused || msaInputFocused
             || waypointInputFocused || titleTextFocused || modTextInputFocused || !editingWpField.isEmpty()
@@ -1679,7 +1685,7 @@ public class SharedModMenu {
             return true;
         }
         if (drawBtn(g, "acc_savecur", cx + cw - 78, cy + 9, 68, 20, Math.max(2, menuRad / 2), "Save Cur", 0xFF1E1E28, ClientState.UI_TEXT, false, mx, my, click)) {
-            cfg.addOrUpdateAccount(curName, curMsa ? "msa" : "offline", curMsa ? "Main" : "Alt", curUuid, "", "", 0L);
+            String curTok = g.currentAccessToken(); boolean realMsa = curMsa || (curTok != null && curTok.length() > 16); cfg.addOrUpdateAccount(curName, realMsa ? "msa" : "offline", realMsa ? "Main" : "Alt", curUuid, curTok, "", 0L);
             accStatusMsg = "Saved " + curName + ".";
             MicrosoftAuth.statusMsg = "Saved profile card: " + curName;
             return true;
@@ -1770,7 +1776,20 @@ public class SharedModMenu {
                     }
                     if (drawBtn(g, "ause_" + a.id, bx + 7, by + 95, btnW, 18, Math.max(2, menuRad / 2), inUse ? "Active" : "Use", inUse ? accent : 0xFF1E293B, inUse ? accentFg : ClientState.UI_TEXT, inUse, mx, my, click)) {
                         cfg.activeAccountId = a.id; cfg.save();
-                        g.switchAccount(a.name, a.uuid, a.accessToken, a.type);
+                        boolean sameOnlineUser = isMsa && a.name.equalsIgnoreCase(g.currentUsername()) && (a.accessToken == null || a.accessToken.isEmpty());
+                        if (!sameOnlineUser) {
+                            if (isMsa && (a.accessToken == null || a.accessToken.isEmpty())) {
+                                MicrosoftAuth.syncFromLauncher();
+                                if (a.accessToken == null || a.accessToken.isEmpty()) {
+                                    MicrosoftAuth.refreshOrVerifyAsync(a, uiHostBridge);
+                                    MicrosoftAuth.statusMsg = "Refreshing MSA session for " + a.name + "...";
+                                } else {
+                                    g.switchAccount(a.name, a.uuid, a.accessToken, a.type);
+                                }
+                            } else {
+                                g.switchAccount(a.name, a.uuid, a.accessToken, a.type);
+                            }
+                        }
                         if (a.skinFileB64 != null && !a.skinFileB64.isEmpty()) {
                             try { g.applyLiveSkinFromPng(a.name, Base64.getDecoder().decode(a.skinFileB64), a.skinSlim); } catch (Throwable ignored) {}
                         } else if (a.skinUsername != null && !a.skinUsername.isEmpty()) {
@@ -1813,7 +1832,20 @@ public class SharedModMenu {
         }
         if (drawBtn(g, "accs_use", cx + cw - 114, cy, 54, 20, Math.max(2, menuRad / 2), inUse ? "Active" : "Use", inUse ? accent : 0xFF1E293B, inUse ? accentFg : ClientState.UI_TEXT, inUse, mx, my, click)) {
             cfg.activeAccountId = a.id; cfg.save();
-            g.switchAccount(a.name, a.uuid, a.accessToken, a.type);
+            boolean sameOnlineUser = isMsa && a.name.equalsIgnoreCase(g.currentUsername()) && (a.accessToken == null || a.accessToken.isEmpty());
+                        if (!sameOnlineUser) {
+                            if (isMsa && (a.accessToken == null || a.accessToken.isEmpty())) {
+                                MicrosoftAuth.syncFromLauncher();
+                                if (a.accessToken == null || a.accessToken.isEmpty()) {
+                                    MicrosoftAuth.refreshOrVerifyAsync(a, uiHostBridge);
+                                    MicrosoftAuth.statusMsg = "Refreshing MSA session for " + a.name + "...";
+                                } else {
+                                    g.switchAccount(a.name, a.uuid, a.accessToken, a.type);
+                                }
+                            } else {
+                                g.switchAccount(a.name, a.uuid, a.accessToken, a.type);
+                            }
+                        }
             if (a.skinFileB64 != null && !a.skinFileB64.isEmpty()) {
                 try { g.applyLiveSkinFromPng(a.name, Base64.getDecoder().decode(a.skinFileB64), a.skinSlim); } catch (Throwable ignored) {}
             } else if (a.skinUsername != null && !a.skinUsername.isEmpty()) {

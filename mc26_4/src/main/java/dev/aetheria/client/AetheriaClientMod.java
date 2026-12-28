@@ -331,6 +331,7 @@ public class AetheriaClientMod implements ClientModInitializer {
                     }
                 }
             }
+            if (cfg.getBool("sky_enabled", false)) SkyboxEngine.preload(mc);
             MapEngine.tick(mc);
             AmbientEffectsEngine.tick(mc);
             if (!cfg.getBool("perf_unfocused_fps", true) || mc.isWindowActive()) McBridge.emitWorldGizmosFallback(mc);
