@@ -30,7 +30,7 @@ public class SharedModMenu {
     ));
 
     private static final Set<String> TWEAK_IDS = new HashSet<String>(Arrays.asList(
-        "ambient_fx", "block_break", "block_outline", "hitboxes", "hit_color", "totem_mod",
+        "ambient_fx", "custom_clouds", "quick_wheel", "block_break", "block_outline", "hitboxes", "hit_color", "totem_mod",
         "low_fire", "low_shield", "viewmodel", "particles", "world_env", "view_bobbing",
         "hurtcam", "fov_mod", "fullbright", "zoom", "freelook", "crosshair", "chat_mod", "low_hp_vignette"
     ));
@@ -41,6 +41,9 @@ public class SharedModMenu {
     private static void ensureMods() {
         if (initialized) return;
         initialized = true;
+        ALL_MODS.add(new ModEntry("quick_wheel", "Menu Wheel", "utility", "Radial quick-action wheel, keybind & 8 customizable slots"));
+        ALL_MODS.add(new ModEntry("custom_clouds", "3D Clouds", "visuals", "Multi-layered drifting 3D cumulus & cirrus cloud decks"));
+        ALL_MODS.add(new ModEntry("totem_mod", "Totem Tweaks", "pvp", "Small in-hand totem & custom totem pop particles"));
         ALL_MODS.add(new ModEntry("crosshair", "Crosshair", "utility", "Dynamic shapes, pixel editor & attack indicator"));
         ALL_MODS.add(new ModEntry("zoom", "Optical Zoom", "utility", "Scroll-wheel zoom, easing & Any-Key bind"));
         ALL_MODS.add(new ModEntry("freelook", "FreeLook 360", "utility", "Detached 360-degree camera & Any-Key bind"));
@@ -71,6 +74,8 @@ public class SharedModMenu {
     private static final String[] SKY_STAR_SHAPES = {"vanilla", "square", "diamond", "cross", "starburst", "circle", "mixed"};
     private static final String[] SKY_STAR_COL_MODES = {"white", "realistic", "custom", "chroma"};
     private static final String[] SKY_MOON_PHASES = {"vanilla", "full", "waning", "quarter", "crescent", "new"};
+    private static final String[] CLOUD_STYLES = {"realistic", "warm_gold", "cyber_aurora", "cotton_candy"};
+    private static final String[] WHEEL_ACTIONS = {"fullbright", "quick_wp", "worldmap", "cycle_prof", "light_overlay", "chunk_borders", "meteor", "mod_menu", "hud_editor", "waypoints", "skybox", "clouds", "togglesprint", "freelook", "hitboxes", "block_outline", "none"};
     private static final String[] WP_EDIT_STYLES = {"global", "lunar", "block", "dot", "beacon"};
     private static final String[] WP_DIMS = {"minecraft:overworld", "minecraft:the_nether", "minecraft:the_end"};
     private static final String[] WP_NAME_PRESETS = {"Base", "Home", "Portal", "Farm", "Raid", "End", "Stronghold", "Village"};
@@ -1168,8 +1173,9 @@ public class SharedModMenu {
 
         // Render Interactive 360° Sky Dome Preview
         g.drawGlassCard(x, y, w, h, menuRad, 0xFF0A0C14, ClientState.UI_BORDER);
-        if (!g.drawSkyboxPreview(x + 1, y + 1, w - 2, domeH - 1, skyPrevYaw, skyPrevPitch, skyPrevTicks, skyPrevEnd)) {
         g.enableScissor(x + 1, y + 1, x + w - 1, y + domeH);
+        try {
+        if (!g.drawSkyboxPreview(x + 1, y + 1, w - 2, domeH - 1, skyPrevYaw, skyPrevPitch, skyPrevTicks, skyPrevEnd)) {
 
         double sunRad = ((skyPrevTicks / 24000.0) - 0.25) * Math.PI * 2.0;
         double elev = Math.cos(sunRad);
@@ -1323,7 +1329,9 @@ public class SharedModMenu {
             g.fill(sx0, top, sx1, y + domeH, silCol);
         }
         }
-        g.disableScissor();
+        } finally {
+            g.disableScissor();
+        }
 
         // Preview overlay HUD & interactive controls
         String timeTag = skyPrevEnd ? "THE END VOID" : String.format("%02d:%02d", Integer.valueOf((skyPrevTicks / 1000 + 6) % 24), Integer.valueOf((skyPrevTicks % 1000) * 60 / 1000));
@@ -2563,6 +2571,8 @@ public class SharedModMenu {
         else if ("hitboxes".equals(editingModId)) buildHitboxRows(rows);
         else if ("block_break".equals(editingModId)) buildBlockBreakRows(rows);
         else if ("block_outline".equals(editingModId)) buildBlockOutlineRows(rows);
+        else if ("quick_wheel".equals(editingModId)) buildQuickWheelRows(rows);
+        else if ("custom_clouds".equals(editingModId)) buildCloudsRows(rows);
         else if ("ambient_fx".equals(editingModId)) buildAmbientFxRows(rows);
         else if ("world_env".equals(editingModId)) buildWorldEnvRows(rows);
         else if ("particles".equals(editingModId)) buildParticlesRows(rows);
@@ -2765,6 +2775,7 @@ public class SharedModMenu {
             rows.add(accordionRow("set_keys", "CLIENT & MODULE KEYBINDS"));
             if (!foldedAccordions.contains("set_keys")) {
                 rows.add(keybindRow("Menu Keybind", "Open Aetheria Client menu", "ctl_menu_key", "RSHIFT"));
+                rows.add(keybindRow("Menu Wheel Keybind", "Open radial quick-action menu wheel", "ctl_wheel_key", "V"));
                 rows.add(keybindRow("Waypoints Menu Keybind", "Open dedicated Waypoints manager", "ctl_waypoints_key", "B"));
                 rows.add(keybindRow("Quick Waypoint Here", "Instantly drop a waypoint at your XYZ", "ctl_quick_wp_key", "NONE"));
                 rows.add(keybindRow("Worldmap Keybind", "Open full-screen interactive Worldmap", "ctl_worldmap_key", "M"));
@@ -2979,7 +2990,7 @@ public class SharedModMenu {
         return new SettingRow() {
             @Override public int height() { return 24; }
             @Override public boolean renderOrHandle(UiBridge.UiDraw g, int x, int y, int w, int mx, int my, boolean click, int accent, int accentFg, int menuRad) {
-                String[][] tabs = {{"general","General"},{"nature","Nature"},{"weather","Weather"},{"wildlife","Wildlife"},{"water","Water"},{"player","Player"},{"dims","Dims"}};
+                String[][] tabs = {{"general","General"},{"clouds","Clouds"},{"nature","Nature"},{"weather","Weather"},{"wildlife","Wildlife"},{"water","Water"},{"player","Player"},{"dims","Dims"}};
                 return drawAnimatedTabStrip(g, "amb_tabs", tabs, ambientSubTab, x, y + 1, w, mx, my, click, accent, menuRad);
             }
         };
@@ -3003,9 +3014,44 @@ public class SharedModMenu {
         };
     }
 
+    private void buildQuickWheelRows(List<SettingRow> rows) {
+        rows.add(accordionRow("qw_main", "MENU WHEEL & KEYBIND"));
+        if (!foldedAccordions.contains("qw_main")) {
+            rows.add(boolRow("Enable Menu Wheel", "Enable the radial quick-action wheel in-game", "wheel_enabled", true));
+            rows.add(keybindRow("Menu Wheel Keybind", "Click and press ANY key to open the Menu Wheel", "ctl_wheel_key", "V"));
+            rows.add(boolRow("Tap-to-Toggle Mode", "OFF = Hold key & release on slice | ON = Tap key & click slice", "wheel_toggle_mode", false));
+            rows.add(sliderRow("Wheel Scale", "Overall size of the radial wheel (0.70x - 1.40x)", "wheel_scale", 0.70, 1.40, 0.05, false));
+            rows.add(sliderRow("Ring Radius", "Distance of slices from center (70px - 150px)", "wheel_radius", 70, 150, 4, true));
+            rows.add(sliderRow("Backdrop Dim", "Background darkness while wheel is open (0% - 85%)", "wheel_dim", 0.0, 0.85, 0.05, false));
+            rows.add(boolRow("Show Status Dots", "Show green/gray ON/OFF dot on toggle slices", "wheel_show_toggles", true));
+        }
+        rows.add(accordionRow("qw_slots", "CUSTOMIZE 8 WHEEL SLICES"));
+        if (!foldedAccordions.contains("qw_slots")) {
+            String[] slotDirs = {"Slot 1 (Top)", "Slot 2 (Top-Right)", "Slot 3 (Right)", "Slot 4 (Bot-Right)", "Slot 5 (Bottom)", "Slot 6 (Bot-Left)", "Slot 7 (Left)", "Slot 8 (Top-Left)"};
+            for (int i = 0; i < 8; i++) {
+                rows.add(cycleRow(slotDirs[i], "Action bound to " + slotDirs[i], "wheel_slot_" + i, WHEEL_ACTIONS));
+            }
+        }
+    }
+
+    private void buildCloudsRows(List<SettingRow> rows) {
+        rows.add(boolRow("Enable 3D Volumetric Clouds", "Render layered drifting 3D cloud decks across the sky", "amb_clouds_enabled", true));
+        rows.add(boolRow("Hide Vanilla Flat Clouds", "Hide default Minecraft clouds while 3D clouds are active", "amb_cloud_hide_vanilla", true));
+        rows.add(cycleRow("Cloud Color Theme", "Realistic (Day/Sunset/Night/Storm), Warm Gold, Cyber Aurora, or Cotton Candy", "amb_cloud_style", CLOUD_STYLES));
+        rows.add(sliderRow("Cloud Layers", "Number of stacked cloud decks (1 - 5)", "amb_cloud_layers", 1, 5, 1, true));
+        rows.add(sliderRow("Base Altitude (Y)", "Height of lowest cloud layer (Y 96 - 240)", "amb_cloud_base_y", 96, 240, 4, true));
+        rows.add(sliderRow("Layer Spacing", "Vertical gap between cloud decks (10 - 48 blocks)", "amb_cloud_spacing", 10, 48, 2, true));
+        rows.add(sliderRow("Cloud Size Scale", "Horizontal size of cloud banks (0.5x - 2.5x)", "amb_cloud_scale", 0.50, 2.50, 0.10, false));
+        rows.add(sliderRow("Cloud Thickness", "Vertical thickness of cloud formations (1.5 - 10.0)", "amb_cloud_thickness", 1.5, 10.0, 0.5, false));
+        rows.add(sliderRow("Cloud Opacity", "Cloud density & visibility (20% - 100%)", "amb_cloud_opacity", 0.20, 1.00, 0.05, false));
+        rows.add(sliderRow("Cloud Drift Speed", "Wind-driven movement multiplier (0.0x - 3.0x)", "amb_cloud_speed", 0.0, 3.0, 0.10, false));
+    }
+
     private void buildAmbientFxRows(List<SettingRow> rows) {
         rows.add(ambientTabsRow());
-        if ("nature".equals(ambientSubTab)) {
+        if ("clouds".equals(ambientSubTab)) {
+            buildCloudsRows(rows);
+        } else if ("nature".equals(ambientSubTab)) {
             rows.add(boolRow("Fluttering Tree Leaves", "Biome-tinted falling leaves from real trees", "amb_leaves", true));
             rows.add(sliderRow("Leaf Spawn Density", "Rate of falling leaves (0.25x - 4.0x)", "amb_leaf_density", 0.25, 4.0, 0.25, false));
             rows.add(sliderRow("Leaf Size Scale", "Visual size of falling leaves (0.5x - 2.0x)", "amb_leaf_size", 0.5, 2.0, 0.1, false));
@@ -3797,6 +3843,14 @@ public class SharedModMenu {
             else if ("sky_img_tilt".equals(key)) def = 0.0;
             return cfg.getDouble(key, def);
         }
+        if ("wheel_scale".equals(key)) return cfg.getDouble("wheel_scale", 1.0);
+        if ("wheel_radius".equals(key)) return cfg.getDouble("wheel_radius", 106.0);
+        if ("wheel_dim".equals(key)) return cfg.getDouble("wheel_dim", 0.45);
+        if ("amb_cloud_layers".equals(key)) return cfg.getDouble("amb_cloud_layers", 3.0);
+        if ("amb_cloud_base_y".equals(key)) return cfg.getDouble("amb_cloud_base_y", 148.0);
+        if ("amb_cloud_spacing".equals(key)) return cfg.getDouble("amb_cloud_spacing", 22.0);
+        if ("amb_cloud_thickness".equals(key)) return cfg.getDouble("amb_cloud_thickness", 4.0);
+        if ("amb_cloud_opacity".equals(key)) return cfg.getDouble("amb_cloud_opacity", 0.78);
         if (key.startsWith("amb_")) return cfg.getDouble(key, "amb_bird_count".equals(key) ? 14.0 : ("amb_leaf_density".equals(key) ? 1.2 : 1.0));
         if ("util_fullbright_level".equals(key)) return cfg.getDouble("util_fullbright_level", 12.0);
         if ("xhair_pixel_scale".equals(key)) return cfg.getDouble("pvp_xhair_pixel_scale", 1);
@@ -3873,8 +3927,8 @@ public class SharedModMenu {
         else if ("ui_menu_rounding".equals(key) || "ui_card_width".equals(key)) { optKey = key; optVal = Integer.valueOf((int) Math.round(snapped)); }
         else if ("ui_anim_speed".equals(key)) { optKey = key; optVal = Double.valueOf(Math.round(snapped * 10.0) / 10.0); }
         else if ("ui_scroll_blur_strength".equals(key) || "ui_menu_tint_strength".equals(key) || "ui_menu_backdrop_dim".equals(key) || "ui_menu_opacity".equals(key)) { optKey = key; optVal = Double.valueOf(Math.round(snapped * 100.0) / 100.0); }
-        else if ("amb_bird_count".equals(key)) { optKey = key; optVal = Integer.valueOf((int) Math.round(snapped)); }
-        else if (key.startsWith("sky_") || key.startsWith("amb_")) { optKey = key; optVal = Double.valueOf(Math.round(snapped * 100.0) / 100.0); }
+        else if ("wheel_radius".equals(key) || "amb_bird_count".equals(key) || "amb_cloud_layers".equals(key) || "amb_cloud_base_y".equals(key) || "amb_cloud_spacing".equals(key)) { optKey = key; optVal = Integer.valueOf((int) Math.round(snapped)); }
+        else if ("wheel_scale".equals(key) || "wheel_dim".equals(key) || key.startsWith("sky_") || key.startsWith("amb_")) { optKey = key; optVal = Double.valueOf(Math.round(snapped * 100.0) / 100.0); }
         else if ("util_fullbright_level".equals(key)) { optKey = key; optVal = Double.valueOf(Math.round(snapped * 10.0) / 10.0); }
         else if ("xhair_pixel_scale".equals(key)) { optKey = "pvp_xhair_pixel_scale"; optVal = Integer.valueOf((int) Math.round(snapped)); }
         else if ("xhair_size".equals(key)) { optKey = "pvp_xhair_size"; optVal = Integer.valueOf((int) Math.round(snapped)); }
@@ -3960,6 +4014,8 @@ public class SharedModMenu {
         if ("block_break".equals(id)) return cfg.getBool("bb_enabled", false);
         if ("block_outline".equals(id)) return cfg.getBool("bo_enabled", false);
         if ("skybox".equals(id)) return cfg.getBool("sky_enabled", false);
+        if ("custom_clouds".equals(id)) return cfg.getBool("amb_clouds_enabled", true);
+        if ("quick_wheel".equals(id)) return cfg.getBool("wheel_enabled", true);
         if ("ambient_fx".equals(id)) return cfg.getBool("amb_enabled", true);
         if ("world_env".equals(id)) return !"vanilla".equalsIgnoreCase(cfg.getString("vis_time_mode", "vanilla")) || !"vanilla".equalsIgnoreCase(cfg.getString("vis_weather_mode", "vanilla")) || cfg.getBool("vis_no_fog", false) || cfg.getBool("vis_clear_lava_water", false) || cfg.getBool("vis_no_pumpkin", false) || cfg.getBool("vis_no_spyglass", false) || cfg.getBool("vis_no_portal_overlay", false) || cfg.getBool("vis_no_vignette", false);
         if ("particles".equals(id)) return cfg.getDouble("part_crit_mult", 1.0) > 1.1 || cfg.getBool("part_hide_rain", false) || cfg.getBool("part_hide_portal", false) || cfg.getBool("part_hide_dust", false);
@@ -3984,6 +4040,8 @@ public class SharedModMenu {
         else if ("block_break".equals(id)) cfg.setOption("bb_enabled", Boolean.valueOf(!cfg.getBool("bb_enabled", false)));
         else if ("block_outline".equals(id)) cfg.setOption("bo_enabled", Boolean.valueOf(!cfg.getBool("bo_enabled", false)));
         else if ("skybox".equals(id)) cfg.setOption("sky_enabled", Boolean.valueOf(!cfg.getBool("sky_enabled", false)));
+        else if ("custom_clouds".equals(id)) cfg.setOption("amb_clouds_enabled", Boolean.valueOf(!cfg.getBool("amb_clouds_enabled", true)));
+        else if ("quick_wheel".equals(id)) cfg.setOption("wheel_enabled", Boolean.valueOf(!cfg.getBool("wheel_enabled", true)));
         else if ("ambient_fx".equals(id)) cfg.setOption("amb_enabled", Boolean.valueOf(!cfg.getBool("amb_enabled", true)));
         else if ("world_env".equals(id)) cfg.setOption("vis_no_fog", Boolean.valueOf(!cfg.getBool("vis_no_fog", false)));
         else if ("particles".equals(id)) cfg.setOption("part_crit_mult", Integer.valueOf(cfg.getDouble("part_crit_mult", 1.0) > 1.1 ? 1 : 2));

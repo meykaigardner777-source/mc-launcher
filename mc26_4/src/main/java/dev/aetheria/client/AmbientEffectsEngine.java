@@ -134,7 +134,30 @@ public final class AmbientEffectsEngine {
 
     private static final Random RNG = new Random();
     private static volatile float windX = 0.45F, windZ = 0.25F;
+    private static double cloudDriftX = 0.0, cloudDriftZ = 0.0;
     private static long lastFrameNs = System.nanoTime(), lastStormFlashMs = 0L;
+
+    private static double cloudHash2(int x, int z, int seed) {
+        int h = (x * 374761393) ^ (z * 668265263) ^ (seed * 83492791);
+        h = (h ^ (h >>> 13)) * 1274126177;
+        return ((h ^ (h >>> 16)) & 0x7FFFFFFF) / (double) 0x7FFFFFFF;
+    }
+
+    private static double cloudNoise2D(double x, double z, int seed) {
+        int ix = (int) Math.floor(x), iz = (int) Math.floor(z);
+        double fx = x - ix, fz = z - iz;
+        double ux = fx * fx * (3.0 - 2.0 * fx), uz = fz * fz * (3.0 - 2.0 * fz);
+        double a = cloudHash2(ix, iz, seed), b = cloudHash2(ix + 1, iz, seed);
+        double c = cloudHash2(ix, iz + 1, seed), d = cloudHash2(ix + 1, iz + 1, seed);
+        double ab = a + (b - a) * ux, cd = c + (d - c) * ux;
+        return ab + (cd - ab) * uz;
+    }
+
+    private static double cloudBankDensity(int cx, int cz, int layer) {
+        double n1 = cloudNoise2D(cx * 0.22 + layer * 7.3, cz * 0.22 - layer * 5.1, layer + 11);
+        double n2 = cloudNoise2D(cx * 0.48 - layer * 3.7, cz * 0.48 + layer * 9.4, layer + 53);
+        return n1 * 0.72 + n2 * 0.28;
+    }
     private static double prevPlayerX = 0, prevPlayerZ = 0, lastFootX = 0, lastFootZ = 0;
     private static boolean footSideLeft = true, wasInAir = false;
     private static int playerRippleTick = 0, breathTick = 0, tickCounter = 0;
@@ -906,8 +929,12 @@ public final class AmbientEffectsEngine {
             }
         }
 
-                // 1b. Custom Multi-Layered Volumetric 3D Clouds (sculpted cumulus + high cirrus + storm glow)
+        // 1b. Custom Multi-Layered 3D Clouds (incremental drift + culled-face shaded cloud banks)
         if (overworld && cfg.getBool("amb_clouds_enabled", true)) {
+            double cSpd = Math.max(0.0, cfg.getDouble("amb_cloud_speed", 1.0));
+            cloudDriftX += (1.15 + windX * 2.2) * cSpd * dt;
+            cloudDriftZ += (0.40 + windZ * 2.2) * cSpd * dt;
+
             boolean skipUnderground = (py < 45.0) && !mc.level.canSeeSky(mc.player.blockPosition());
             if (!skipUnderground) {
                 int layers = Math.max(1, Math.min(5, (int) Math.round(cfg.getDouble("amb_cloud_layers", 3.0))));
@@ -916,7 +943,6 @@ public final class AmbientEffectsEngine {
                 double cScale = Math.max(0.5, Math.min(2.5, cfg.getDouble("amb_cloud_scale", 1.0)));
                 double cThick = Math.max(1.0, Math.min(12.0, cfg.getDouble("amb_cloud_thickness", 4.0)));
                 double cOpac = Math.max(0.15, Math.min(1.0, cfg.getDouble("amb_cloud_opacity", 0.78)));
-                double cSpd = cfg.getDouble("amb_cloud_speed", 1.0);
                 String cStyle = cfg.getString("amb_cloud_style", "realistic");
 
                 double sunElev = Math.cos(((tod / 24000.0) - 0.25) * Math.PI * 2.0);
@@ -926,81 +952,82 @@ public final class AmbientEffectsEngine {
                 long sinceLightning = System.currentTimeMillis() - lastStormFlashMs;
                 boolean lightningLit = mc.level.isThundering() && sinceLightning >= 0 && sinceLightning < 190L;
 
-                int topRgb, botRgb;
+                int topRgb, sideRgb, botRgb;
                 if ("warm_gold".equalsIgnoreCase(cStyle)) {
-                    topRgb = 0xFEF08A; botRgb = 0xEA580C;
+                    topRgb = 0xFEF08A; sideRgb = 0xFDBA74; botRgb = 0xEA580C;
                 } else if ("cyber_aurora".equalsIgnoreCase(cStyle)) {
-                    topRgb = 0x67E8F9; botRgb = 0x7C3AED;
+                    topRgb = 0x67E8F9; sideRgb = 0x818CF8; botRgb = 0x7C3AED;
                 } else if ("cotton_candy".equalsIgnoreCase(cStyle)) {
-                    topRgb = 0xFBCFE8; botRgb = 0x93C5FD;
+                    topRgb = 0xFBCFE8; sideRgb = 0xC4B5FD; botRgb = 0x93C5FD;
                 } else if (storm) {
-                    topRgb = lightningLit ? 0xE0F2FE : 0x64748B;
-                    botRgb = lightningLit ? 0x93C5FD : 0x334155;
+                    topRgb = lightningLit ? 0xE0F2FE : 0x788597;
+                    sideRgb = lightningLit ? 0xBAE6FD : 0x5B6779;
+                    botRgb = lightningLit ? 0x93C5FD : 0x3E495A;
                 } else if (isSunset) {
-                    topRgb = 0xFDE68A; botRgb = 0xFB7185;
+                    topRgb = 0xFDE68A; sideRgb = 0xFCA5A5; botRgb = 0xFB7185;
                 } else if (isNightSky) {
-                    topRgb = 0x475569; botRgb = 0x1E293B;
+                    topRgb = 0x475569; sideRgb = 0x334155; botRgb = 0x1E293B;
                 } else {
-                    topRgb = 0xFFFFFF; botRgb = 0xCBD5E1;
+                    topRgb = 0xFFFFFF; sideRgb = 0xE2E8F0; botRgb = 0xCBD5E1;
                 }
 
-                double tNow = System.currentTimeMillis() / 1000.0;
                 for (int l = 0; l < layers; l++) {
                     double ly = baseY + l * spacing;
-                    if (Math.abs(ly - py) > 210.0) continue;
-                    double drift = tNow * cSpd * (1.0 + l * 0.58);
-                    double ox = windX * drift * 8.5 + l * 61.0;
-                    double oz = windZ * drift * 8.5 - l * 41.0;
-                    double cell = (28.0 + l * 6.0) * cScale;
-                    double maxR = cell * 4.6;
-                    int gpx = (int) Math.floor((px - ox) / cell);
-                    int gpz = (int) Math.floor((pz - oz) / cell);
+                    if (Math.abs(ly - py) > 220.0) continue;
                     boolean cirrus = l >= 3;
-                    double layerThick = cirrus ? Math.max(1.2, cThick * 0.45) : cThick;
-                    double layerOpac = cOpac * (cirrus ? 0.54 : (1.0 - l * 0.08));
+                    double ox = cloudDriftX * (1.0 + l * 0.45) + l * 73.0;
+                    double oz = cloudDriftZ * (1.0 + l * 0.45) - l * 51.0;
+                    double cellX = (cirrus ? 24.0 : 16.0) * cScale;
+                    double cellZ = (cirrus ? 14.0 : 16.0) * cScale;
+                    double thresh = cirrus ? 0.61 : 0.56;
+                    double layerThick = cirrus ? Math.max(1.1, cThick * 0.40) : cThick;
+                    double layerOpac = cOpac * (cirrus ? 0.58 : (1.0 - l * 0.08));
 
-                    for (int gz = -4; gz <= 4; gz++) {
-                        for (int gx = -4; gx <= 4; gx++) {
-                            int cx = gpx + gx, cz = gpz + gz;
-                            int h = (cx * 73856093) ^ (cz * 19349663) ^ (l * 83492791);
-                            h = (h ^ (h >>> 13)) * 1274126177;
-                            double rnd = ((h ^ (h >>> 16)) & 0x7FFFFFFF) / (double) 0x7FFFFFFF;
-                            if (rnd < (cirrus ? 0.68 : 0.62)) continue;
+                    int gpx = (int) Math.floor((px - ox) / cellX);
+                    int gpz = (int) Math.floor((pz - oz) / cellZ);
+                    int rad = cirrus ? 6 : 7;
+                    double maxR = Math.max(cellX, cellZ) * (rad + 0.4);
+                    int dimG = rad * 2 + 1;
+                    double[][] densGrid = new double[dimG][dimG];
+                    for (int gz = 0; gz < dimG; gz++) {
+                        for (int gx = 0; gx < dimG; gx++) {
+                            densGrid[gz][gx] = cloudBankDensity(gpx + gx - rad, gpz + gz - rad, l);
+                        }
+                    }
 
-                            double jx = (((h >> 4) & 31) / 31.0 - 0.5) * cell * 0.45;
-                            double jz = (((h >> 9) & 31) / 31.0 - 0.5) * cell * 0.45;
-                            double wx = (cx + 0.5) * cell + ox + jx;
-                            double wz = (cz + 0.5) * cell + oz + jz;
-                            double dist = Math.hypot(wx - px, wz - pz);
+                    for (int gz = 0; gz < dimG; gz++) {
+                        for (int gx = 0; gx < dimG; gx++) {
+                            double dVal = densGrid[gz][gx];
+                            if (dVal <= thresh) continue;
+
+                            int cx = gpx + gx - rad, cz = gpz + gz - rad;
+                            double x0 = cx * cellX + ox, x1 = x0 + cellX;
+                            double z0 = cz * cellZ + oz, z1 = z0 + cellZ;
+                            double dist = Math.hypot((x0 + x1) * 0.5 - px, (z0 + z1) * 0.5 - pz);
                             if (dist > maxR) continue;
 
-                            double fade = Math.max(0.0, Math.min(1.0, 1.0 - Math.max(0.0, dist - maxR * 0.60) / (maxR * 0.40)));
-                            int aMain = Math.max(8, Math.min(240, (int) Math.round(fade * layerOpac * 180.0)));
-                            int aBot = Math.max(6, Math.round(aMain * 0.86F));
-                            int aTop = Math.max(6, Math.round(aMain * 0.92F));
+                            double fade = Math.max(0.0, Math.min(1.0, 1.0 - Math.max(0.0, dist - maxR * 0.62) / (maxR * 0.38)));
+                            double puffNorm = Math.min(1.0, (dVal - thresh) / (1.0 - thresh));
+                            double y0 = ly;
+                            double y1 = ly + layerThick * (0.55 + 0.65 * puffNorm);
 
-                            double wMain = cell * (0.40 + (rnd - 0.6) * 0.55);
-                            double dMain = cell * (0.34 + ((h & 15) / 36.0));
-                            if (cirrus) {
-                                // Long wispy wind-streaked cirrus deck
-                                double stretch = 1.65;
-                                Gizmos.cuboid(new AABB(wx - wMain * stretch, ly, wz - dMain * 0.55, wx + wMain * stretch, ly + layerThick, wz + dMain * 0.55),
-                                        GizmoStyle.fill((aMain << 24) | topRgb));
-                            } else {
-                                // Main cumulus core
-                                Gizmos.cuboid(new AABB(wx - wMain, ly, wz - dMain, wx + wMain, ly + layerThick, wz + dMain),
-                                        GizmoStyle.fill((aMain << 24) | topRgb));
-                                // Shaded underbelly
-                                Gizmos.cuboid(new AABB(wx - wMain * 0.80, ly - layerThick * 0.36, wz - dMain * 0.80, wx + wMain * 0.80, ly, wz + dMain * 0.80),
-                                        GizmoStyle.fill((aBot << 24) | botRgb));
-                                // Two overlapping sculpted upper puffs for organic silhouette
-                                double p1x = wx + (((h >> 14) & 7) - 3.5) * 0.8;
-                                double p1z = wz + (((h >> 17) & 7) - 3.5) * 0.8;
-                                Gizmos.cuboid(new AABB(p1x - wMain * 0.62, ly + layerThick, p1z - dMain * 0.62, p1x + wMain * 0.62, ly + layerThick * 1.62, p1z + dMain * 0.62),
-                                        GizmoStyle.fill((aTop << 24) | topRgb));
-                                Gizmos.cuboid(new AABB(wx - wMain * 0.36, ly + layerThick * 1.50, wz - dMain * 0.36, wx + wMain * 0.36, ly + layerThick * 1.95, wz + dMain * 0.36),
-                                        GizmoStyle.fill((aTop << 24) | topRgb));
-                            }
+                            int a = Math.max(10, Math.min(242, (int) Math.round(fade * layerOpac * 205.0)));
+                            int topCol = (a << 24) | topRgb;
+                            int sideCol = (a << 24) | sideRgb;
+                            int botCol = (a << 24) | botRgb;
+
+                            Gizmos.rect(new Vec3(x0, y1, z1), new Vec3(x1, y1, z1), new Vec3(x1, y1, z0), new Vec3(x0, y1, z0), GizmoStyle.fill(topCol));
+                            Gizmos.rect(new Vec3(x0, y0, z0), new Vec3(x1, y0, z0), new Vec3(x1, y0, z1), new Vec3(x0, y0, z1), GizmoStyle.fill(botCol));
+
+                            boolean hasN = gz > 0 && densGrid[gz - 1][gx] > thresh;
+                            boolean hasS = gz < dimG - 1 && densGrid[gz + 1][gx] > thresh;
+                            boolean hasW = gx > 0 && densGrid[gz][gx - 1] > thresh;
+                            boolean hasE = gx < dimG - 1 && densGrid[gz][gx + 1] > thresh;
+
+                            if (!hasN) Gizmos.rect(new Vec3(x1, y0, z0), new Vec3(x0, y0, z0), new Vec3(x0, y1, z0), new Vec3(x1, y1, z0), GizmoStyle.fill(sideCol));
+                            if (!hasS) Gizmos.rect(new Vec3(x0, y0, z1), new Vec3(x1, y0, z1), new Vec3(x1, y1, z1), new Vec3(x0, y1, z1), GizmoStyle.fill(sideCol));
+                            if (!hasW) Gizmos.rect(new Vec3(x0, y0, z0), new Vec3(x0, y0, z1), new Vec3(x0, y1, z1), new Vec3(x0, y1, z0), GizmoStyle.fill(sideCol));
+                            if (!hasE) Gizmos.rect(new Vec3(x1, y0, z1), new Vec3(x1, y0, z0), new Vec3(x1, y1, z0), new Vec3(x1, y1, z1), GizmoStyle.fill(sideCol));
                         }
                     }
                 }

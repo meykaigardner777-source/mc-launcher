@@ -681,6 +681,20 @@ public class ClientConfig {
         setDefaultOpt("amb_cloud_opacity", Double.valueOf(0.78));
         setDefaultOpt("amb_cloud_speed", Double.valueOf(1.0));
         setDefaultOpt("amb_cloud_style", "realistic");
+        setDefaultOpt("wheel_enabled", Boolean.TRUE);
+        setDefaultOpt("wheel_toggle_mode", Boolean.FALSE);
+        setDefaultOpt("wheel_scale", Double.valueOf(1.0));
+        setDefaultOpt("wheel_radius", Integer.valueOf(106));
+        setDefaultOpt("wheel_dim", Double.valueOf(0.45));
+        setDefaultOpt("wheel_show_toggles", Boolean.TRUE);
+        setDefaultOpt("wheel_slot_0", "fullbright");
+        setDefaultOpt("wheel_slot_1", "quick_wp");
+        setDefaultOpt("wheel_slot_2", "worldmap");
+        setDefaultOpt("wheel_slot_3", "cycle_prof");
+        setDefaultOpt("wheel_slot_4", "light_overlay");
+        setDefaultOpt("wheel_slot_5", "chunk_borders");
+        setDefaultOpt("wheel_slot_6", "meteor");
+        setDefaultOpt("wheel_slot_7", "mod_menu");
     }
 
     private void add(String id, String label, String cat, String optId, boolean en, double x, double y, String anc, String desc) {

@@ -97,8 +97,8 @@ public class AetheriaClientMod implements ClientModInitializer {
         if (wpDown && !prevWpDown && mc.gui.screen() == null) mc.gui.setScreen(new ModMenuScreen(null, "waypoints"));
         prevWpDown = wpDown;
 
-                int wheelCode = ClientState.nameToGlfwKey(cfg.getString("ctl_wheel_key", "V"), InputConstants.KEY_V);
-        boolean wheelDown = mc.isWindowActive() && wheelCode > 0 && InputConstants.isKeyDown(wheelCode);
+        int wheelCode = ClientState.nameToGlfwKey(cfg.getString("ctl_wheel_key", "V"), InputConstants.KEY_V);
+        boolean wheelDown = mc.isWindowActive() && cfg.getBool("wheel_enabled", true) && wheelCode > 0 && InputConstants.isKeyDown(wheelCode);
         if (wheelDown && !prevWheelDown && mc.gui.screen() == null && mc.player != null) mc.gui.setScreen(new QuickWheelScreen(wheelCode));
         prevWheelDown = wheelDown;
 

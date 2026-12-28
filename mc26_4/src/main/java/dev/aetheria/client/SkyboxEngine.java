@@ -753,6 +753,9 @@ public final class SkyboxEngine {
     private static TextureResources prevTexRes = null;
     private static int[] prevPixels = new int[320 * 96];
     private static long lastPrevRenderMs = 0L;
+    private static float lastPrevYaw = Float.NaN, lastPrevPitch = Float.NaN;
+    private static int lastPrevTicks = -1;
+    private static boolean lastPrevEnd = false;
     private static int[] sunTexPixels = null, moonTexPixels = null;
     private static boolean celestialTexLoaded = false;
 
@@ -788,8 +791,10 @@ public final class SkyboxEngine {
         ensureCelestialPngs(mc);
         final int pw = 300, ph = 90;
         long now = System.currentTimeMillis();
-        if (prevTexRes == null || now - lastPrevRenderMs >= 22L) {
+        boolean camMoved = Math.abs(yawDeg - lastPrevYaw) > 0.1F || Math.abs(pitchDeg - lastPrevPitch) > 0.1F || ticks != lastPrevTicks || isEnd != lastPrevEnd;
+        if (prevTexRes == null || (camMoved && now - lastPrevRenderMs >= 25L) || now - lastPrevRenderMs >= 75L) {
             lastPrevRenderMs = now;
+            lastPrevYaw = yawDeg; lastPrevPitch = pitchDeg; lastPrevTicks = ticks; lastPrevEnd = isEnd;
             ClientConfig cfg = ClientConfig.get();
             double sunRad = ((ticks / 24000.0) - 0.25) * Math.PI * 2.0;
             double sunElev = Math.cos(sunRad);

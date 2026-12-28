@@ -25,49 +25,69 @@ public class QuickWheelScreen extends Screen {
 
     @Override public boolean isPauseScreen() { return false; }
 
+    private void toggleBool(String opt, String label, boolean def) {
+        ClientConfig c = ClientConfig.get();
+        boolean nv = !c.getBool(opt, def);
+        c.setOption(opt, Boolean.valueOf(nv));
+        ClientState.triggerToast(label + ": " + (nv ? "ON" : "OFF"));
+    }
+
     private SharedQuickWheel.Actions actions(Minecraft mc) {
         return new SharedQuickWheel.Actions() {
-            @Override public void toggleFullbright() {
-                ClientConfig c = ClientConfig.get();
-                boolean nv = !c.getBool("util_fullbright", false);
-                c.setOption("util_fullbright", Boolean.valueOf(nv));
-                ClientState.triggerToast("Fullbright: " + (nv ? "ON" : "OFF"));
-                mc.gui.setScreen(null);
-            }
-            @Override public void addQuickWaypoint() {
-                if (mc.player != null && mc.level != null) {
-                    int x = mc.player.blockPosition().getX(), y = mc.player.blockPosition().getY(), z = mc.player.blockPosition().getZ();
-                    ClientConfig.get().addWaypointAt("Quick WP #" + (ClientConfig.get().waypoints.size() + 1), x, y, z, mc.level.dimension().identifier().toString(), McBridge.data(mc).worldKey());
-                    ClientState.triggerToast("+ Waypoint saved (" + x + ", " + y + ", " + z + ")");
+            @Override public void executeAction(String actionId) {
+                if ("fullbright".equals(actionId)) {
+                    toggleBool("util_fullbright", "Fullbright", false);
+                    mc.gui.setScreen(null);
+                } else if ("quick_wp".equals(actionId)) {
+                    if (mc.player != null && mc.level != null) {
+                        int x = mc.player.blockPosition().getX(), y = mc.player.blockPosition().getY(), z = mc.player.blockPosition().getZ();
+                        ClientConfig.get().addWaypointAt("Quick WP #" + (ClientConfig.get().waypoints.size() + 1), x, y, z, mc.level.dimension().identifier().toString(), McBridge.data(mc).worldKey());
+                        ClientState.triggerToast("+ Waypoint saved (" + x + ", " + y + ", " + z + ")");
+                    }
+                    mc.gui.setScreen(null);
+                } else if ("worldmap".equals(actionId)) {
+                    mc.gui.setScreen(new WorldMapScreen());
+                } else if ("cycle_prof".equals(actionId)) {
+                    ClientConfig.get().cycleProfilePreset();
+                    ClientState.triggerToast("Profile: " + ClientConfig.get().activeProfile);
+                    mc.gui.setScreen(null);
+                } else if ("light_overlay".equals(actionId)) {
+                    toggleBool("vis_light_overlay", "Light Overlay", false);
+                    mc.gui.setScreen(null);
+                } else if ("chunk_borders".equals(actionId)) {
+                    toggleBool("vis_chunk_borders", "Chunk Borders", false);
+                    mc.gui.setScreen(null);
+                } else if ("meteor".equals(actionId)) {
+                    SkyboxEngine.spawnManualMeteor();
+                    ClientState.triggerToast("Meteor launched!");
+                    mc.gui.setScreen(null);
+                } else if ("mod_menu".equals(actionId)) {
+                    mc.gui.setScreen(new ModMenuScreen());
+                } else if ("hud_editor".equals(actionId)) {
+                    mc.gui.setScreen(new HudEditorScreen());
+                } else if ("waypoints".equals(actionId)) {
+                    mc.gui.setScreen(new ModMenuScreen(null, "waypoints"));
+                } else if ("skybox".equals(actionId)) {
+                    mc.gui.setScreen(new ModMenuScreen("skybox", "skybox"));
+                } else if ("clouds".equals(actionId)) {
+                    toggleBool("amb_clouds_enabled", "3D Clouds", true);
+                    mc.gui.setScreen(null);
+                } else if ("togglesprint".equals(actionId)) {
+                    toggleBool("pvp_togglesprint", "ToggleSprint", true);
+                    mc.gui.setScreen(null);
+                } else if ("freelook".equals(actionId)) {
+                    toggleBool("util_freelook", "FreeLook", true);
+                    mc.gui.setScreen(null);
+                } else if ("hitboxes".equals(actionId)) {
+                    toggleBool("hb_enabled", "Hitboxes", false);
+                    mc.gui.setScreen(null);
+                } else if ("block_outline".equals(actionId)) {
+                    toggleBool("bo_enabled", "Block Outline", false);
+                    mc.gui.setScreen(null);
+                } else {
+                    mc.gui.setScreen(null);
                 }
-                mc.gui.setScreen(null);
             }
-            @Override public void openWorldMap() { mc.gui.setScreen(new WorldMapScreen()); }
-            @Override public void cycleProfile() {
-                ClientConfig.get().cycleProfilePreset();
-                ClientState.triggerToast("Profile: " + ClientConfig.get().activeProfile);
-                mc.gui.setScreen(null);
-            }
-            @Override public void toggleLightOverlay() {
-                ClientConfig c = ClientConfig.get();
-                boolean nv = !c.getBool("vis_light_overlay", false);
-                c.setOption("vis_light_overlay", Boolean.valueOf(nv));
-                ClientState.triggerToast("Light Overlay: " + (nv ? "ON" : "OFF"));
-                mc.gui.setScreen(null);
-            }
-            @Override public void toggleChunkBorders() {
-                ClientConfig c = ClientConfig.get();
-                boolean nv = !c.getBool("vis_chunk_borders", false);
-                c.setOption("vis_chunk_borders", Boolean.valueOf(nv));
-                ClientState.triggerToast("Chunk Borders: " + (nv ? "ON" : "OFF"));
-                mc.gui.setScreen(null);
-            }
-            @Override public void launchMeteor() {
-                SkyboxEngine.spawnManualMeteor();
-                ClientState.triggerToast("Meteor launched!");
-                mc.gui.setScreen(null);
-            }
-            @Override public void openMenu() { mc.gui.setScreen(new ModMenuScreen()); }
             @Override public void close() { mc.gui.setScreen(null); }
         };
     }
@@ -79,7 +99,8 @@ public class QuickWheelScreen extends Screen {
             mc.gui.setScreen(null);
             return;
         }
-        if (!executed && wheelKeyCode > 0 && !InputConstants.isKeyDown(wheelKeyCode)) {
+        boolean toggleMode = ClientConfig.get().getBool("wheel_toggle_mode", false);
+        if (!toggleMode && !executed && wheelKeyCode > 0 && !InputConstants.isKeyDown(wheelKeyCode)) {
             executed = true;
             McBridge.draw(null, mc).playClickSound();
             wheel.executeHovered(actions(mc));
@@ -107,6 +128,11 @@ public class QuickWheelScreen extends Screen {
     @Override public boolean keyPressed(KeyEvent event) {
         Minecraft mc = Minecraft.getInstance();
         if (event.key() == InputConstants.KEY_ESCAPE) {
+            executed = true;
+            mc.gui.setScreen(null);
+            return true;
+        }
+        if (ClientConfig.get().getBool("wheel_toggle_mode", false) && wheelKeyCode > 0 && event.key() == wheelKeyCode) {
             executed = true;
             mc.gui.setScreen(null);
             return true;
