@@ -586,122 +586,6 @@ public class SharedModMenu {
         return renderAetheriaFrame(g, px, py, panelW, panelH, mx, my, click, actions, accent, accentFg, menuRad);
     }
 
-    private boolean renderUnusedClassicFrame(UiBridge.UiDraw g, int px, int py, int panelW, int panelH, int mx, int my, boolean click, Actions actions, int accent, int accentFg, int menuRad, String layout) {
-        ClientConfig cfg = ClientConfig.get();
-        int topH = 38;
-        if (!click) {
-            g.drawRoundedRect(px + 1, py + 1, panelW - 2, topH - 1, Math.max(0, menuRad - 1), ClientState.getThemeHeaderBg());
-            g.fill(px + 1, py + topH, px + panelW - 1, py + topH + 1, ClientState.UI_BORDER);
-            SharedAnimationEngine.drawBrandLogo(g, px + 9, py + 13, true, accent, ClientState.UI_TEXT);
-            g.drawRoundedRect(px + 78, py + 11, 42, 16, Math.max(2, menuRad / 2), ClientState.withAlpha(accent, 45));
-            g.text(cfg.activeProfile.toUpperCase(), px + 83, py + 15, accent, false);
-        }
-        int closeX = px + panelW - 26, closeY = py + 10;
-        boolean closeHov = mx >= closeX && mx <= closeX + 18 && my >= closeY && my <= closeY + 18;
-        if (!click) {
-            if (closeHov) hoveredTooltip = "Close Menu (ESC)";
-            int cBg = ClientState.lerpColor(0x00000000, ClientState.UI_DANGER, animHover("win_close", closeHov));
-            if ((cBg >>> 24) > 4) g.drawRoundedRect(closeX, closeY, 18, 18, Math.max(2, menuRad / 2), cBg);
-            g.drawVectorGlyph("glyph_cross", closeX + 9.0F, closeY + 9.0F, 8.0F, 0.0F, closeHov ? 0xFFFFFFFF : ClientState.UI_TEXT_MUTED);
-        } else if (closeHov) { g.playClickSound(); listeningKeyOptId = null; cfg.save(); if (actions != null) actions.closeMenu(); return true; }
-
-        int ehW = 58, ehX = closeX - ehW - 6;
-        if (drawBtn(g, "btn_edithud", ehX, py + 9, ehW, 20, Math.max(2, menuRad / 2), "Edit HUD", accent, accentFg, true, mx, my, click)) {
-            listeningKeyOptId = null; if (actions != null) actions.openHudEditor(); return true;
-        }
-        int layW = 48, layX = ehX - layW - 5;
-        if (drawBtn(g, "btn_lay", layX, py + 9, layW, 20, Math.max(2, menuRad / 2), layout.toUpperCase(), 0xFF1A1A22, ClientState.UI_TEXT_MUTED, false, mx, my, click)) {
-            int next = 0; for (int i = 0; i < MENU_LAYOUTS.length; i++) if (MENU_LAYOUTS[i].equalsIgnoreCase(layout)) next = (i + 1) % MENU_LAYOUTS.length;
-            cfg.setOption("ui_menu_layout", MENU_LAYOUTS[next]); return true;
-        }
-        String[][] cats = {{"all","HUDs"},{"tweaks","FX/Tweaks"},{"favorites","Fav"},{"pvp","PvP"},{"visuals","Vis"},{"world","World"},{"system","Sys"},{"waypoints","WP"},{"skybox","Sky"},{"title_screen","Home"},{"pause_screen","Pause"},{"accounts","Acc"},{"profiles","Prof"},{"ui_engine","Set"}};
-        int cx = px + 12, cy = py + topH + 8, cw = panelW - 24, ch = panelH - topH - 16;
-        if ("sidebar".equals(layout)) {
-            int maxCatW = 40;
-            for (String[] c : cats) maxCatW = Math.max(maxCatW, g.textWidth(c[1]));
-            int compactSW = 38, fullSW = Math.max(76, Math.min(96, 36 + maxCatW));
-            float eS = SharedAnimationEngine.easeOutCubic(sideExpandT);
-            int sideW = Math.round(compactSW + (fullSW - compactSW) * eS);
-            boolean sHov = mx >= px && mx <= px + sideW + 6 && my >= py + topH && my <= py + panelH;
-            int sTop = py + topH + 4, sBot = py + panelH - 4, sH = Math.max(20, sBot - sTop);
-            int totalSH = Math.max(0, cats.length * 24 - 4);
-            sideScrollPhys.setMaxScroll(Math.max(0, totalSH - sH));
-            lastSideX1 = px; lastSideY1 = py + topH; lastSideX2 = px + sideW + 6; lastSideY2 = py + panelH;
-            if (!click) {
-                float tgt = sHov ? 1.0F : 0.0F;
-                if (SharedAnimationEngine.animsEnabled()) {
-                    float rt = SharedAnimationEngine.isMinimal() ? 22.0F : 14.0F;
-                    sideExpandT += (tgt - sideExpandT) * Math.min(1.0F, frameDt * rt * SharedAnimationEngine.animSpeed());
-                    if (Math.abs(tgt - sideExpandT) < 0.004F) sideExpandT = tgt;
-                } else sideExpandT = tgt;
-                eS = SharedAnimationEngine.easeOutCubic(sideExpandT);
-                sideW = Math.round(compactSW + (fullSW - compactSW) * eS);
-            }
-            cx = px + compactSW + 14; cw = panelW - compactSW - 24;
-            int curSS = sideScrollPhys.posInt();
-            if (click && mx >= px && mx <= px + sideW + 4 && my >= sTop && my <= sBot) {
-                for (int i = 0; i < cats.length; i++) {
-                    int by = sTop + 4 + i * 24 - curSS;
-                    if (by + 20 >= sTop && by <= sBot && mx >= px + 6 && mx <= px + sideW && my >= by && my <= by + 20) {
-                        g.playClickSound();
-                        pageGlide.trigger(lastCatIdx, i); lastCatIdx = i;
-                        activeMenu = cats[i][0]; clearSubEdits(); resetScroll(); return true;
-                    }
-                }
-                return true;
-            }
-            boolean actRet = renderActiveContent(g, cx, cy, cw, ch, mx, my, click, accent, accentFg, menuRad, false);
-            if (!click) {
-                if (sideExpandT > 0.03F) g.fill(px + sideW + 2, py + topH + 1, px + sideW + 9, py + panelH - 2, ClientState.withAlpha(0xFF000000, Math.round(65.0F * eS)));
-                g.drawRoundedRect(px + 1, py + topH + 1, sideW + 1, panelH - topH - 2, Math.max(0, menuRad - 1), ClientState.getThemeSidebarBg());
-                g.fill(px + sideW + 1, py + topH + 1, px + sideW + 2, py + panelH - 1, ClientState.UI_BORDER);
-                float notchTgtY = -1.0F;
-                g.enableScissor(px + 1, sTop, px + sideW + 1, sBot);
-                try {
-                    sideTabBar.renderPillAndNotch(g, accent, Math.max(2, menuRad / 2));
-                    for (int i = 0; i < cats.length; i++) {
-                        int by = sTop + 4 + i * 24 - curSS;
-                        if (by + 20 < sTop || by > sBot) continue;
-                        boolean sel = editingModId == null && editingWaypointId == null && editingTitleWidgetId == null && editingPauseWidgetId == null && activeMenu.equals(cats[i][0]);
-                        if (sel) notchTgtY = by + 10.0F;
-                        if (sHov && my >= by && my <= by + 20) notchTgtY = by + 10.0F;
-                        drawSideItem(g, "sb_" + cats[i][0], getCategoryIcon(cats[i][0]), px + 6, by, sideW - 8, 20, Math.max(2, menuRad / 2), cats[i][1], sel, sideExpandT, accent, mx, my, false);
-                    }
-                    sideScrollPhys.drawThumb(g, px + sideW - 3, sTop, 2, sH, totalSH, 0x00000000, ClientState.withAlpha(accent, 140));
-                } finally { g.disableScissor(); }
-                stepAndDrawSideEdgeNotch(g, px + sideW, sTop + 10, sBot - 10, notchTgtY, sHov, accent);
-            }
-            return actRet;
-        } else {
-            if (!click) topNavTabBar.renderPillAndNotch(g, accent, Math.max(2, menuRad / 2));
-            int navX = px + 116, navRight = layX - 6;
-            for (int i = 0; i < cats.length; i++) {
-                String id = cats[i][0], lbl = cats[i][1];
-                boolean sel = (editingModId == null && editingWaypointId == null && editingTitleWidgetId == null && editingPauseWidgetId == null) && activeMenu.equals(id);
-                int exp = topNavTabBar.expandPixels("tn_" + id, sel, frameDt, 5);
-                int bw = g.textWidth(lbl) + 8 + exp;
-                if (navX + bw > navRight) break;
-                boolean hov = mx >= navX && mx <= navX + bw && my >= py + 9 && my <= py + 29;
-                if (!click) {
-                    if (sel) topNavTabBar.updateTarget("tn_" + id, navX, py + 9, bw, 20, frameDt);
-                    float ht = animHover("nav_" + id, hov);
-                    int bg = sel ? 0x00000000 : ClientState.lerpColor(0x00000000, 0x22FFFFFF, ht);
-                    int brd = sel ? 0x00000000 : ClientState.lerpColor(0x00000000, ClientState.UI_BORDER, ht);
-                    if ((bg >>> 24) > 4 || (brd >>> 24) > 4) g.drawGlassCard(navX, py + 9, bw, 20, Math.max(2, menuRad / 2), bg, brd);
-                    float nSc = hoverScale.scaleFor("tnav_" + id, hov, frameDt, 1.05F);
-                    boolean p = SharedAnimationEngine.HoverScaleHelper.push(g, navX + bw * 0.5F, py + 19.0F, nSc);
-                    try { g.text(lbl, navX + 4 + exp / 2, py + 15, sel || hov ? ClientState.UI_TEXT : ClientState.UI_TEXT_MUTED, false); }
-                    finally { SharedAnimationEngine.HoverScaleHelper.pop(g, p); }
-                } else if (hov) {
-                    g.playClickSound();
-                    pageGlide.trigger(lastCatIdx, i); lastCatIdx = i;
-                    activeMenu = id; clearSubEdits(); resetScroll(); return true;
-                }
-                navX += bw + 2;
-            }
-        }
-        return renderActiveContent(g, cx, cy, cw, ch, mx, my, click, accent, accentFg, menuRad, "palette".equals(layout));
-    }
 
     private String getCategoryIcon(String id) {
         if ("all".equals(id)) return "all";
@@ -2791,11 +2675,9 @@ public class SharedModMenu {
         } else {
             rows.add(accordionRow("set_theme", "THEME, SCALE & SCREENS"));
             if (!foldedAccordions.contains("set_theme")) {
-                rows.add(cycleRow("Menu Layout Mode", "Modern Sidebar, Topbar, Compact Sidebar, Grid, or Palette", "ui_menu_layout", MENU_LAYOUTS));
-                rows.add(cycleRow("Mod Menu Theme", "Midnight, Obsidian, Slate, Cyber, Sakura, Emerald, Crimson", "ui_theme", THEME_MODES));
+rows.add(cycleRow("Mod Menu Theme", "Midnight, Obsidian, Slate, Cyber, Sakura, Emerald, Crimson", "ui_theme", THEME_MODES));
                 rows.add(sliderRow("Mod Menu Scale", "Scale Mod Menu (0.70x - 1.45x)", "ui_menu_scale", 0.70, 1.45, 0.05, false));
-                rows.add(sliderRow("Inventory Scale", "Scale Inventory & Containers (0.60x - 1.40x)", "ui_inventory_scale", 0.60, 1.40, 0.05, false));
-                rows.add(boolRow("Clean Sans-Serif Font", "Smooth crisp non-Minecrafty font", "ui_clean_font", true));
+rows.add(boolRow("Clean Sans-Serif Font", "Smooth crisp non-Minecrafty font", "ui_clean_font", true));
                 rows.add(boolRow("World Backdrop Blur", "Gaussian blur behind Aetheria menus", "ui_menu_blur", true));
                 rows.add(boolRow("Custom Server List", "Animated server browser with mod & banner support", "ui_custom_servers", true));
                 rows.add(boolRow("Custom Loading Screens", "Aetheria connecting & chunk loading screens", "ui_custom_loading", true));

@@ -72,7 +72,7 @@ public abstract class ChatComponentMixin {
         if (cfg.getBool("nt_self_custom", false) || cfg.getBool("nt_nick_others", false)) {
             String[] online = McBridge.data(mc).onlinePlayerNames();
             net.minecraft.network.chat.MutableComponent rebuilt = Component.empty();
-            contents.visit((style, part) -> {
+            contents.visitUnbounded((style, part) -> {
                 String rep = ClientState.rewriteChatText(part, selfName, online);
                 rebuilt.append(Component.literal(rep).withStyle(style));
                 return java.util.Optional.empty();

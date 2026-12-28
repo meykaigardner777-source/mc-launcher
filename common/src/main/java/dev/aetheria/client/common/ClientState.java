@@ -629,6 +629,73 @@ public final class ClientState {
         }
         return new float[]{h, s, max};
     }
+    private static final Map<String, String> ANON_NAME_MAP = new LinkedHashMap<String, String>();
+    private static int anonNameCounter = 1;
+
+    public static synchronized void resetAnonNames() {
+        ANON_NAME_MAP.clear();
+        anonNameCounter = 1;
+    }
+
+    public static synchronized String resolveDisplayName(String realName, String selfRealName) {
+        if (realName == null || realName.isEmpty()) return "";
+        ClientConfig cfg = ClientConfig.get();
+        boolean isSelf = selfRealName != null && !selfRealName.isEmpty() && realName.equalsIgnoreCase(selfRealName);
+        if (isSelf) {
+            if (cfg.getBool("nt_self_custom", false)) {
+                String fake = cfg.getString("nt_self_fake_name", "").trim();
+                String pfx = cfg.getString("nt_self_prefix", "").trim();
+                String base = fake.isEmpty() ? realName : fake;
+                return pfx.isEmpty() ? base : (pfx + " " + base);
+            }
+            return realName;
+        }
+        if (cfg.getBool("nt_nick_others", false)) {
+            String key = realName.toLowerCase();
+            String num = ANON_NAME_MAP.get(key);
+            if (num == null) {
+                num = String.valueOf(anonNameCounter++);
+                ANON_NAME_MAP.put(key, num);
+            }
+            String pfx = cfg.getString("nt_others_fake_prefix", "Player").trim();
+            if (pfx.isEmpty()) pfx = "Player";
+            return pfx + " #" + num;
+        }
+        return realName;
+    }
+
+    public static String rewriteChatText(String text, String selfRealName, String[] onlineNames) {
+        if (text == null || text.isEmpty()) return text;
+        ClientConfig cfg = ClientConfig.get();
+        String out = text;
+        if (cfg.getBool("nt_self_custom", false) && selfRealName != null && !selfRealName.isEmpty()) {
+            String rep = resolveDisplayName(selfRealName, selfRealName);
+            if (!rep.equals(selfRealName)) {
+                out = Pattern.compile("(?i)(?<![\\w])" + Pattern.quote(selfRealName) + "(?![\\w])")
+                    .matcher(out).replaceAll(Matcher.quoteReplacement(rep));
+            }
+        }
+        if (cfg.getBool("nt_nick_others", false) && onlineNames != null) {
+            for (int i = 0; i < onlineNames.length; i++) {
+                String on = onlineNames[i];
+                if (on == null || on.isEmpty() || (selfRealName != null && on.equalsIgnoreCase(selfRealName))) continue;
+                String rep = resolveDisplayName(on, selfRealName);
+                if (!rep.equals(on)) {
+                    out = Pattern.compile("(?i)(?<![\\w])" + Pattern.quote(on) + "(?![\\w])")
+                        .matcher(out).replaceAll(Matcher.quoteReplacement(rep));
+                }
+            }
+        }
+        return out;
+    }
+
+    public static boolean shouldHideSkin(String name, String selfRealName) {
+        if (name == null || name.isEmpty()) return false;
+        ClientConfig cfg = ClientConfig.get();
+        boolean isSelf = selfRealName != null && !selfRealName.isEmpty() && name.equalsIgnoreCase(selfRealName);
+        return isSelf ? cfg.getBool("nt_hide_self_skin", false) : cfg.getBool("nt_hide_others_skin", false);
+    }
+
     public static int hsbToRgb(float hue, float sat, float bri) {
         float h = (hue - (float) Math.floor(hue)) * 6.0f, f = h - (float) Math.floor(h), p = bri * (1.0f - sat), q = bri * (1.0f - sat * f), t = bri * (1.0f - sat * (1.0f - f));
         float r, g, b; int s = (int) h;
