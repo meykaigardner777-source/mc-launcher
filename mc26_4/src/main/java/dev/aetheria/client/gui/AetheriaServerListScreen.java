@@ -59,6 +59,8 @@ public class AetheriaServerListScreen extends Screen {
 
     @Override public boolean keyPressed(KeyEvent event) {
         Minecraft mc = Minecraft.getInstance();
+        boolean ctrl = event.hasControlDown() || InputConstants.isKeyDown(InputConstants.KEY_LCONTROL) || InputConstants.isKeyDown(InputConstants.KEY_RCONTROL);
+        if (listUi.handleCtrlPaste(event.key(), ctrl, McBridge.draw(null, mc))) return true;
         if (listUi.keyPressed(event.key() == InputConstants.KEY_BACKSPACE, event.key() == InputConstants.KEY_ESCAPE,
                 event.key() == InputConstants.KEY_RETURN || event.key() == InputConstants.KEY_NUMPADENTER, McBridge.draw(null, mc), actions(mc))) return true;
         if (event.key() == InputConstants.KEY_ESCAPE) {
@@ -69,7 +71,7 @@ public class AetheriaServerListScreen extends Screen {
     }
 
     @Override public boolean charTyped(CharacterEvent event) {
-        String s = event.codepointAsString();
-        return (s != null && s.length() == 1 && listUi.charTyped(s.charAt(0))) || super.charTyped(event);
+        int cp = event.codepoint();
+        return (cp >= 32 && cp != 127 && cp <= 0xFFFF && listUi.charTyped((char) cp)) || super.charTyped(event);
     }
 }

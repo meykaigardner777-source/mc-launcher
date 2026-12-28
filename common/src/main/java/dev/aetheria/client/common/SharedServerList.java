@@ -121,6 +121,24 @@ public class SharedServerList {
         return true;
     }
 
+    public boolean handleCtrlPaste(int keyCode, boolean ctrlDown, UiBridge.UiDraw g) {
+        if (!ctrlDown || focusedInput == 0) return false;
+        if (ClientState.isKey(keyCode, "V", 86) && g != null) {
+            String clip = g.clipboardText();
+            if (clip != null && !clip.isEmpty()) {
+                for (int i = 0; i < clip.length(); i++) charTyped(clip.charAt(i));
+                return true;
+            }
+        }
+        if (ClientState.isKey(keyCode, "A", 65)) {
+            if (focusedInput == 1) { searchQuery = ""; resetScroll(); return true; }
+            if (focusedInput == 2) { nameInput = ""; return true; }
+            if (focusedInput == 3) { addrInput = ""; return true; }
+            if (focusedInput == 4) { directInput = ""; return true; }
+        }
+        return false;
+    }
+
     public boolean keyPressed(boolean isBackspace, boolean isEscape, boolean isEnter, UiBridge.UiDraw g, HostActions actions) {
         if (isEscape) {
             if (focusedInput != 0) { focusedInput = 0; return true; }

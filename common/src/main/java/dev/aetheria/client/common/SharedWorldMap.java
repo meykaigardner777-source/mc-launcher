@@ -546,6 +546,20 @@ public class SharedWorldMap {
         if ((ctrlDown && ClientState.isKey(keyCode, "K", 75)) || cmdPalette.isOpen()) {
             return cmdPalette.keyPressed(keyCode, ctrlDown, g, cmdHost(actions));
         }
+                if (ctrlDown && g != null && (wpPopupOpen || seedPopupOpen || gotoPopupOpen || SharedChatFeatures.isShareModalOpen())) {
+            if (ClientState.isKey(keyCode, "V", 86)) {
+                String clip = g.clipboardText();
+                if (clip != null && !clip.isEmpty()) {
+                    for (int i = 0; i < clip.length(); i++) charTyped(clip.charAt(i));
+                    return true;
+                }
+            }
+            if (ClientState.isKey(keyCode, "A", 65)) {
+                if (gotoPopupOpen) { gotoInputBuf = ""; return true; }
+                if (seedPopupOpen) { seedInputBuf = ""; return true; }
+                if (wpPopupOpen) { quickWpName = ""; return true; }
+            }
+        }
         if (wpPopupOpen || seedPopupOpen || gotoPopupOpen || SharedChatFeatures.isShareModalOpen()) return false;
         double panStep = Math.max(2.0, camDist * 0.14);
         double yr = Math.toRadians(camYaw);
@@ -570,28 +584,28 @@ public class SharedWorldMap {
         if (SharedChatFeatures.isShareModalOpen()) return SharedChatFeatures.keyPressedShareModal(isBackspace, isEscape, isEnter, g);
         if (gotoPopupOpen) {
             if (isEscape) { gotoPopupOpen = false; popupExpand.close(); return true; }
-            if (isBackspace && gotoInputBuf.length() > 0) { gotoInputBuf = gotoInputBuf.substring(0, gotoInputBuf.length() - 1); return true; }
+            if (isBackspace) { if (gotoInputBuf.length() > 0) gotoInputBuf = gotoInputBuf.substring(0, gotoInputBuf.length() - 1); return true; }
             if (isEnter) { applyGotoCoords(); return true; }
-            return true;
+            return false;
         }
         if (seedPopupOpen) {
             if (isEscape) { seedPopupOpen = false; popupExpand.close(); return true; }
-            if (isBackspace && seedInputBuf.length() > 0) { seedInputBuf = seedInputBuf.substring(0, seedInputBuf.length() - 1); return true; }
+            if (isBackspace) { if (seedInputBuf.length() > 0) seedInputBuf = seedInputBuf.substring(0, seedInputBuf.length() - 1); return true; }
             if (isEnter) {
                 ClientConfig.get().setWorldSeed(d.worldKey(), seedInputBuf.trim());
                 seedPopupOpen = false; popupExpand.close();
                 return true;
             }
-            return true;
+            return false;
         }
         if (!wpPopupOpen) return false;
         if (isEscape) { wpPopupOpen = false; popupExpand.close(); return true; }
-        if (isBackspace && quickWpName.length() > 0) { quickWpName = quickWpName.substring(0, quickWpName.length() - 1); return true; }
+        if (isBackspace) { if (quickWpName.length() > 0) quickWpName = quickWpName.substring(0, quickWpName.length() - 1); return true; }
         if (isEnter && d.hasWorld()) {
             ClientConfig.get().addWaypointAt(quickWpName.trim(), d.x(), d.y(), d.z(), d.dimensionId(), d.worldKey());
             quickWpName = ""; wpPopupOpen = false; popupExpand.close(); return true;
         }
-        return true;
+        return false;
     }
 
     public boolean charTyped(char ch) {

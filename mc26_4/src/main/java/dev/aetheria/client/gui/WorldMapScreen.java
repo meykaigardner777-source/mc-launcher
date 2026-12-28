@@ -61,11 +61,11 @@ public class WorldMapScreen extends Screen {
 
     @Override public boolean keyPressed(KeyEvent event) {
         Minecraft mc = Minecraft.getInstance();
-        boolean ctrl = InputConstants.isKeyDown(InputConstants.KEY_LCONTROL) || InputConstants.isKeyDown(InputConstants.KEY_RCONTROL);
+        boolean ctrl = event.hasControlDown() || InputConstants.isKeyDown(InputConstants.KEY_LCONTROL) || InputConstants.isKeyDown(InputConstants.KEY_RCONTROL);
         if (map.keyPressedCode(event.key(), ctrl, McBridge.draw(null, mc), actions(mc))) return true;
         if (map.keyPressed(event.key() == InputConstants.KEY_BACKSPACE, event.key() == InputConstants.KEY_ESCAPE, event.key() == InputConstants.KEY_RETURN || event.key() == InputConstants.KEY_NUMPADENTER, McBridge.data(mc), McBridge.draw(null, mc))) return true;
         int mapKey = ClientState.nameToGlfwKey(ClientConfig.get().getString("ctl_worldmap_key", "M"), InputConstants.KEY_M);
-        if (event.key() == InputConstants.KEY_ESCAPE || event.key() == mapKey) {
+        if (event.key() == InputConstants.KEY_ESCAPE || (!map.isCapturingInput() && event.key() == mapKey)) {
             mc.gui.setScreen(null);
             return true;
         }
@@ -73,8 +73,8 @@ public class WorldMapScreen extends Screen {
     }
 
     @Override public boolean charTyped(CharacterEvent event) {
-        String s = event.codepointAsString();
-        if (s != null && s.length() == 1 && map.charTyped(s.charAt(0))) return true;
+        int cp = event.codepoint();
+        if (cp >= 32 && cp != 127 && cp <= 0xFFFF && map.charTyped((char) cp)) return true;
         return super.charTyped(event);
     }
 }

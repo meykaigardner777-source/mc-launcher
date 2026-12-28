@@ -107,9 +107,9 @@ public class AetheriaControlsScreen extends Screen {
 
     @Override public boolean charTyped(CharacterEvent event) {
         if (searchFocused) {
-            String s = event.codepointAsString();
-            if (s != null && s.length() == 1 && s.charAt(0) >= 32 && search.length() < 28) {
-                search += s.charAt(0); scrollPhys.reset(); foldDown.trigger(); return true;
+            int cp = event.codepoint();
+            if (cp >= 32 && cp != 127 && cp <= 0xFFFF && search.length() < 28) {
+                search += (char) cp; scrollPhys.reset(); foldDown.trigger(); return true;
             }
         }
         return super.charTyped(event);

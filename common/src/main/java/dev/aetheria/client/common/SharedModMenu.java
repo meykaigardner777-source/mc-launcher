@@ -467,7 +467,7 @@ public class SharedModMenu {
         if (skinInputFocused) { if (ch >= 32 && ch != 127 && skinUserInput.length() < 260) skinUserInput += ch; return true; }
         if (msaInputFocused) { if (ch >= 33 && ch <= 126 && msaInput.length() < 2400) msaInput += ch; return true; }
         if (waypointInputFocused) { if (ch >= 32 && ch != 127 && waypointNameInput.length() < 24) waypointNameInput += ch; return true; }
-        if (accountInputFocused) { if (ch >= 33 && ch <= 126 && accountInput.length() < 16) accountInput += ch; return false; }
+        if (accountInputFocused) { if (ch >= 33 && ch <= 126 && accountInput.length() < 16) accountInput += ch; return true; }
         if (searchFocused && ch >= 32 && ch != 127 && searchQuery.length() < 32) { searchQuery += ch; resetScroll(); return true; }
         return false;
     }
@@ -521,8 +521,8 @@ public class SharedModMenu {
                     String disp = cur.isEmpty() ? (foc ? "_" : placeholder) : trimToWidth(g, cur + (foc ? "_" : ""), bw - 14);
                     g.text(disp, bx + 7, y + 14, cur.isEmpty() && !foc ? ClientState.UI_TEXT_DIM : ClientState.UI_TEXT, false);
                 } else if (mx >= bx && mx <= bx + bw && my >= y + 7 && my <= y + 29) {
-                    g.playClickSound(); modTextInputFocused = true; modTextFieldKey = key; modTextBuf = readModTextValue(key);
-                    searchFocused = false; accountInputFocused = false; msaInputFocused = false; waypointInputFocused = false; titleTextFocused = false;
+                    g.playClickSound(); clearAllTextFocus();
+                    modTextInputFocused = true; modTextFieldKey = key; modTextBuf = readModTextValue(key);
                     return true;
                 }
                 return false;
@@ -553,6 +553,20 @@ public class SharedModMenu {
         if (editingModId != null) { editingModId = null; cardExpand.snapClosed(); resetScroll(); return true; }
         ClientConfig.get().save();
         return false;
+    }
+
+    private void clearAllTextFocus() {
+        if (modTextInputFocused) commitModTextFieldSilent();
+        searchFocused = false;
+        accountInputFocused = false;
+        msaInputFocused = false;
+        waypointInputFocused = false;
+        titleTextFocused = false;
+        modTextInputFocused = false;
+        seedInputFocused = false;
+        skinInputFocused = false;
+        editingWpField = "";
+        wpEditBuf = "";
     }
 
     private void clearSubEdits() {
@@ -587,7 +601,9 @@ public class SharedModMenu {
         if (!click) g.drawSoftShadow(px, py, panelW, panelH, menuRad);
         g.drawGlassCard(px, py, panelW, panelH, menuRad, panelBg, ClientState.getThemeBorder());
 
-        return renderAetheriaFrame(g, px, py, panelW, panelH, mx, my, click, actions, accent, accentFg, menuRad);
+        boolean handled = renderAetheriaFrame(g, px, py, panelW, panelH, mx, my, click, actions, accent, accentFg, menuRad);
+        if (click && !handled) clearAllTextFocus();
+        return handled;
     }
 
 
@@ -709,7 +725,7 @@ public class SharedModMenu {
                 inputGlow.drawInputBox(g, "1c_search", sbX, py + 10, sbW2, 18, 5, searchFocused, accent, frameDt);
                 g.text(searchQuery.isEmpty() ? (searchFocused ? "_" : "Search...") : trimToWidth(g, searchQuery + (searchFocused ? "_" : ""), sbW2 - 18), sbX + 6, py + 15, searchQuery.isEmpty() ? ClientState.UI_TEXT_DIM : ClientState.UI_TEXT, false);
                 if (!searchQuery.isEmpty()) g.drawVectorGlyph("glyph_cross", sbX + sbW2 - 7.0F, py + 19.0F, 6.5F, 0.0F, ClientState.UI_TEXT_MUTED);
-            } else if (sHov) { g.playClickSound(); accountInputFocused = false; msaInputFocused = false; waypointInputFocused = false; if (!searchQuery.isEmpty() && mx >= sbX + sbW2 - 14) { searchQuery = ""; resetScroll(); } else searchFocused = true; return true; }
+            } else if (sHov) { g.playClickSound(); clearAllTextFocus(); if (!searchQuery.isEmpty() && mx >= sbX + sbW2 - 14) { searchQuery = ""; resetScroll(); } else searchFocused = true; return true; }
             int actX = sbX - 44;
             if (drawBtn(g, "1c_on", actX, py + 10, 40, 18, 5, onlyEnabledFilter ? "ON:Y" : "All", onlyEnabledFilter ? ClientState.withAlpha(accent, 45) : 0xFF191922, onlyEnabledFilter ? accent : ClientState.UI_TEXT_MUTED, false, mx, my, click)) {
                 onlyEnabledFilter = !onlyEnabledFilter; resetScroll(); return true;
@@ -1452,7 +1468,7 @@ public class SharedModMenu {
             drawBtn(g, "wp_save_here", cx + wpInW + 7, addY + 2, 86, 20, 4, "Save Here", accent, accentFg, true, mx, my, false);
         } else {
             if (mx >= cx + 3 && mx <= cx + 3 + wpInW && my >= addY + 2 && my <= addY + 22) {
-                g.playClickSound(); waypointInputFocused = true; accountInputFocused = false; msaInputFocused = false; searchFocused = false; return true;
+                g.playClickSound(); clearAllTextFocus(); waypointInputFocused = true; return true;
             }
             if (drawBtn(g, "wp_save_here", cx + wpInW + 7, addY + 2, 86, 20, 4, "Save Here", accent, accentFg, true, mx, my, true)) {
                 cfg.addWaypointAt(waypointNameInput.trim(), ClientState.getPlayerX(), ClientState.getPlayerY(), ClientState.getPlayerZ(), ClientState.getPlayerDim(), curW);
@@ -2183,7 +2199,7 @@ public class SharedModMenu {
                         String curTxt = tw.customText == null ? "" : tw.customText;
                         g2.text(trimToWidth(g2, (titleTextFocused ? titleTextBuf + "_" : (curTxt.isEmpty() ? "(Default)" : curTxt)), 166), bx + 7, y + 14, curTxt.isEmpty() && !titleTextFocused ? ClientState.UI_TEXT_DIM : ClientState.UI_TEXT, false);
                     } else if (mx2 >= x + w - 190 && mx2 <= x + w - 12 && my2 >= y + 7 && my2 <= y + 29) {
-                        g2.playClickSound(); titleTextFocused = true; titleTextBuf = tw.customText == null ? "" : tw.customText; return true;
+                        g2.playClickSound(); clearAllTextFocus(); titleTextFocused = true; titleTextBuf = tw.customText == null ? "" : tw.customText; return true;
                     } else titleTextFocused = false;
                     return false;
                 }
@@ -2245,7 +2261,7 @@ public class SharedModMenu {
             } finally { SharedAnimationEngine.HoverScaleHelper.pop(g, p); }
         }
         if (hov && click) {
-            modTextInputFocused = false; g.playClickSound();
+            clearAllTextFocus(); g.playClickSound();
             return true;
         }
         return false;
@@ -3169,7 +3185,7 @@ rows.add(boolRow("Clean Sans-Serif Font", "Smooth crisp non-Minecrafty font", "u
             SharedAnimationEngine.drawChevron(g, x + 6, y + h * 0.5F, 2.5F, expanded ? 0 : 1, col);
             g.text(label, x + 14, y + (h - 7) / 2, col, false);
         }
-        if (hov && click) { modTextInputFocused = false; g.playClickSound(); return true; }
+        if (hov && click) { clearAllTextFocus(); g.playClickSound(); return true; }
         return false;
     }
 
@@ -3684,7 +3700,7 @@ rows.add(boolRow("Clean Sans-Serif Font", "Smooth crisp non-Minecrafty font", "u
                     String disp = curSeed.isEmpty() ? (seedInputFocused ? "_" : "Optional: type seed (blank = scanned / auto SP)...") : (curSeed + (seedInputFocused ? "_" : ""));
                     g.text(trimToWidth(g, disp, inW - 12), x + 18, iy + 6, curSeed.isEmpty() && !seedInputFocused ? ClientState.UI_TEXT_DIM : ClientState.UI_TEXT, false);
                 } else if (inHov) {
-                    g.playClickSound(); seedInputFocused = true; seedInput = cfg.getWorldSeed(ClientState.getCurrentWorldKey()); return true;
+                    g.playClickSound(); clearAllTextFocus(); seedInputFocused = true; seedInput = cfg.getWorldSeed(ClientState.getCurrentWorldKey()); return true;
                 } else if (mx < x || mx > x + w || my < y || my > y + 48) {
                     seedInputFocused = false;
                 }
@@ -4095,7 +4111,7 @@ rows.add(boolRow("Clean Sans-Serif Font", "Smooth crisp non-Minecrafty font", "u
                 }
             } finally { SharedAnimationEngine.HoverScaleHelper.pop(g, p); }
         }
-        if (hov && click) { modTextInputFocused = false; g.playClickSound(); return true; } return false;
+        if (hov && click) { clearAllTextFocus(); g.playClickSound(); return true; } return false;
     }
     private boolean drawSwitch(UiBridge.UiDraw g, String id, int x, int y, int w, int h, boolean on, int accent, int accentFg, int mx, int my, boolean click) {
         boolean hov = mx >= x && mx <= x + w && my >= y && my <= y + h;
@@ -4103,6 +4119,6 @@ rows.add(boolRow("Clean Sans-Serif Font", "Smooth crisp non-Minecrafty font", "u
             float sc = hoverScale.scaleFor("sw_" + id, hov, frameDt, 1.05F);
             toggleCtrl.drawToggleSwitch(g, id, x, y, w, h, on, accent, accentFg, hov, sc, frameDt);
         }
-        if (hov && click) { modTextInputFocused = false; g.playClickSound(); return true; } return false;
+        if (hov && click) { clearAllTextFocus(); g.playClickSound(); return true; } return false;
     }
 }
