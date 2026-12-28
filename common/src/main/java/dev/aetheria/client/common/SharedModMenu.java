@@ -3127,6 +3127,7 @@ rows.add(boolRow("Clean Sans-Serif Font", "Smooth crisp non-Minecrafty font", "u
         rows.add(boolRow("Hide Rain Particles", "Remove rain splash particles for clean FPS", "part_hide_rain", false));
         rows.add(boolRow("Hide Portal Particles", "Remove portal particle clutter", "part_hide_portal", false));
         rows.add(boolRow("Hide Block Dust", "Remove block-breaking & falling dust particles", "part_hide_dust", false));
+        rows.add(boolRow("Hide Firework Particles", "Remove firework rocket trail & burst particles", "part_hide_firework", false));
     }
     private SettingRow chatTabsRow() {
         return new SettingRow() {
@@ -4034,7 +4035,7 @@ rows.add(boolRow("Clean Sans-Serif Font", "Smooth crisp non-Minecrafty font", "u
         if ("inv_scale".equals(id)) return cfg.getBool("ui_inv_scale_enabled", true);
         if ("ambient_fx".equals(id)) return cfg.getBool("amb_enabled", true);
         if ("world_env".equals(id)) return !"vanilla".equalsIgnoreCase(cfg.getString("vis_time_mode", "vanilla")) || !"vanilla".equalsIgnoreCase(cfg.getString("vis_weather_mode", "vanilla")) || cfg.getBool("vis_no_fog", false) || cfg.getBool("vis_clear_lava_water", false) || cfg.getBool("vis_no_pumpkin", false) || cfg.getBool("vis_no_spyglass", false) || cfg.getBool("vis_no_portal_overlay", false) || cfg.getBool("vis_no_vignette", false);
-        if ("particles".equals(id)) return cfg.getDouble("part_crit_mult", 1.0) > 1.1 || cfg.getBool("part_hide_rain", false) || cfg.getBool("part_hide_portal", false) || cfg.getBool("part_hide_dust", false);
+        if ("particles".equals(id)) return cfg.getDouble("part_crit_mult", 1.0) > 1.1 || cfg.getBool("part_hide_rain", false) || cfg.getBool("part_hide_portal", false) || cfg.getBool("part_hide_dust", false) || cfg.getBool("part_hide_firework", false);
         if ("chat_mod".equals(id)) return cfg.getBool("chat_coord_picker", true) || cfg.getBool("chat_compact", true) || cfg.getBool("chat_timestamps", false) || cfg.getBool("chat_mention_highlight", true);
         ClientConfig.HudModule m = cfg.hudModules.get(id); return m != null && m.enabled;
     }

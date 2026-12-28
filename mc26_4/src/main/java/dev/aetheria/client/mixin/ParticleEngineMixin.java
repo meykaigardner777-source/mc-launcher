@@ -39,6 +39,7 @@ public class ParticleEngineMixin {
 
         if (cfg.getBool("part_hide_rain", false) && path.contains("rain")) { cir.setReturnValue(null); return; }
         if (cfg.getBool("part_hide_portal", false) && path.contains("portal")) { cir.setReturnValue(null); return; }
+        if (cfg.getBool("part_hide_firework", false) && path.contains("firework")) { cir.setReturnValue(null); return; }
                 if (cfg.getBool("part_hide_dust", false) && (path.equals("block") || path.contains("block_crumble") || path.contains("dust"))) { cir.setReturnValue(null); return; }
         if ("totem_of_undying".equals(path)) {
             if (cfg.getBool("pvp_totem_part_hide", false)) { cir.setReturnValue(null); return; }
