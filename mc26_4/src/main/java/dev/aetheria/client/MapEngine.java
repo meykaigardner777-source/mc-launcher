@@ -544,7 +544,12 @@ public final class MapEngine {
             int wx = baseX + gx * 4;
             for (int gz = 0; gz <= 4; gz++) {
                 int wz = baseZ + gz * 4;
-                biomes[gx][gz] = sampler.getBiomeAt(wx, isNether ? 64 : 72, wz);
+                String sbName = sampler.getBiomeAt(wx, isNether ? 64 : 72, wz);
+                if (!isNether && !"minecraft:the_end".equals(dim) && isUndergroundBiome(sbName)) {
+                    String upper = sampler.getBiomeAt(wx, 112, wz);
+                    if (!upper.isEmpty() && !isUndergroundBiome(upper)) sbName = upper;
+                }
+                biomes[gx][gz] = sbName;
                 for (int yi = 0; yi < yLevels; yi++) {
                     dens[gx][gz][yi] = sampler.sampleDensity(wx, yStart - yi * yStep, wz);
                 }
@@ -676,6 +681,7 @@ public final class MapEngine {
                 else if (b.contains("cherry")) { density = 0.35; leafName = "cherry_leaves"; logName = "cherry_log"; treeH = 5; }
                 else if (b.contains("birch")) { density = 0.42; leafName = "birch_leaves"; logName = "birch_log"; treeH = 5; }
                 else if (b.contains("taiga") || b.contains("grove")) { density = 0.45; leafName = "spruce_leaves"; logName = "spruce_log"; treeH = 6; }
+                else if (b.contains("dappled")) { density = 0.48; String[] pl = {"red_poplar_leaves", "orange_poplar_leaves", "yellow_poplar_leaves"}; leafName = pl[Math.floorMod(wx * 7 + wz * 13, 3)]; logName = "poplar_log"; treeH = 6; }
                 else if (b.contains("forest")) { density = 0.44; treeH = 5; }
                 else if (b.contains("savanna")) { density = 0.14; leafName = "acacia_leaves"; logName = "acacia_log"; treeH = 5; }
                 else if (b.contains("swamp") || b.contains("mangrove")) { density = 0.25; treeH = 5; }
@@ -726,6 +732,8 @@ public final class MapEngine {
         if (b.contains("taiga") || b.contains("snow") || b.contains("frozen") || b.contains("grove")) return 0xFF80B497;
         if (b.contains("dark_forest")) return 0xFF507A32;
         if (b.contains("meadow") || b.contains("cherry")) return 0xFF83BB6D;
+        if (b.contains("dappled")) return 0xFFD97724;
+        if (b.contains("sulfur")) return 0xFFABA64F;
         if (b.contains("birch")) return 0xFF88BB67;
         return 0xFF79C05A;
     }
@@ -786,8 +794,27 @@ public final class MapEngine {
         final RandomState randomState;
         final DensityFunction finalDensity;
         final String dim;
+        final Object boundSampler;
+        final java.lang.reflect.Method boundSampleMethod;
+        final SamplerContext samplerCtx = SamplerContext.builder().build();
         SeedSampler(QuartBiomeLookup biomeLookup, Climate.Sampler climate, RandomState randomState, DensityFunction finalDensity, String dim) {
             this.biomeLookup = biomeLookup; this.climate = climate; this.randomState = randomState; this.finalDensity = finalDensity; this.dim = dim;
+            Object bs = null; java.lang.reflect.Method bm = null;
+            try {
+                for (java.lang.reflect.Method m : randomState.getClass().getMethods()) {
+                    if ("getSampler".equals(m.getName()) && m.getParameterCount() == 2) {
+                        bs = m.invoke(randomState, finalDensity, samplerCtx);
+                        if (bs != null) {
+                            for (java.lang.reflect.Method sm : bs.getClass().getMethods()) {
+                                if ("sampleValue".equals(sm.getName()) && sm.getParameterCount() == 3) { bm = sm; break; }
+                            }
+                        }
+                        break;
+                    }
+                }
+            } catch (Throwable ignored) {}
+            this.boundSampler = bs;
+            this.boundSampleMethod = bm;
         }
         String getBiomeAt(int wx, int wy, int wz) {
             try {
@@ -796,7 +823,14 @@ public final class MapEngine {
             } catch (Throwable t) { return ""; }
         }
         private static volatile boolean densityErrLogged = false;
+                private static volatile boolean densityErrLogged = false;
         double sampleDensity(int wx, int wy, int wz) {
+            if (boundSampler != null && boundSampleMethod != null) {
+                try {
+                    Object res = boundSampleMethod.invoke(boundSampler, Integer.valueOf(wx), Integer.valueOf(wy), Integer.valueOf(wz));
+                    if (res instanceof Number n) return n.doubleValue();
+                } catch (Throwable ignored) {}
+            }
             try { return randomState.sampleBlockValueUncached(finalDensity, wx, wy, wz); }
             catch (Throwable t) {
                 if (!densityErrLogged) { densityErrLogged = true; System.err.println("[Aetheria MapEngine] sampleDensity failed: " + t); t.printStackTrace(); }
@@ -808,6 +842,10 @@ public final class MapEngine {
                 int y = "minecraft:the_nether".equals(dim) ? 64 : 72;
                 Holder<Biome> b = biomeLookup.get(wx >> 2, y >> 2, wz >> 2);
                 String name = b.unwrapKey().map(k -> k.identifier().getPath()).orElse("");
+                if ("minecraft:overworld".equals(dim) && isUndergroundBiome(name)) {
+                    String upper = biomeLookup.get(wx >> 2, 112 >> 2, wz >> 2).unwrapKey().map(k -> k.identifier().getPath()).orElse("");
+                    if (!upper.isEmpty() && !isUndergroundBiome(upper)) name = upper;
+                }
                 int base = biomeToMapColor(name, dim);
                 Climate.TargetPoint tp = climate.sample(wx >> 2, y >> 2, wz >> 2);
                 float cont = Climate.unquantizeCoord(tp.continentalness());
@@ -895,12 +933,16 @@ public final class MapEngine {
 
     private static volatile boolean rsErrLogged = false;
 
-    private static DensityFunction resolveFinalDensity(RandomState rs, NoiseGeneratorSettings settings) {
-        try {
-            if (rs != null && rs.router() != null && rs.router().finalDensity() != null) {
-                return rs.router().finalDensity();
-            }
-        } catch (Throwable ignored) {}
+        private static DensityFunction resolveFinalDensity(RandomState rs, NoiseGeneratorSettings settings) {
+        if (rs != null) {
+            try {
+                Object r = rs.getClass().getMethod("router").invoke(rs);
+                if (r != null) {
+                    Object fd = r.getClass().getMethod("finalDensity").invoke(r);
+                    if (fd instanceof DensityFunction df) return df;
+                }
+            } catch (Throwable ignored) {}
+        }
         return settings.noiseRouter().finalDensity();
     }
 
@@ -1312,7 +1354,7 @@ public final class MapEngine {
     private static boolean isBiomeValidForStructure(String type, int salt, String biome) {
         if ("monument".equals(type)) return "deep_ocean".equals(biome) || "deep_cold_ocean".equals(biome) || "deep_lukewarm_ocean".equals(biome) || "deep_frozen_ocean".equals(biome);
         if ("village".equals(type)) return "plains".equals(biome) || "meadow".equals(biome) || "desert".equals(biome) || "savanna".equals(biome) || "taiga".equals(biome) || "snowy_plains".equals(biome);
-        if ("outpost".equals(type)) return "desert".equals(biome) || "plains".equals(biome) || "savanna".equals(biome) || "snowy_plains".equals(biome) || "taiga".equals(biome) || "meadow".equals(biome) || "frozen_peaks".equals(biome) || "jagged_peaks".equals(biome) || "stony_peaks".equals(biome) || "snowy_slopes".equals(biome) || "grove".equals(biome) || "cherry_grove".equals(biome);
+        if ("outpost".equals(type)) return "desert".equals(biome) || "plains".equals(biome) || "savanna".equals(biome) || "snowy_plains".equals(biome) || "taiga".equals(biome) || "meadow".equals(biome) || "frozen_peaks".equals(biome) || "jagged_peaks".equals(biome) || "stony_peaks".equals(biome) || "snowy_slopes".equals(biome) || "grove".equals(biome) || "cherry_grove".equals(biome) || "dappled_forest".equals(biome);
         if ("mansion".equals(type)) return "dark_forest".equals(biome) || "pale_garden".equals(biome);
         if ("ancient_city".equals(type)) return "deep_dark".equals(biome);
         if ("trial_chamber".equals(type)) return !"deep_dark".equals(biome);
@@ -1375,6 +1417,9 @@ public final class MapEngine {
         if (b.contains("badlands")) return 0xFF9E5A38; if (b.contains("snow") || b.contains("frozen") || b.contains("ice") || b.contains("jagged_peaks")) return 0xFF8C9EB0;
         if (b.contains("stony")) return 0xFF646975; if (b.contains("cherry")) return 0xFF8C4E6F; if (b.contains("meadow") || b.contains("sunflower")) return 0xFF4E7A38;
         if (b.contains("plains")) return 0xFF447032; if (b.contains("bamboo") || b.contains("jungle")) return 0xFF2B6B28; if (b.contains("pale_garden")) return 0xFF4D544F;
+        if (b.contains("dappled")) return 0xFFA85C28;
+        if (b.contains("sulfur")) return 0xFF9C9638;
+        if (b.contains("ice_caves")) return 0xFF8AB4D8;
         if (b.contains("dark_forest")) return 0xFF274725; if (b.contains("birch")) return 0xFF3E6932; if (b.contains("forest") || b.contains("grove")) return 0xFF315E2B;
         if (b.contains("mangrove") || b.contains("swamp")) return 0xFF304D36; if (b.contains("savanna")) return 0xFF6B6E34; if (b.contains("taiga")) return 0xFF2C543E; if (b.contains("mushroom")) return 0xFF6E4E5E;
         return 0xFF345735;

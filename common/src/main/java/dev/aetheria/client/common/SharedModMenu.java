@@ -30,7 +30,7 @@ public class SharedModMenu {
     ));
 
     private static final Set<String> TWEAK_IDS = new HashSet<String>(Arrays.asList(
-        "ambient_fx", "custom_clouds", "quick_wheel", "nametags", "inv_scale", "block_break", "block_outline", "hitboxes", "hit_color", "totem_mod",
+        "ambient_fx", "custom_clouds", "quick_wheel", "nametags", "inv_scale", "block_break", "block_outline", "hitboxes", "hit_color", "totem_mod", "hit_kill_fx",
         "low_fire", "low_shield", "viewmodel", "particles", "world_env", "view_bobbing",
         "hurtcam", "fov_mod", "fullbright", "zoom", "freelook", "crosshair", "chat_mod", "low_hp_vignette"
     ));
@@ -46,6 +46,7 @@ public class SharedModMenu {
         ALL_MODS.add(new ModEntry("inv_scale", "Inventory Scale", "utility", "Resize inventory, chest & crafting GUIs (0.60x - 1.40x)"));
         ALL_MODS.add(new ModEntry("custom_clouds", "3D Clouds", "visuals", "Multi-layered drifting 3D cumulus & cirrus cloud decks"));
         ALL_MODS.add(new ModEntry("totem_mod", "Totem Tweaks", "pvp", "Small in-hand totem & custom totem pop particles"));
+        ALL_MODS.add(new ModEntry("hit_kill_fx", "Hit & Kill FX", "pvp", "Custom hit sounds, combo pitch, kill particles & kill sounds"));
         ALL_MODS.add(new ModEntry("crosshair", "Crosshair", "utility", "Dynamic shapes, pixel editor & attack indicator"));
         ALL_MODS.add(new ModEntry("zoom", "Optical Zoom", "utility", "Scroll-wheel zoom, easing & Any-Key bind"));
         ALL_MODS.add(new ModEntry("freelook", "FreeLook 360", "utility", "Detached 360-degree camera & Any-Key bind"));
@@ -77,6 +78,9 @@ public class SharedModMenu {
     private static final String[] SKY_STAR_COL_MODES = {"white", "realistic", "custom", "chroma"};
     private static final String[] SKY_MOON_PHASES = {"vanilla", "full", "waning", "quarter", "crescent", "new"};
     private static final String[] CLOUD_STYLES = {"realistic", "warm_gold", "cyber_aurora", "cotton_candy"};
+    private static final String[] HIT_SOUND_TYPES = {"orb", "anvil", "bell", "amethyst", "click"};
+    private static final String[] KILL_EFFECT_TYPES = {"none", "sculk", "blood", "sparkle", "explosion", "flame", "enchant"};
+    private static final String[] KILL_SOUND_TYPES = {"ding", "orb", "levelup", "anvil", "bell", "amethyst"};
     private static final String[] WHEEL_ACTIONS = {"fullbright", "quick_wp", "worldmap", "cycle_prof", "light_overlay", "chunk_borders", "meteor", "mod_menu", "hud_editor", "waypoints", "skybox", "clouds", "togglesprint", "freelook", "hitboxes", "block_outline", "none"};
     private static final String[] WP_EDIT_STYLES = {"global", "lunar", "block", "dot", "beacon"};
     private static final String[] WP_DIMS = {"minecraft:overworld", "minecraft:the_nether", "minecraft:the_end"};
@@ -2442,6 +2446,7 @@ public class SharedModMenu {
         else if ("low_fire".equals(editingModId)) buildLowFireRows(rows);
         else if ("low_shield".equals(editingModId)) buildLowShieldRows(rows);
         else if ("totem_mod".equals(editingModId)) buildTotemRows(rows);
+        else if ("hit_kill_fx".equals(editingModId)) buildHitKillFxRows(rows);
         else if ("hit_color".equals(editingModId)) buildHitColorRows(rows);
         else if ("hitboxes".equals(editingModId)) buildHitboxRows(rows);
         else if ("block_break".equals(editingModId)) buildBlockBreakRows(rows);
@@ -2812,6 +2817,25 @@ rows.add(boolRow("Clean Sans-Serif Font", "Smooth crisp non-Minecrafty font", "u
             rows.add(sliderRow("Totem Particle Amount", "Reduce burst particle density (10% - 100%)", "pvp_totem_part_amount", 0.10, 1.00, 0.05, false));
         }
     }
+    private void buildHitKillFxRows(List<SettingRow> rows) {
+        rows.add(accordionRow("hk_kill", "KILL EFFECTS & KILL SOUNDS"));
+        if (!foldedAccordions.contains("hk_kill")) {
+            rows.add(cycleRow("Kill Particle Effect", "Particle burst spawned when you eliminate a target", "pvp_kill_effect", KILL_EFFECT_TYPES));
+            rows.add(boolRow("Kill Sound Effect", "Play a sound chime when you eliminate a target", "pvp_kill_sound", false));
+            rows.add(cycleRow("Kill Sound Type", "Ding, Orb, Level Up, Anvil, Bell, or Amethyst", "pvp_kill_sound_type", KILL_SOUND_TYPES));
+            rows.add(sliderRow("Kill Sound Volume", "Volume of kill sound effect (10% - 100%)", "pvp_kill_sound_vol", 0.10, 1.00, 0.05, false));
+            rows.add(actionRow("Test Kill Effect & Sound", "Preview kill particles & kill sound", "test_kill_fx"));
+        }
+        rows.add(accordionRow("hk_hit", "MELEE HIT SOUNDS"));
+        if (!foldedAccordions.contains("hk_hit")) {
+            rows.add(boolRow("Custom Hit Sound", "Play a custom sound on every melee hit", "pvp_hit_sound", false));
+            rows.add(cycleRow("Hit Sound Type", "Orb, Anvil, Bell, Amethyst, or Click", "pvp_hit_sound_type", HIT_SOUND_TYPES));
+            rows.add(boolRow("Combo Pitch Scaling", "Increase pitch with consecutive hits & criticals", "pvp_hit_sound_pitch_combo", true));
+            rows.add(sliderRow("Hit Sound Volume", "Volume of melee hit sound (10% - 100%)", "pvp_hit_sound_vol", 0.10, 1.00, 0.05, false));
+            rows.add(actionRow("Test Hit Sound", "Preview the active melee hit sound", "test_hit_sound"));
+        }
+    }
+
     private void buildLowShieldRows(List<SettingRow> rows) { rows.add(lowShieldPreviewRow()); rows.add(boolRow("Enable Low Shield", "Lower & resize first-person shield", "pvp_low_shield", false)); rows.add(boolRow("Override Resource Pack", "Apply Low Shield even if a resource pack modifies shields", "pvp_low_shield_override_rp", true)); rows.add(boolRow("Only While Blocking", "Apply offset only when holding RMB", "pvp_low_shield_blocking", false)); rows.add(sliderRow("Shield Scale", "Resize shield (0.40x - 1.20x)", "pvp_low_shield_scale", 0.40, 1.20, 0.05, false)); rows.add(sliderRow("Vertical Y Offset", "Move shield down/up (-0.60 to 0.20)", "pvp_low_shield_y", -0.60, 0.20, 0.02, false)); rows.add(sliderRow("Horizontal X Offset", "Shift inward/outward (-0.30 to 0.30)", "pvp_low_shield_x", -0.30, 0.30, 0.02, false)); }
     private void buildViewmodelRows(List<SettingRow> rows) {
         rows.add(viewmodelPreviewRow()); rows.add(accordionRow("vm_totem", "SMALL TOTEM & GENERAL"));
@@ -3686,6 +3710,8 @@ rows.add(boolRow("Clean Sans-Serif Font", "Smooth crisp non-Minecrafty font", "u
                     else if ("inv_pre_085".equals(actId)) { ClientConfig.get().setOption("ui_inv_scale_enabled", Boolean.TRUE); ClientConfig.get().setOption("ui_inventory_scale", Double.valueOf(0.85)); }
                     else if ("inv_pre_100".equals(actId)) { ClientConfig.get().setOption("ui_inv_scale_enabled", Boolean.TRUE); ClientConfig.get().setOption("ui_inventory_scale", Double.valueOf(1.00)); }
                     else if ("inv_pre_115".equals(actId)) { ClientConfig.get().setOption("ui_inv_scale_enabled", Boolean.TRUE); ClientConfig.get().setOption("ui_inventory_scale", Double.valueOf(1.15)); }
+                    else if ("test_hit_sound".equals(actId)) { if (uiHostBridge != null) uiHostBridge.playHitSoundPreview(); }
+                    else if ("test_kill_fx".equals(actId)) { if (uiHostBridge != null) uiHostBridge.playKillFxPreview(); }
                     else if ("kd_reset".equals(actId)) ClientState.resetKd();
                     else if ("reset_layout".equals(actId)) ClientConfig.get().resetLayout();
                     else if ("reset_title".equals(actId)) { ClientConfig.get().resetTitleLayout(); ClientConfig.get().save(); }
@@ -3792,6 +3818,8 @@ rows.add(boolRow("Clean Sans-Serif Font", "Smooth crisp non-Minecrafty font", "u
         if ("pvp_low_shield_y".equals(key)) return cfg.getDouble("pvp_low_shield_y", -0.22);
         if ("pvp_low_shield_x".equals(key)) return cfg.getDouble("pvp_low_shield_x", 0.0);
         if ("pvp_hit_color_alpha".equals(key)) return cfg.getDouble("pvp_hit_color_alpha", 0.55);
+        if ("pvp_hit_sound_vol".equals(key)) return cfg.getDouble("pvp_hit_sound_vol", 0.70);
+        if ("pvp_kill_sound_vol".equals(key)) return cfg.getDouble("pvp_kill_sound_vol", 0.85);
         if ("hb_line_width".equals(key)) return cfg.getDouble("hb_line_width", 2.0);
         if ("hb_max_dist".equals(key)) return cfg.getDouble("hb_max_dist", 48.0);
         if ("hb_fill_alpha".equals(key)) return cfg.getDouble("hb_fill_alpha", 0.12);
@@ -3935,6 +3963,7 @@ rows.add(boolRow("Clean Sans-Serif Font", "Smooth crisp non-Minecrafty font", "u
         if ("view_bobbing".equals(id)) return cfg.getBool("vis_min_bobbing", false);
         if ("low_fire".equals(id)) return cfg.getBool("pvp_low_fire", true);
         if ("low_shield".equals(id)) return cfg.getBool("pvp_low_shield", false);
+        if ("hit_kill_fx".equals(id)) return cfg.getBool("pvp_hit_sound", false) || cfg.getBool("pvp_kill_sound", false) || !"none".equalsIgnoreCase(cfg.getString("pvp_kill_effect", "none"));
         if ("totem_mod".equals(id)) return cfg.getBool("pvp_small_totem", false) || cfg.getBool("pvp_totem_part_hide", false) || cfg.getDouble("pvp_totem_part_scale", 1.0) < 0.99 || cfg.getDouble("pvp_totem_part_amount", 1.0) < 0.99;
         if ("hit_color".equals(id)) return cfg.getBool("pvp_hit_color", false);
         if ("hitboxes".equals(id)) return cfg.getBool("hb_enabled", false);
@@ -3963,6 +3992,18 @@ rows.add(boolRow("Clean Sans-Serif Font", "Smooth crisp non-Minecrafty font", "u
         else if ("view_bobbing".equals(id)) cfg.setOption("vis_min_bobbing", Boolean.valueOf(!cfg.getBool("vis_min_bobbing", false)));
         else if ("low_fire".equals(id)) cfg.setOption("pvp_low_fire", Boolean.valueOf(!cfg.getBool("pvp_low_fire", true)));
         else if ("low_shield".equals(id)) cfg.setOption("pvp_low_shield", Boolean.valueOf(!cfg.getBool("pvp_low_shield", false)));
+        else if ("hit_kill_fx".equals(id)) {
+            boolean wasOn = isModEnabled("hit_kill_fx");
+            if (wasOn) {
+                cfg.setOption("pvp_hit_sound", Boolean.FALSE);
+                cfg.setOption("pvp_kill_sound", Boolean.FALSE);
+                cfg.setOption("pvp_kill_effect", "none");
+            } else {
+                cfg.setOption("pvp_kill_sound", Boolean.TRUE);
+                cfg.setOption("pvp_hit_sound", Boolean.TRUE);
+                if ("none".equalsIgnoreCase(cfg.getString("pvp_kill_effect", "none"))) cfg.setOption("pvp_kill_effect", "sculk");
+            }
+        }
         else if ("totem_mod".equals(id)) cfg.setOption("pvp_small_totem", Boolean.valueOf(!cfg.getBool("pvp_small_totem", false)));
         else if ("hit_color".equals(id)) cfg.setOption("pvp_hit_color", Boolean.valueOf(!cfg.getBool("pvp_hit_color", false)));
         else if ("hitboxes".equals(id)) cfg.setOption("hb_enabled", Boolean.valueOf(!cfg.getBool("hb_enabled", false)));
