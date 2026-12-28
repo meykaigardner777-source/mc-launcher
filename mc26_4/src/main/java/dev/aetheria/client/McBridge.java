@@ -695,9 +695,17 @@ public final class McBridge {
             }
             @Override public void playKillFxPreview() {
                 ClientConfig cfg = ClientConfig.get();
-                if (cfg.getBool("pvp_kill_sound", false)) {
-                    try { mc.getSoundManager().play(SimpleSoundInstance.forUI(soundHolder(SoundEvents.ARROW_HIT_PLAYER), 1.25F, 0.85F)); } catch (Throwable ignored) {}
-                }
+                String kst = cfg.getString("pvp_kill_sound_type", "ding");
+                var ksh = switch (kst) {
+                    case "orb" -> soundHolder(SoundEvents.EXPERIENCE_ORB_PICKUP);
+                    case "levelup" -> soundHolder(SoundEvents.PLAYER_LEVELUP);
+                    case "anvil" -> soundHolder(SoundEvents.ANVIL_LAND);
+                    case "bell" -> soundHolder(SoundEvents.NOTE_BLOCK_BELL);
+                    case "amethyst" -> soundHolder(SoundEvents.AMETHYST_BLOCK_CHIME);
+                    default -> soundHolder(SoundEvents.ARROW_HIT_PLAYER);
+                };
+                float kvol = (float) Math.max(0.05, Math.min(1.0, cfg.getDouble("pvp_kill_sound_vol", 0.85)));
+                try { mc.getSoundManager().play(SimpleSoundInstance.forUI(ksh, "ding".equals(kst) ? 1.25F : 1.0F, kvol)); } catch (Throwable ignored) {}
                 if (mc.player != null && mc.level != null) {
                     Vec3 fwd = mc.player.getEyePosition(1.0F).add(mc.player.getViewVector(1.0F).scale(2.5));
                     String kfx = cfg.getString("pvp_kill_effect", "none");
@@ -709,6 +717,10 @@ public final class McBridge {
                         for (int i = 0; i < 16; i++) mc.particleEngine.createParticle(net.minecraft.core.particles.ParticleTypes.FIREWORK, fwd.x, fwd.y, fwd.z, (Math.random() - 0.5) * 0.28, 0.08 + Math.random() * 0.22, (Math.random() - 0.5) * 0.28);
                     } else if ("explosion".equals(kfx)) {
                         mc.particleEngine.createParticle(net.minecraft.core.particles.ParticleTypes.EXPLOSION, fwd.x, fwd.y, fwd.z, 0.0, 0.0, 0.0);
+                    } else if ("flame".equals(kfx)) {
+                        for (int i = 0; i < 20; i++) mc.particleEngine.createParticle(net.minecraft.core.particles.ParticleTypes.FLAME, fwd.x, fwd.y, fwd.z, (Math.random() - 0.5) * 0.28, 0.05 + Math.random() * 0.20, (Math.random() - 0.5) * 0.28);
+                    } else if ("enchant".equals(kfx)) {
+                        for (int i = 0; i < 22; i++) mc.particleEngine.createParticle(net.minecraft.core.particles.ParticleTypes.ENCHANT, fwd.x, fwd.y + 0.5, fwd.z, (Math.random() - 0.5) * 1.4, 0.4 + Math.random() * 0.8, (Math.random() - 0.5) * 1.4);
                     }
                 }
             }

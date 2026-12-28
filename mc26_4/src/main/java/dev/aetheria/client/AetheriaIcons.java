@@ -347,7 +347,7 @@ public final class AetheriaIcons {
         if ("ping".equals(id) || "server_tps".equals(id) || "packet_counter".equals(id) || "server_ip".equals(id) || "player_count".equals(id)) return ICON_SIGNAL;
         if ("session".equals(id) || "total_playtime".equals(id) || "clock".equals(id) || "stopwatch".equals(id) || "countdown".equals(id) || "day_count".equals(id) || "villager_timer".equals(id) || "moon_phase".equals(id) || "weather".equals(id)) return ICON_CLOCK;
         if ("keystrokes".equals(id) || "mouse_visualizer".equals(id)) return ICON_KEYS;
-        if ("cps".equals(id) || "combo".equals(id) || "reach".equals(id) || "hit_accuracy".equals(id) || "attack_charge".equals(id) || "kill_counter".equals(id)) return ICON_SWORD;
+        if ("hit_kill_fx".equals(id) || "cps".equals(id) || "combo".equals(id) || "reach".equals(id) || "hit_accuracy".equals(id) || "attack_charge".equals(id) || "kill_counter".equals(id)) return ICON_SWORD;
         if ("togglesprint".equals(id) || "sprint_reset".equals(id) || "speedometer".equals(id) || "elytra_guide".equals(id)) return ICON_SPRINT;
         if ("potions".equals(id) || "potion_count".equals(id) || "heal_count".equals(id) || "saturation".equals(id) || "oxygen".equals(id) || "pearl_cd".equals(id) || "totem_count".equals(id)) return ICON_POTION;
         if ("coords".equals(id) || "chunk_coords".equals(id) || "compass".equals(id) || "minimap".equals(id) || "waypoints".equals(id) || "spawn_dist".equals(id) || "death_loc".equals(id) || "biome".equals(id) || "light_level".equals(id) || "slime_chunk".equals(id) || "y_alert".equals(id)) return ICON_PIN;

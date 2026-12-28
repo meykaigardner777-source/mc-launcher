@@ -620,6 +620,8 @@ public class ClientConfig {
         setDefaultOpt("pvp_hit_sound_vol", Double.valueOf(0.70));
         setDefaultOpt("pvp_kill_effect", "none");
         setDefaultOpt("pvp_kill_sound", Boolean.FALSE);
+        setDefaultOpt("pvp_kill_sound_type", "ding");
+        setDefaultOpt("pvp_kill_sound_vol", Double.valueOf(0.85));
         setDefaultOpt("boss_hide", Boolean.FALSE);
         setDefaultOpt("boss_scale", Double.valueOf(1.0));
         setDefaultOpt("boss_y_offset", Double.valueOf(0.0));
@@ -658,6 +660,8 @@ public class ClientConfig {
         setDefaultOpt("pvp_hit_sound_vol", Double.valueOf(0.70));
         setDefaultOpt("pvp_kill_effect", "none");
         setDefaultOpt("pvp_kill_sound", Boolean.FALSE);
+        setDefaultOpt("pvp_kill_sound_type", "ding");
+        setDefaultOpt("pvp_kill_sound_vol", Double.valueOf(0.85));
         setDefaultOpt("boss_hide", Boolean.FALSE);
         setDefaultOpt("boss_scale", Double.valueOf(1.0));
         setDefaultOpt("boss_y_offset", Double.valueOf(0.0));

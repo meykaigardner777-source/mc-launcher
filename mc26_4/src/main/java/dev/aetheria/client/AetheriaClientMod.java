@@ -233,10 +233,24 @@ public class AetheriaClientMod implements ClientModInitializer {
                             for (int i = 0; i < 16; i++) mc.particleEngine.createParticle(ParticleTypes.FIREWORK, lastKillX, lastKillY, lastKillZ, (Math.random() - 0.5) * 0.28, 0.08 + Math.random() * 0.22, (Math.random() - 0.5) * 0.28);
                         } else if ("explosion".equals(kfx)) {
                             mc.particleEngine.createParticle(ParticleTypes.EXPLOSION, lastKillX, lastKillY, lastKillZ, 0.0, 0.0, 0.0);
+                        } else if ("flame".equals(kfx)) {
+                            for (int i = 0; i < 20; i++) mc.particleEngine.createParticle(ParticleTypes.FLAME, lastKillX, lastKillY, lastKillZ, (Math.random() - 0.5) * 0.28, 0.05 + Math.random() * 0.20, (Math.random() - 0.5) * 0.28);
+                        } else if ("enchant".equals(kfx)) {
+                            for (int i = 0; i < 22; i++) mc.particleEngine.createParticle(ParticleTypes.ENCHANT, lastKillX, lastKillY + 0.5, lastKillZ, (Math.random() - 0.5) * 1.4, 0.4 + Math.random() * 0.8, (Math.random() - 0.5) * 1.4);
                         }
                     }
                     if (cfg.getBool("pvp_kill_sound", false)) {
-                        try { mc.getSoundManager().play(SimpleSoundInstance.forUI(McBridge.soundHolder(SoundEvents.ARROW_HIT_PLAYER), 1.25F, 0.85F)); } catch (Throwable ignored) {}
+                        String kst = cfg.getString("pvp_kill_sound_type", "ding");
+                        var ksh = switch (kst) {
+                            case "orb" -> McBridge.soundHolder(SoundEvents.EXPERIENCE_ORB_PICKUP);
+                            case "levelup" -> McBridge.soundHolder(SoundEvents.PLAYER_LEVELUP);
+                            case "anvil" -> McBridge.soundHolder(SoundEvents.ANVIL_LAND);
+                            case "bell" -> McBridge.soundHolder(SoundEvents.NOTE_BLOCK_BELL);
+                            case "amethyst" -> McBridge.soundHolder(SoundEvents.AMETHYST_BLOCK_CHIME);
+                            default -> McBridge.soundHolder(SoundEvents.ARROW_HIT_PLAYER);
+                        };
+                        float kvol = (float) Math.max(0.05, Math.min(1.0, cfg.getDouble("pvp_kill_sound_vol", 0.85)));
+                        try { mc.getSoundManager().play(SimpleSoundInstance.forUI(ksh, "ding".equals(kst) ? 1.25F : 1.0F, kvol)); } catch (Throwable ignored) {}
                     }
                     hasKillPos = false;
                 }
