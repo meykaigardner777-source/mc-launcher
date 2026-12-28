@@ -823,8 +823,7 @@ public final class MapEngine {
             } catch (Throwable t) { return ""; }
         }
         private static volatile boolean densityErrLogged = false;
-                private static volatile boolean densityErrLogged = false;
-        double sampleDensity(int wx, int wy, int wz) {
+                double sampleDensity(int wx, int wy, int wz) {
             if (boundSampler != null && boundSampleMethod != null) {
                 try {
                     Object res = boundSampleMethod.invoke(boundSampler, Integer.valueOf(wx), Integer.valueOf(wy), Integer.valueOf(wz));

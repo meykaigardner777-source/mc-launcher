@@ -46,7 +46,8 @@ public class SharedModMenu {
         ALL_MODS.add(new ModEntry("inv_scale", "Inventory Scale", "utility", "Resize inventory, chest & crafting GUIs (0.60x - 1.40x)"));
         ALL_MODS.add(new ModEntry("custom_clouds", "3D Clouds", "visuals", "Multi-layered drifting 3D cumulus & cirrus cloud decks"));
         ALL_MODS.add(new ModEntry("totem_mod", "Totem Tweaks", "pvp", "Small in-hand totem & custom totem pop particles"));
-        ALL_MODS.add(new ModEntry("hit_kill_fx", "bossbar_mod", "Hit & Kill FX", "pvp", "Custom hit sounds, combo pitch, kill particles & kill sounds"));
+                ALL_MODS.add(new ModEntry("hit_kill_fx", "Hit & Kill FX", "pvp", "Custom hit sounds, combo pitch, kill particles & kill sounds"));
+        ALL_MODS.add(new ModEntry("bossbar_mod", "Bossbar & Actionbar", "visuals", "Hide, scale & reposition vanilla Bossbar and Actionbar"));
         ALL_MODS.add(new ModEntry("crosshair", "Crosshair", "utility", "Dynamic shapes, pixel editor & attack indicator"));
         ALL_MODS.add(new ModEntry("zoom", "Optical Zoom", "utility", "Scroll-wheel zoom, easing & Any-Key bind"));
         ALL_MODS.add(new ModEntry("freelook", "FreeLook 360", "utility", "Detached 360-degree camera & Any-Key bind"));
@@ -4051,7 +4052,10 @@ rows.add(boolRow("Clean Sans-Serif Font", "Smooth crisp non-Minecrafty font", "u
         else if ("view_bobbing".equals(id)) cfg.setOption("vis_min_bobbing", Boolean.valueOf(!cfg.getBool("vis_min_bobbing", false)));
         else if ("low_fire".equals(id)) cfg.setOption("pvp_low_fire", Boolean.valueOf(!cfg.getBool("pvp_low_fire", true)));
         else if ("low_shield".equals(id)) cfg.setOption("pvp_low_shield", Boolean.valueOf(!cfg.getBool("pvp_low_shield", false)));
-        else if ("bossbar_mod".equals(id)) return cfg.getBool("boss_hide", false) || cfg.getBool("actionbar_hide", false) || cfg.getDouble("boss_scale", 1.0) != 1.0 || cfg.getDouble("boss_y_offset", 0.0) != 0.0 || cfg.getDouble("actionbar_scale", 1.0) != 1.0 || cfg.getDouble("actionbar_y_offset", 0.0) != 0.0;
+                else if ("bossbar_mod".equals(id)) {
+            boolean on = isModEnabled("bossbar_mod");
+            cfg.setOption("boss_hide", Boolean.valueOf(!on));
+        }
         if ("hit_kill_fx".equals(id)) {
             boolean wasOn = isModEnabled("hit_kill_fx");
             if (wasOn) {
