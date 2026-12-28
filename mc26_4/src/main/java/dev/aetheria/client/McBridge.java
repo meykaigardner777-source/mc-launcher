@@ -953,6 +953,8 @@ public final class McBridge {
             @Override public void drawPlayerHead(String name, String uuid, int x, int y, int size) {
                 if (curDrawG == null || mc == null || name == null || name.isEmpty()) return;
                 try {
+                    String selfName = mc.getUser() != null ? mc.getUser().getName() : "";
+                    if (ClientState.shouldHideSkin(name, selfName)) { PlayerHeadCache.drawHead(curDrawG, mc, name, uuid, x, y, size); return; }
                     if (PlayerHeadCache.getCustomSkinTex(name) != null) { PlayerHeadCache.drawHead(curDrawG, mc, name, uuid, x, y, size); return; }
                     PlayerInfo pi = mc.getConnection() != null ? mc.getConnection().getPlayerInfo(name) : null;
                     if (pi != null) { net.minecraft.client.gui.components.PlayerFaceExtractor.extractRenderState(curDrawG, pi.getSkin(), x, y, size); return; }
@@ -1178,6 +1180,12 @@ public final class McBridge {
                 EquipmentSlot[] slots = {EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET, EquipmentSlot.MAINHAND, EquipmentSlot.OFFHAND};
                 if (slotIndex < 0 || slotIndex >= slots.length) return;
                 ItemStack st = mc.player.getItemBySlot(slots[slotIndex]);
+                if (!st.isEmpty()) { curDrawG.item(st, x, y); curDrawG.itemDecorations(mc.font, st, x, y); }
+            }
+            @Override public void drawInventorySlot(int slotIndex, int x, int y) {
+                if (curDrawG == null || mc.player == null) return;
+                if (slotIndex < 0 || slotIndex >= 36) return;
+                ItemStack st = mc.player.getInventory().getItem(slotIndex);
                 if (!st.isEmpty()) { curDrawG.item(st, x, y); curDrawG.itemDecorations(mc.font, st, x, y); }
             }
             @Override public void drawRoundedRect(int x, int y, int w, int h, int r, int argb) {

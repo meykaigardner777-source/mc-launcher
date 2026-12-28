@@ -30,7 +30,7 @@ public class SharedModMenu {
     ));
 
     private static final Set<String> TWEAK_IDS = new HashSet<String>(Arrays.asList(
-        "ambient_fx", "custom_clouds", "quick_wheel", "block_break", "block_outline", "hitboxes", "hit_color", "totem_mod",
+        "ambient_fx", "custom_clouds", "quick_wheel", "nametags", "inv_scale", "block_break", "block_outline", "hitboxes", "hit_color", "totem_mod",
         "low_fire", "low_shield", "viewmodel", "particles", "world_env", "view_bobbing",
         "hurtcam", "fov_mod", "fullbright", "zoom", "freelook", "crosshair", "chat_mod", "low_hp_vignette"
     ));
@@ -42,6 +42,8 @@ public class SharedModMenu {
         if (initialized) return;
         initialized = true;
         ALL_MODS.add(new ModEntry("quick_wheel", "Menu Wheel", "utility", "Radial quick-action wheel, keybind & 8 customizable slots"));
+        ALL_MODS.add(new ModEntry("nametags", "Nametags & Privacy", "visuals", "Clean nametag styling, fake nick, hidden tags & skin hider"));
+        ALL_MODS.add(new ModEntry("inv_scale", "Inventory Scale", "utility", "Resize inventory, chest & crafting GUIs (0.60x - 1.40x)"));
         ALL_MODS.add(new ModEntry("custom_clouds", "3D Clouds", "visuals", "Multi-layered drifting 3D cumulus & cirrus cloud decks"));
         ALL_MODS.add(new ModEntry("totem_mod", "Totem Tweaks", "pvp", "Small in-hand totem & custom totem pop particles"));
         ALL_MODS.add(new ModEntry("crosshair", "Crosshair", "utility", "Dynamic shapes, pixel editor & attack indicator"));
@@ -98,8 +100,7 @@ public class SharedModMenu {
     private static final String[] SAT_STYLES = {"appleskin", "bar", "text"};
     private static final String[] POT_STYLES = {"vanilla_timer", "compact", "cards", "vanilla"};
     private static final String[] ARMOR_STYLES = {"hotbar_slots", "icons", "durability_bar", "horizontal", "text"};
-    private static final String[] MENU_LAYOUTS = {"oneclient", "topbar", "sidebar", "grid", "palette"};
-    private static final String[] SWITCH_STYLES = {"pill", "ios", "checkbox"};
+    private static final String[] SWITCH_STYLES = {"pill", "checkbox"};
 
     private static final String[] SPEED_UNITS = {"bps", "kmh", "mph"};
     private static final String[] THEME_MODES = {"midnight", "obsidian", "slate", "cyber", "sakura", "emerald_glass", "crimson_dark"};
@@ -576,21 +577,16 @@ public class SharedModMenu {
         double tintStr = Math.max(0.0, Math.min(1.0, cfg.getDouble("ui_menu_tint_strength", 0.0)));
         if (tintStr > 0.01) basePanelRgb = ClientState.lerpColor(basePanelRgb, ClientState.parseHexColor(cfg.getString("ui_menu_bg_tint", "#101626"), basePanelRgb), (float) tintStr);
         int panelBg = ClientState.withAlpha(basePanelRgb, (int) Math.round(Math.max(0.45, Math.min(1.0, gOpac >= 0 ? Math.max(0.45, gOpac) : cfg.getDouble("ui_menu_opacity", 0.90))) * 255.0));
-        String layout = cfg.getString("ui_menu_layout", "oneclient");
-        boolean isOneClient = "oneclient".equalsIgnoreCase(layout);
-        int panelW = Math.min(isOneClient ? 690 : 650, sw - 16), panelH = Math.min(isOneClient ? 416 : 396, sh - 16);
+        int panelW = Math.min(690, sw - 16), panelH = Math.min(416, sh - 16);
         int px = (sw - panelW) / 2, py = (sh - panelH) / 2;
 
         if (!click) g.drawSoftShadow(px, py, panelW, panelH, menuRad);
         g.drawGlassCard(px, py, panelW, panelH, menuRad, panelBg, ClientState.getThemeBorder());
 
-        boolean handled;
-        if (isOneClient) handled = renderOneClientFrame(g, px, py, panelW, panelH, mx, my, click, actions, accent, accentFg, menuRad);
-        else handled = renderClassicFrame(g, px, py, panelW, panelH, mx, my, click, actions, accent, accentFg, menuRad, layout);
-        return handled;
+        return renderAetheriaFrame(g, px, py, panelW, panelH, mx, my, click, actions, accent, accentFg, menuRad);
     }
 
-    private boolean renderClassicFrame(UiBridge.UiDraw g, int px, int py, int panelW, int panelH, int mx, int my, boolean click, Actions actions, int accent, int accentFg, int menuRad, String layout) {
+    private boolean renderUnusedClassicFrame(UiBridge.UiDraw g, int px, int py, int panelW, int panelH, int mx, int my, boolean click, Actions actions, int accent, int accentFg, int menuRad, String layout) {
         ClientConfig cfg = ClientConfig.get();
         int topH = 38;
         if (!click) {
@@ -752,7 +748,7 @@ public class SharedModMenu {
         g.drawRoundedRect(edgeX, ny, 3, nh, 2, hovered ? accent : ClientState.withAlpha(accent, 195));
     }
 
-    private boolean renderOneClientFrame(UiBridge.UiDraw g, int px, int py, int panelW, int panelH, int mx, int my, boolean click, Actions actions, int accent, int accentFg, int menuRad) {
+    private boolean renderAetheriaFrame(UiBridge.UiDraw g, int px, int py, int panelW, int panelH, int mx, int my, boolean click, Actions actions, int accent, int accentFg, int menuRad) {
         String[][] modCats = {{"all","All HUDs","all"},{"favorites","Favorites","favorites"},{"pvp","PvP HUDs","cps"},{"visuals","Visual HUDs","fullbright"},{"world","World HUDs","coords"},{"system","System & Perf","fps"},{"server","Server HUDs","ping"}};
         String[][] fxCats = {{"tweaks","Effects & Tweaks","block_break"},{"ambient_fx","Ambient Effects","particles"},{"skybox","Sky Studio","skybox"}};
         String[][] pers = {{"title_screen","Homescreen","home"},{"pause_screen","Pause Screen","pause"},{"waypoints","Waypoints","waypoints"},{"profiles","HUD Profiles","scoreboard"}};
@@ -810,12 +806,7 @@ public class SharedModMenu {
             g.drawVectorGlyph("glyph_cross", closeX + 9.0F, py + 19.0F, 8.0F, 0.0F, closeHov ? 0xFFFFFFFF : ClientState.UI_TEXT_MUTED);
         } else if (closeHov) { g.playClickSound(); listeningKeyOptId = null; ClientConfig.get().save(); if (actions != null) actions.closeMenu(); return true; }
 
-        int layX = closeX - 38;
-        if (mx >= layX && mx <= layX + 34 && my >= py + 10 && my <= py + 28) hoveredTooltip = "Switch Menu Layout Mode";
-        if (drawBtn(g, "1c_lay", layX, py + 10, 34, 18, 5, "MOD", 0xFF191922, ClientState.UI_TEXT_MUTED, false, mx, my, click)) {
-            ClientConfig.get().setOption("ui_menu_layout", "topbar"); return true;
-        }
-        int cmdBtnX = layX - 36;
+        int cmdBtnX = closeX - 36;
         if (mx >= cmdBtnX && mx <= cmdBtnX + 32 && my >= py + 10 && my <= py + 28) hoveredTooltip = "Command Palette (Ctrl+K)";
         if (drawBtn(g, "1c_cmd", cmdBtnX, py + 10, 32, 18, 5, "K>", 0xFF1A1E2E, accent, false, mx, my, click)) {
             cmdPalette.toggle(); return true;
@@ -2572,6 +2563,8 @@ public class SharedModMenu {
         else if ("block_break".equals(editingModId)) buildBlockBreakRows(rows);
         else if ("block_outline".equals(editingModId)) buildBlockOutlineRows(rows);
         else if ("quick_wheel".equals(editingModId)) buildQuickWheelRows(rows);
+        else if ("nametags".equals(editingModId)) buildNametagsRows(rows);
+        else if ("inv_scale".equals(editingModId)) buildInvScaleRows(rows);
         else if ("custom_clouds".equals(editingModId)) buildCloudsRows(rows);
         else if ("ambient_fx".equals(editingModId)) buildAmbientFxRows(rows);
         else if ("world_env".equals(editingModId)) buildWorldEnvRows(rows);
@@ -2708,6 +2701,7 @@ public class SharedModMenu {
             if ("shield_cd".equals(m.id)) rows.add(boolRow("Auto-Hide When Ready", "Hide when shield is ready", "shield_auto_hide", true));
             if ("target_hud".equals(m.id)) rows.add(boolRow("Sticky Target (3.5s)", "Keep last attacked target visible for 3.5 seconds", "target_sticky", true));
             if ("kill_counter".equals(m.id)) rows.add(actionRow("Reset K/D Stats", "Zero session kills & deaths", "kd_reset"));
+            if ("mini_inventory".equals(m.id)) rows.add(boolRow("Include Hotbar Row (4x9)", "Show hotbar slots 1-9 below the 3x9 backpack grid", "mini_inv_show_hotbar", false));
             if ("fps".equals(m.id)) { rows.add(boolRow("Show 'FPS' Label", "Display 'FPS' suffix", "fps_show_label", true)); rows.add(boolRow("Show 1% Low & Min", "Detailed FPS stats", "fps_detailed", false)); }
             if ("coords".equals(m.id)) { rows.add(boolRow("Show Facing", "Include direction", "coords_facing", true)); rows.add(boolRow("Nether 8:1 Coords", "Auto-convert X/Z", "coords_nether", true)); rows.add(boolRow("Compact Line", "Single-line XYZ", "coords_compact", false)); }
             if ("clock".equals(m.id)) { rows.add(boolRow("24-Hour Format", "24h vs AM/PM", "clock_24h", false)); rows.add(boolRow("Show Seconds", "Display :SS", "clock_seconds", false)); }
@@ -2825,7 +2819,7 @@ public class SharedModMenu {
                 rows.add(sliderRow("Global Corner Rounding", "INDIV = per-HUD | 0-24 = force all", "global_hud_rounding", -1, 24, 1, true));
                 rows.add(sliderRow("Global Background Opacity", "INDIV = per-HUD | 0%-100% = force all", "global_hud_opacity", -0.05, 1.0, 0.05, false));
                 rows.add(sliderRow("Menu Corner Rounding", "ClickGUI roundness (when Global is INDIV)", "ui_menu_rounding", 0, 24, 1, true));
-                rows.add(cycleRow("Toggle Switch Style", "Pill, iOS Switch, or Checkbox", "ui_switch_style", SWITCH_STYLES));
+                rows.add(cycleRow("Toggle Switch Style", "Pill or Checkbox", "ui_switch_style", SWITCH_STYLES));
                 rows.add(sliderRow("Module Card Width", "Grid card width (105-200px)", "ui_card_width", 105, 200, 5, true));
             }
         }
@@ -3014,6 +3008,52 @@ public class SharedModMenu {
         };
     }
 
+    private void buildNametagsRows(List<SettingRow> rows) {
+        rows.add(accordionRow("nt_clean", "CLEAN NAMETAGS APPEARANCE"));
+        if (!foldedAccordions.contains("nt_clean")) {
+            rows.add(boolRow("Enable Clean Nametags", "Replace vanilla tags with customizable glass nametag pills", "vis_nametags", false));
+            rows.add(boolRow("Show Own Nametag (F5)", "Render your nametag above your head in third-person", "vis_nametags_self", false));
+            rows.add(sliderRow("Nametag Scale", "Overall size of clean nametags (0.65x - 1.60x)", "vis_nametags_scale", 0.65, 1.60, 0.05, false));
+            rows.add(sliderRow("Background Opacity", "Glass pill background alpha (0% - 100%)", "vis_nametags_bg_opacity", 0.0, 1.0, 0.05, false));
+            rows.add(sliderRow("Corner Rounding", "Pill roundness in pixels (0 - 12px)", "vis_nametags_rounding", 0, 12, 1, true));
+            rows.add(boolRow("Glass Border Outline", "Draw crisp outline around nametags", "vis_nametags_border", true));
+            rows.add(boolRow("Accent Color Border", "Use your client accent color for nametag borders", "vis_nametags_accent_border", false));
+            rows.add(boolRow("Show Player Face Icon", "Show 10x10 player head next to name", "vis_nametags_head", true));
+            rows.add(boolRow("Show Health Readout", "Display HP hearts & absorption on nametags", "vis_nametags_hp", true));
+            rows.add(boolRow("Show Mini Health Bar", "Embed colored HP progress bar along bottom edge", "vis_nametags_hp_bar", true));
+            rows.add(boolRow("Show Ping Badge", "Display live ms latency badge (works in tab & world)", "vis_nametags_ping", true));
+            rows.add(boolRow("Show Distance (m)", "Show distance in meters next to player name", "vis_nametags_dist", false));
+            rows.add(boolRow("Sneak Amber Tint", "Highlight sneaking players in amber", "vis_nametags_sneak_dim", true));
+            rows.add(boolRow("Text Drop Shadow", "Draw crisp shadow behind nametag text", "vis_nametags_shadow", true));
+        }
+        rows.add(accordionRow("nt_self", "YOUR PLAYER NAMETAG & FAKE NICK"));
+        if (!foldedAccordions.contains("nt_self")) {
+            rows.add(boolRow("Enable Fake / Custom Nametag", "Override your own name in World, Chat, Tab & ESC screen", "nt_self_custom", false));
+            rows.add(modTextInputRow("Fake Player Name", "Custom nick replacing your username everywhere", "opt:nt_self_fake_name", "Type fake username..."));
+            rows.add(modTextInputRow("Custom Prefix / Tag", "Optional tag before your name (e.g. [VIP])", "opt:nt_self_prefix", "None..."));
+            rows.add(colorRow("Own Nametag Color", "opt:nt_self_color"));
+            rows.add(boolRow("Hide Own Nametag", "Completely hide your own overhead nametag", "nt_self_hide", false));
+        }
+        rows.add(accordionRow("nt_priv", "OTHER PLAYERS & SKIN PRIVACY"));
+        if (!foldedAccordions.contains("nt_priv")) {
+            rows.add(boolRow("Hide Other Players' Nametags", "Hide all other players' overhead nametags", "nt_hide_others", false));
+            rows.add(boolRow("Anonymize Other Players", "Replace other players' names with fake tags in World, Chat & Tab", "nt_nick_others", false));
+            rows.add(modTextInputRow("Fake Others Prefix", "Base name used for anonymized players (e.g. Player #1)", "opt:nt_others_fake_prefix", "Player"));
+            rows.add(boolRow("Hide Own Skin (Steve)", "Replace your skin with Steve in World, HUD, Tab & ESC", "nt_hide_self_skin", false));
+            rows.add(boolRow("Hide Others' Skins (Steve)", "Replace all other players' skins with Steve", "nt_hide_others_skin", false));
+        }
+    }
+
+    private void buildInvScaleRows(List<SettingRow> rows) {
+        rows.add(boolRow("Enable Inventory Scaling", "Scale Inventory, Chest, Crafting & Container GUIs", "ui_inv_scale_enabled", true));
+        rows.add(sliderRow("Inventory & Container Scale", "Resize container GUIs (0.60x - 1.40x)", "ui_inventory_scale", 0.60, 1.40, 0.05, false));
+        rows.add(boolRow("Ctrl + Scroll Live Resize", "Hold LCTRL + Scroll while in an inventory to resize", "ui_inv_ctrl_scroll", true));
+        rows.add(actionRow("Preset: Compact (0.75x)", "Set inventory scale to 0.75x", "inv_pre_075"));
+        rows.add(actionRow("Preset: Sleek (0.85x)", "Set inventory scale to 0.85x", "inv_pre_085"));
+        rows.add(actionRow("Preset: Default (1.00x)", "Reset inventory scale to 1.00x", "inv_pre_100"));
+        rows.add(actionRow("Preset: Large (1.15x)", "Set inventory scale to 1.15x", "inv_pre_115"));
+    }
+
     private void buildQuickWheelRows(List<SettingRow> rows) {
         rows.add(accordionRow("qw_main", "MENU WHEEL & KEYBIND"));
         if (!foldedAccordions.contains("qw_main")) {
@@ -3122,10 +3162,7 @@ public class SharedModMenu {
         rows.add(boolRow("Mob Spawn Light Overlay", "Show red/yellow X on blocks where mobs can spawn", "vis_light_overlay", false));
         rows.add(boolRow("3D Chunk Borders", "Clean chunk perimeter lines without F3 debug", "vis_chunk_borders", false));
         rows.add(boolRow("TNT & Creeper Fuse Timer", "Floating countdown badge above primed TNT & creepers", "vis_tnt_timer", false));
-        rows.add(boolRow("Custom Clean Nametags", "Sleek glass nametag pills with HP & ping", "vis_nametags", false));
-        rows.add(boolRow("Show Own Nametag (F5)", "Display your nametag in third-person view", "vis_nametags_self", false));
-        rows.add(boolRow("Nametag Health Readout", "Show HP hearts inside custom nametags", "vis_nametags_hp", true));
-        rows.add(boolRow("Nametag Ping Badge", "Show player ms ping inside custom nametags", "vis_nametags_ping", true));
+        rows.add(boolRow("Custom Clean Nametags", "Sleek glass nametag pills (more options in Nametags & Privacy)", "vis_nametags", false));
     }
     private void buildParticlesRows(List<SettingRow> rows) {
         rows.add(sliderRow("Crit Particle Multiplier", "Multiply melee hit crit particles (1x - 5x)", "part_crit_mult", 1, 5, 1, true));
@@ -3763,6 +3800,10 @@ public class SharedModMenu {
                     else if ("prof_import".equals(actId)) { if (uiHostBridge != null) ClientConfig.get().importProfileCode(uiHostBridge.clipboardText()); }
                     else if ("bob_pre_subtle".equals(actId)) { ClientConfig c = ClientConfig.get(); c.setOption("vis_min_bobbing", Boolean.TRUE); c.setOption("vis_bob_camera", Double.valueOf(0.0)); c.setOption("vis_bob_hand", Double.valueOf(0.50)); c.setOption("vis_bob_no_tilt", Boolean.TRUE); }
                     else if ("bob_pre_zero".equals(actId)) { ClientConfig c = ClientConfig.get(); c.setOption("vis_min_bobbing", Boolean.TRUE); c.setOption("vis_bob_camera", Double.valueOf(0.0)); c.setOption("vis_bob_hand", Double.valueOf(0.0)); c.setOption("vis_bob_no_tilt", Boolean.TRUE); }
+                    else if ("inv_pre_075".equals(actId)) { ClientConfig.get().setOption("ui_inv_scale_enabled", Boolean.TRUE); ClientConfig.get().setOption("ui_inventory_scale", Double.valueOf(0.75)); }
+                    else if ("inv_pre_085".equals(actId)) { ClientConfig.get().setOption("ui_inv_scale_enabled", Boolean.TRUE); ClientConfig.get().setOption("ui_inventory_scale", Double.valueOf(0.85)); }
+                    else if ("inv_pre_100".equals(actId)) { ClientConfig.get().setOption("ui_inv_scale_enabled", Boolean.TRUE); ClientConfig.get().setOption("ui_inventory_scale", Double.valueOf(1.00)); }
+                    else if ("inv_pre_115".equals(actId)) { ClientConfig.get().setOption("ui_inv_scale_enabled", Boolean.TRUE); ClientConfig.get().setOption("ui_inventory_scale", Double.valueOf(1.15)); }
                     else if ("kd_reset".equals(actId)) ClientState.resetKd();
                     else if ("reset_layout".equals(actId)) ClientConfig.get().resetLayout();
                     else if ("reset_title".equals(actId)) { ClientConfig.get().resetTitleLayout(); ClientConfig.get().save(); }
@@ -3808,6 +3849,9 @@ public class SharedModMenu {
         if ("ui_menu_scale".equals(key)) return cfg.getDouble("ui_menu_scale", 1.0);
         if ("ui_pause_scale".equals(key)) return cfg.getDouble("ui_pause_scale", 1.0);
         if ("ui_inventory_scale".equals(key)) return cfg.getDouble("ui_inventory_scale", 1.0);
+        if ("vis_nametags_scale".equals(key)) return cfg.getDouble("vis_nametags_scale", 1.0);
+        if ("vis_nametags_bg_opacity".equals(key)) return cfg.getDouble("vis_nametags_bg_opacity", 0.78);
+        if ("vis_nametags_rounding".equals(key)) return cfg.getDouble("vis_nametags_rounding", 5.0);
         if ("ui_menu_rounding".equals(key)) return cfg.getDouble("ui_menu_rounding", 10.0);
         if ("ui_card_width".equals(key)) return cfg.getDouble("ui_card_width", 138);
         if ("ui_anim_speed".equals(key)) return cfg.getDouble("ui_anim_speed", 1.0);
@@ -3927,7 +3971,8 @@ public class SharedModMenu {
         else if ("ui_menu_rounding".equals(key) || "ui_card_width".equals(key)) { optKey = key; optVal = Integer.valueOf((int) Math.round(snapped)); }
         else if ("ui_anim_speed".equals(key)) { optKey = key; optVal = Double.valueOf(Math.round(snapped * 10.0) / 10.0); }
         else if ("ui_scroll_blur_strength".equals(key) || "ui_menu_tint_strength".equals(key) || "ui_menu_backdrop_dim".equals(key) || "ui_menu_opacity".equals(key)) { optKey = key; optVal = Double.valueOf(Math.round(snapped * 100.0) / 100.0); }
-        else if ("wheel_radius".equals(key) || "amb_bird_count".equals(key) || "amb_cloud_layers".equals(key) || "amb_cloud_base_y".equals(key) || "amb_cloud_spacing".equals(key)) { optKey = key; optVal = Integer.valueOf((int) Math.round(snapped)); }
+        else if ("vis_nametags_rounding".equals(key) || "wheel_radius".equals(key) || "amb_bird_count".equals(key) || "amb_cloud_layers".equals(key) || "amb_cloud_base_y".equals(key) || "amb_cloud_spacing".equals(key)) { optKey = key; optVal = Integer.valueOf((int) Math.round(snapped)); }
+        else if ("vis_nametags_scale".equals(key) || "vis_nametags_bg_opacity".equals(key)) { optKey = key; optVal = Double.valueOf(Math.round(snapped * 100.0) / 100.0); }
         else if ("wheel_scale".equals(key) || "wheel_dim".equals(key) || key.startsWith("sky_") || key.startsWith("amb_")) { optKey = key; optVal = Double.valueOf(Math.round(snapped * 100.0) / 100.0); }
         else if ("util_fullbright_level".equals(key)) { optKey = key; optVal = Double.valueOf(Math.round(snapped * 10.0) / 10.0); }
         else if ("xhair_pixel_scale".equals(key)) { optKey = "pvp_xhair_pixel_scale"; optVal = Integer.valueOf((int) Math.round(snapped)); }
@@ -4016,6 +4061,8 @@ public class SharedModMenu {
         if ("skybox".equals(id)) return cfg.getBool("sky_enabled", false);
         if ("custom_clouds".equals(id)) return cfg.getBool("amb_clouds_enabled", true);
         if ("quick_wheel".equals(id)) return cfg.getBool("wheel_enabled", true);
+        if ("nametags".equals(id)) return cfg.getBool("vis_nametags", false) || cfg.getBool("nt_self_custom", false) || cfg.getBool("nt_hide_others", false) || cfg.getBool("nt_nick_others", false) || cfg.getBool("nt_hide_self_skin", false) || cfg.getBool("nt_hide_others_skin", false);
+        if ("inv_scale".equals(id)) return cfg.getBool("ui_inv_scale_enabled", true);
         if ("ambient_fx".equals(id)) return cfg.getBool("amb_enabled", true);
         if ("world_env".equals(id)) return !"vanilla".equalsIgnoreCase(cfg.getString("vis_time_mode", "vanilla")) || !"vanilla".equalsIgnoreCase(cfg.getString("vis_weather_mode", "vanilla")) || cfg.getBool("vis_no_fog", false) || cfg.getBool("vis_clear_lava_water", false) || cfg.getBool("vis_no_pumpkin", false) || cfg.getBool("vis_no_spyglass", false) || cfg.getBool("vis_no_portal_overlay", false) || cfg.getBool("vis_no_vignette", false);
         if ("particles".equals(id)) return cfg.getDouble("part_crit_mult", 1.0) > 1.1 || cfg.getBool("part_hide_rain", false) || cfg.getBool("part_hide_portal", false) || cfg.getBool("part_hide_dust", false);
@@ -4042,6 +4089,8 @@ public class SharedModMenu {
         else if ("skybox".equals(id)) cfg.setOption("sky_enabled", Boolean.valueOf(!cfg.getBool("sky_enabled", false)));
         else if ("custom_clouds".equals(id)) cfg.setOption("amb_clouds_enabled", Boolean.valueOf(!cfg.getBool("amb_clouds_enabled", true)));
         else if ("quick_wheel".equals(id)) cfg.setOption("wheel_enabled", Boolean.valueOf(!cfg.getBool("wheel_enabled", true)));
+        else if ("nametags".equals(id)) cfg.setOption("vis_nametags", Boolean.valueOf(!cfg.getBool("vis_nametags", false)));
+        else if ("inv_scale".equals(id)) cfg.setOption("ui_inv_scale_enabled", Boolean.valueOf(!cfg.getBool("ui_inv_scale_enabled", true)));
         else if ("ambient_fx".equals(id)) cfg.setOption("amb_enabled", Boolean.valueOf(!cfg.getBool("amb_enabled", true)));
         else if ("world_env".equals(id)) cfg.setOption("vis_no_fog", Boolean.valueOf(!cfg.getBool("vis_no_fog", false)));
         else if ("particles".equals(id)) cfg.setOption("part_crit_mult", Integer.valueOf(cfg.getDouble("part_crit_mult", 1.0) > 1.1 ? 1 : 2));

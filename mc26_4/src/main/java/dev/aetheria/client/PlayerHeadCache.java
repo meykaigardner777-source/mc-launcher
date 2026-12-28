@@ -52,7 +52,27 @@ public final class PlayerHeadCache {
         fillRect(p, 40, 22, 16, 10, 0xFFD9A679);
         fillRect(p, 0, 16, 16, 13, 0xFF3A4499);
         fillRect(p, 0, 29, 16, 3, 0xFF424242);
+        fillRect(p, 16, 48, 16, 13, 0xFF3A4499);
+        fillRect(p, 16, 61, 16, 3, 0xFF424242);
+        fillRect(p, 32, 48, 16, 6, 0xFF00A8A8);
+        fillRect(p, 32, 54, 16, 10, 0xFFD9A679);
         return p;
+    }
+
+    private static Identifier hiddenSteveTex = null;
+    private static TextureResources hiddenSteveRes = null;
+
+    public static Identifier getHiddenSteveTex(Minecraft mc) {
+        if (hiddenSteveTex != null || mc == null) return hiddenSteveTex;
+        try (NativeImage outImg = new NativeImage(NativeImage.Format.RGBA, 64, 64, false)) {
+            for (int py = 0; py < 64; py++) {
+                for (int px = 0; px < 64; px++) outImg.setPixel(px, py, DEFAULT_STEVE_64[py * 64 + px]);
+            }
+            Identifier texId = Identifier.fromNamespaceAndPath("aetheria", "hidden_steve_64");
+            hiddenSteveRes = AetheriaTextures.replace(mc, texId, "aetheria_hidden_steve_64", outImg, false, hiddenSteveRes);
+            hiddenSteveTex = texId;
+        } catch (Throwable ignored) {}
+        return hiddenSteveTex;
     }
 
     private static void fillRect(int[] p, int x, int y, int w, int h, int col) {
@@ -219,6 +239,13 @@ public final class PlayerHeadCache {
 
     public static void drawHead(GuiGraphicsExtractor g, Minecraft mc, String username, String uuid, int x, int y, int size) {
         if (g == null || mc == null) return;
+        String selfName = mc.getUser() != null ? mc.getUser().getName() : "";
+        if (dev.aetheria.client.common.ClientState.shouldHideSkin(username, selfName)) {
+            Identifier stId = HEAD_TEX_CACHE.get("__default__");
+            if (stId == null) stId = uploadHeadTex(mc, "__default__", DEFAULT_STEVE_64);
+            if (stId != null) g.blit(GuiPipeline.TEXTURED, stId, x, y, 0.0F, 0.0F, size, size, 8, 8, 8, 8, 0xFFFFFFFF);
+            return;
+        }
         String nu = normUser(username);
         String key = CUSTOM_SKIN_TEX.containsKey(nu) ? ("n:" + nu) : normalizeKey(username, uuid);
         Identifier texId = HEAD_TEX_CACHE.get(key);

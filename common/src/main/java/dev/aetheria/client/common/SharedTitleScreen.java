@@ -420,7 +420,7 @@ public class SharedTitleScreen {
                     g.drawCircleFilled(13, bh / 2, 6, ClientState.withAlpha(isMsa ? 0xFF10B981 : accent, Math.round(60 * wEase)));
                     g.drawCircleFilled(13, bh / 2, 3, ClientState.scaleAlpha(isMsa ? 0xFF10B981 : 0xFFF59E0B, wEase));
                 }
-                g.text(g.currentUsername(), 24, 6, txt, tw.shadow);
+                g.text(ClientState.resolveDisplayName(g.currentUsername(), g.currentUsername()), 24, 6, txt, tw.shadow);
                 String sub = isMsa ? "Microsoft (MSA)" : "Offline Alt";
                 g.text(sub, 24, 16, ClientState.scaleAlpha(ClientState.UI_TEXT_DIM, tw.textOpacity * wEase), false);
             } else if ("clock".equals(tw.id)) {
@@ -431,7 +431,7 @@ public class SharedTitleScreen {
                 g.text(cachedRam, 10, 16, ClientState.scaleAlpha(ClientState.UI_TEXT_DIM, tw.textOpacity * wEase), false);
             } else if ("profile_pill".equals(tw.id)) {
                 if (g.supportsPlayerHead()) g.drawPlayerHead(g.currentUsername(), g.currentUuid(), 5, (bh - 14) / 2, 14);
-                String lbl = cfg.activeProfile.toUpperCase() + " \u2022 " + g.currentUsername();
+                String lbl = cfg.activeProfile.toUpperCase() + " \u2022 " + ClientState.resolveDisplayName(g.currentUsername(), g.currentUsername());
                 int tx = g.supportsPlayerHead() ? 23 : (bw - g.textWidth(lbl)) / 2;
                 g.text(trimText(g, lbl, bw - tx - 6), tx, (bh - 8) / 2, txt, tw.shadow);
             } else if ("version_badge".equals(tw.id)) {

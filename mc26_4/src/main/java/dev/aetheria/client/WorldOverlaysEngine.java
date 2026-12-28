@@ -26,7 +26,6 @@ public final class WorldOverlaysEngine {
         if (mc == null || mc.player == null || mc.level == null) return;
         ClientConfig cfg = ClientConfig.get();
 
-        // 1. Mob Spawn Light-Level X Overlay (cached until player moves block or every 4 ticks)
         if (cfg.getBool("vis_light_overlay", false)) {
             int px = mc.player.blockPosition().getX();
             int py = mc.player.blockPosition().getY();
@@ -62,7 +61,6 @@ public final class WorldOverlaysEngine {
             }
         }
 
-        // 2. Clean 3D Chunk Borders
         if (cfg.getBool("vis_chunk_borders", false)) {
             int cx = (mc.player.blockPosition().getX() >> 4) << 4;
             int cz = (mc.player.blockPosition().getZ() >> 4) << 4;
@@ -138,40 +136,108 @@ public final class WorldOverlaysEngine {
         }
 
         if (doTags) {
-            boolean showSelf = cfg.getBool("vis_nametags_self", false);
+            boolean showSelf = cfg.getBool("vis_nametags_self", false) && !cfg.getBool("nt_self_hide", false);
+            boolean hideOthers = cfg.getBool("nt_hide_others", false);
             boolean showHp = cfg.getBool("vis_nametags_hp", true);
+            boolean showHpBar = cfg.getBool("vis_nametags_hp_bar", true);
             boolean showPing = cfg.getBool("vis_nametags_ping", true);
+            boolean showDist = cfg.getBool("vis_nametags_dist", false);
+            boolean showHead = cfg.getBool("vis_nametags_head", true) && u.supportsPlayerHead();
+            boolean sneakTint = cfg.getBool("vis_nametags_sneak_dim", true);
+            boolean shadow = cfg.getBool("vis_nametags_shadow", true);
+            boolean drawBorder = cfg.getBool("vis_nametags_border", true);
+            boolean accentBorder = cfg.getBool("vis_nametags_accent_border", false);
+            double bgOpacity = Math.max(0.0, Math.min(1.0, cfg.getDouble("vis_nametags_bg_opacity", 0.78)));
+            int rounding = Math.max(0, Math.min(12, (int) Math.round(cfg.getDouble("vis_nametags_rounding", 5.0))));
+            double userScale = Math.max(0.65, Math.min(1.60, cfg.getDouble("vis_nametags_scale", 1.0)));
+            int accent = ClientState.getAccentColor();
+            String selfRealName = mc.getUser() != null ? mc.getUser().getName() : "";
+
             for (Player p : mc.level.players()) {
-                if (p == mc.player && (!showSelf || d.isFirstPerson())) continue;
+                boolean isSelf = (p == mc.player);
+                if (isSelf && (!showSelf || d.isFirstPerson())) continue;
+                if (!isSelf && hideOthers) continue;
                 if (!p.isAlive() || p.isInvisibleTo(mc.player)) continue;
+
                 double distSq = p.distanceToSqr(mc.player);
                 if (distSq > 64.0 * 64.0) continue;
-                int[] sc = project(p.getX(), p.getY() + p.getBbHeight() + 0.52, p.getZ(), camX, camY, camZ, fx, fy, fz, rx, rz, ux, uy, uz, tanHalf, sw, sh, halfH);
+                int[] sc = project(p.getX(), p.getY() + p.getBbHeight() + 0.56, p.getZ(), camX, camY, camZ, fx, fy, fz, rx, rz, ux, uy, uz, tanHalf, sw, sh, halfH);
                 if (sc == null) continue;
+
                 float dist = (float) Math.sqrt(distSq);
-                float scale = Math.max(0.65F, Math.min(1.05F, 1.15F - dist / 60.0F));
-                String name = p.getName().getString();
-                String hpTxt = showHp ? (" " + Math.round(p.getHealth() + p.getAbsorptionAmount()) + "\u2764") : "";
+                float scale = (float) (Math.max(0.65, Math.min(1.10, 1.15 - dist / 64.0)) * userScale);
+                String realName = p.getName().getString();
+                String dispName = ClientState.resolveDisplayName(realName, selfRealName);
+
+                boolean sneaking = p.isShiftKeyDown();
+                int nameCol = (sneaking && sneakTint) ? 0xFFFDE047
+                    : (isSelf && cfg.getBool("nt_self_custom", false) ? ClientState.parseHexColor(cfg.getString("nt_self_color", "#ffffff"), 0xFFFFFFFF) : 0xFFF4F4F5);
+
+                float curHp = p.getHealth();
+                float maxHp = Math.max(1.0F, p.getMaxHealth());
+                float absHp = p.getAbsorptionAmount();
+                float hpPct = Math.max(0.0F, Math.min(1.0F, curHp / maxHp));
+                int hpCol = hpPct > 0.5F ? 0xFF10B981 : (hpPct > 0.25F ? 0xFFF59E0B : 0xFFEF4444);
+
+                String distTxt = showDist ? (" " + Math.round(dist) + "m") : "";
+                String hpTxt = showHp ? (" " + Math.round(curHp) + (absHp > 0.4F ? ("+" + Math.round(absHp)) : "") + "\u2764") : "";
                 String pingTxt = "";
-                if (showPing && mc.getConnection() != null) {
-                    PlayerInfo pi = mc.getConnection().getPlayerInfo(p.getUUID());
-                    if (pi != null) pingTxt = " " + pi.getLatency() + "ms";
+                int pingCol = 0xFF38BDF8;
+                if (showPing) {
+                    int pingMs = -1;
+                    if (mc.getConnection() != null) {
+                        PlayerInfo pi = mc.getConnection().getPlayerInfo(p.getUUID());
+                        if (pi == null) pi = mc.getConnection().getPlayerInfo(realName);
+                        if (pi != null) pingMs = pi.getLatency();
+                    }
+                    if (pingMs < 0 && isSelf && mc.getSingleplayerServer() != null) pingMs = 0;
+                    if (pingMs >= 0) {
+                        pingTxt = " " + pingMs + "ms";
+                        pingCol = pingMs < 80 ? 0xFF10B981 : (pingMs < 160 ? 0xFFFACC15 : 0xFFEF4444);
+                    }
                 }
-                int nw = u.textWidth(name), hw = u.textWidth(hpTxt), pw2 = u.textWidth(pingTxt);
-                int totalW = nw + hw + pw2 + 12;
+
+                int headSpace = showHead ? 13 : 0;
+                int nw = u.textWidth(dispName);
+                int dw = distTxt.isEmpty() ? 0 : u.textWidth(distTxt);
+                int hw = hpTxt.isEmpty() ? 0 : u.textWidth(hpTxt);
+                int pw2 = pingTxt.isEmpty() ? 0 : u.textWidth(pingTxt);
+                int padX = 6;
+                int totalW = padX * 2 + headSpace + nw + dw + hw + pw2;
+                int boxH = showHpBar ? 18 : 15;
+                int boxY = -boxH;
+                int boxX = -totalW / 2;
+
+                int bgCol = ClientState.scaleAlpha(0xFF0A0C12, bgOpacity);
+                int brdCol = !drawBorder ? 0 : (sneaking && sneakTint ? 0xFFF59E0B : (accentBorder ? accent : 0x883F3F46));
+
                 u.pushTransform(sc[0], sc[1], scale);
                 try {
-                    u.drawGlassCard(-totalW / 2, -14, totalW, 14, 4, 0xB809090B, p.isShiftKeyDown() ? 0xFFF59E0B : 0xFF3F3F46);
-                    int tx = -totalW / 2 + 6;
-                    u.text(name, tx, -11, p.isShiftKeyDown() ? 0xFFFDE047 : 0xFFF4F4F5, true);
+                    if (bgOpacity > 0.15) u.drawSoftShadow(boxX, boxY, totalW, boxH, rounding);
+                    u.drawGlassCard(boxX, boxY, totalW, boxH, rounding, bgCol, brdCol);
+                    int tx = boxX + padX;
+                    if (showHead) {
+                        u.drawPlayerHead(realName, p.getUUID().toString(), tx, boxY + 2, 10);
+                        tx += headSpace;
+                    }
+                    int textY = boxY + 4;
+                    u.text(dispName, tx, textY, nameCol, shadow);
                     tx += nw;
-                    if (!hpTxt.isEmpty()) {
-                        float hpPct = p.getHealth() / Math.max(1.0F, p.getMaxHealth());
-                        int hCol = hpPct > 0.5F ? 0xFF10B981 : (hpPct > 0.25F ? 0xFFF59E0B : 0xFFEF4444);
-                        u.text(hpTxt, tx, -11, hCol, true);
+                    if (dw > 0) {
+                        u.text(distTxt, tx, textY, 0xFFA1A1AA, shadow);
+                        tx += dw;
+                    }
+                    if (hw > 0) {
+                        u.text(hpTxt, tx, textY, hpCol, shadow);
                         tx += hw;
                     }
-                    if (!pingTxt.isEmpty()) u.text(pingTxt, tx, -11, 0xFF38BDF8, true);
+                    if (pw2 > 0) {
+                        u.text(pingTxt, tx, textY, pingCol, shadow);
+                    }
+                    if (showHpBar) {
+                        int barW = Math.max(8, totalW - 8);
+                        u.drawProgressBar(boxX + 4, boxY + boxH - 3, barW, 2, 1, hpPct, 0x44000000, absHp > 0.4F ? 0xFFFACC15 : hpCol);
+                    }
                 } finally {
                     u.popTransform();
                 }
@@ -189,7 +255,7 @@ public final class WorldOverlaysEngine {
         double up = dx * ux + dy * uy + dz * uz;
         int sx = (int) Math.round(sw * 0.5 + (right / (fwd * tanHalf)) * halfH);
         int sy = (int) Math.round(sh * 0.5 - (up / (fwd * tanHalf)) * halfH);
-        if (sx < -60 || sx > sw + 60 || sy < -40 || sy > sh + 40) return null;
+        if (sx < -80 || sx > sw + 80 || sy < -50 || sy > sh + 50) return null;
         return new int[]{sx, sy};
     }
 }

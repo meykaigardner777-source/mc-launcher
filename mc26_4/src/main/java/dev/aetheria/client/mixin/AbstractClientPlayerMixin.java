@@ -17,6 +17,15 @@ public class AbstractClientPlayerMixin {
     private void aetheria$overridePlayerSkin(CallbackInfoReturnable<PlayerSkin> cir) {
         AbstractClientPlayer self = (AbstractClientPlayer) (Object) this;
         String name = self.getName().getString();
+        net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
+        String selfName = (mc != null && mc.getUser() != null) ? mc.getUser().getName() : "";
+        if (dev.aetheria.client.common.ClientState.shouldHideSkin(name, selfName) && cir.getReturnValue() != null) {
+            Identifier steveTex = PlayerHeadCache.getHiddenSteveTex(mc);
+            if (steveTex != null) {
+                cir.setReturnValue(PlayerSkin.insecure(new ClientAsset.ResourceTexture(steveTex, steveTex), null, null, PlayerModelType.WIDE));
+                return;
+            }
+        }
         Identifier customTex = PlayerHeadCache.getCustomSkinTex(name);
         if (customTex != null && cir.getReturnValue() != null) {
             PlayerSkin orig = cir.getReturnValue();

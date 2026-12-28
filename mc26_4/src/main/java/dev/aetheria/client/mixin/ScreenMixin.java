@@ -28,6 +28,22 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 public class ScreenMixin {
     @Unique private boolean aetheria$scrPushed = false;
     @Unique private boolean aetheria$scrDirectPushed = false;
+    @Unique private boolean aetheria$bgPaused = false;
+
+    @Inject(method = {"extractBlurredBackground", "extractMenuBackground", "extractTransparentBackground"}, at = @At("HEAD"), require = 0)
+    private void aetheria$scrBgPause(GuiGraphicsExtractor g, CallbackInfo ci) {
+        if ((Object) this instanceof AbstractContainerScreen<?>) {
+            aetheria$bgPaused = InventoryScaleHelper.pauseScale(g);
+        }
+    }
+
+    @Inject(method = {"extractBlurredBackground", "extractMenuBackground", "extractTransparentBackground"}, at = @At("RETURN"), require = 0)
+    private void aetheria$scrBgResume(GuiGraphicsExtractor g, CallbackInfo ci) {
+        if ((Object) this instanceof AbstractContainerScreen<?>) {
+            InventoryScaleHelper.resumeScale((Screen) (Object) this, g, aetheria$bgPaused);
+            aetheria$bgPaused = false;
+        }
+    }
 
             @Inject(method = {"extractRenderStateWithTooltip", "extractRenderStateWithTooltipAndSubtitles"}, at = @At("HEAD"), order = 1100, require = 0)
     private void aetheria$scrTooltipPre(GuiGraphicsExtractor g, CallbackInfo ci) {

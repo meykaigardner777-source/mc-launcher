@@ -34,8 +34,8 @@ public class EntityPortraitWidgetMixin {
         return (InventoryScaleHelper.isInScaledRender() && mc != null && mc.gui.screen() != null) ? InventoryScaleHelper.scaleInt(y2, mc.gui.screen().height) : y2;
     }
 
-    @ModifyVariable(method = "extractEntityInInventoryFollowsMouse", at = @At("HEAD"), ordinal = 0, argsOnly = true, require = 0)
-    private static float aetheria$scaleEntitySize(float size) {
-        return InventoryScaleHelper.isInScaledRender() ? Math.max(8.0F, (float) (size * InventoryScaleHelper.scale())) : size;
+    @ModifyVariable(method = "extractEntityInInventoryFollowsMouse", at = @At("HEAD"), ordinal = 4, argsOnly = true, require = 0)
+    private static int aetheria$scaleEntityIntSize(int size) {
+        return InventoryScaleHelper.isInScaledRender() ? Math.max(8, (int) Math.round(size * InventoryScaleHelper.scale())) : size;
     }
 }

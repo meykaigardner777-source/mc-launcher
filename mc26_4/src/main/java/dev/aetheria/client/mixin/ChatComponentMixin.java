@@ -68,8 +68,18 @@ public abstract class ChatComponentMixin {
         if (contents == null) return null;
         ClientConfig cfg = ClientConfig.get();
         Minecraft mc = Minecraft.getInstance();
-        String raw = contents.getString();
         String selfName = (mc != null && mc.getUser() != null) ? mc.getUser().getName() : "";
+        if (cfg.getBool("nt_self_custom", false) || cfg.getBool("nt_nick_others", false)) {
+            String[] online = McBridge.data(mc).onlinePlayerNames();
+            net.minecraft.network.chat.MutableComponent rebuilt = Component.empty();
+            contents.visit((style, part) -> {
+                String rep = ClientState.rewriteChatText(part, selfName, online);
+                rebuilt.append(Component.literal(rep).withStyle(style));
+                return java.util.Optional.empty();
+            }, net.minecraft.network.chat.Style.EMPTY);
+            contents = rebuilt;
+        }
+        String raw = contents.getString();
 
         boolean mentioned = ClientState.processIncomingChat(raw, selfName, false);
         if (mentioned && cfg.getBool("chat_mention_sound", true) && mc != null && mc.getSoundManager() != null) {

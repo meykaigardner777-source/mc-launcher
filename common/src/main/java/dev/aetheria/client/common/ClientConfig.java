@@ -393,7 +393,7 @@ public class ClientConfig {
         for (HudModule m : hudModules.values()) if (m.optId != null) setDefaultOpt(m.optId, Boolean.valueOf(m.enabled));
 
         setDefaultOpt("global_hud_rounding", Integer.valueOf(-1)); setDefaultOpt("global_hud_opacity", Double.valueOf(-1.0));
-        setDefaultOpt("ui_menu_layout", "oneclient"); setDefaultOpt("ui_clean_font", Boolean.TRUE);
+        setDefaultOpt("ui_menu_layout", "aetheria"); setDefaultOpt("ui_clean_font", Boolean.TRUE);
         setDefaultOpt("ui_theme", "obsidian"); setDefaultOpt("ui_menu_scale", Double.valueOf(1.0));
         setDefaultOpt("ui_menu_blur", Boolean.TRUE);
         setDefaultOpt("server_safe_mode", Boolean.FALSE);
@@ -695,6 +695,29 @@ public class ClientConfig {
         setDefaultOpt("wheel_slot_5", "chunk_borders");
         setDefaultOpt("wheel_slot_6", "meteor");
         setDefaultOpt("wheel_slot_7", "mod_menu");
+        setDefaultOpt("ui_inv_scale_enabled", Boolean.TRUE);
+        setDefaultOpt("ui_inv_ctrl_scroll", Boolean.TRUE);
+        setDefaultOpt("mini_inv_show_hotbar", Boolean.FALSE);
+        setDefaultOpt("vis_nametags_scale", Double.valueOf(1.0));
+        setDefaultOpt("vis_nametags_bg_opacity", Double.valueOf(0.78));
+        setDefaultOpt("vis_nametags_rounding", Integer.valueOf(5));
+        setDefaultOpt("vis_nametags_border", Boolean.TRUE);
+        setDefaultOpt("vis_nametags_accent_border", Boolean.FALSE);
+        setDefaultOpt("vis_nametags_head", Boolean.TRUE);
+        setDefaultOpt("vis_nametags_hp_bar", Boolean.TRUE);
+        setDefaultOpt("vis_nametags_dist", Boolean.FALSE);
+        setDefaultOpt("vis_nametags_sneak_dim", Boolean.TRUE);
+        setDefaultOpt("vis_nametags_shadow", Boolean.TRUE);
+        setDefaultOpt("nt_self_custom", Boolean.FALSE);
+        setDefaultOpt("nt_self_fake_name", "");
+        setDefaultOpt("nt_self_prefix", "");
+        setDefaultOpt("nt_self_color", "#ffffff");
+        setDefaultOpt("nt_self_hide", Boolean.FALSE);
+        setDefaultOpt("nt_hide_others", Boolean.FALSE);
+        setDefaultOpt("nt_nick_others", Boolean.FALSE);
+        setDefaultOpt("nt_others_fake_prefix", "Player");
+        setDefaultOpt("nt_hide_self_skin", Boolean.FALSE);
+        setDefaultOpt("nt_hide_others_skin", Boolean.FALSE);
     }
 
     private void add(String id, String label, String cat, String optId, boolean en, double x, double y, String anc, String desc) {
@@ -1332,7 +1355,7 @@ public class ClientConfig {
             options.remove("ui_anim_curve");
             options.remove("ui_sidebar_anim");
             options.remove("ui_scroll_blur_strength");
-            menuKey = getString("ctl_menu_key", menuKey); refreshHotCache();
+            if ("ios".equalsIgnoreCase(getString("ui_switch_style", "pill"))) options.put("ui_switch_style", new JsonPrimitive("pill")); options.put("ui_menu_layout", new JsonPrimitive("aetheria")); menuKey = getString("ctl_menu_key", menuKey); refreshHotCache();
         } catch (Exception ignored) {}
     }
 

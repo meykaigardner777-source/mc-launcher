@@ -367,7 +367,7 @@ public class SharedPauseScreen {
                     g.drawCircleFilled(13, bh / 2, 6, ClientState.withAlpha(isMsa ? 0xFF10B981 : accent, 60));
                     g.drawCircleFilled(13, bh / 2, 3, isMsa ? 0xFF10B981 : 0xFFF59E0B);
                 }
-                g.text(g.currentUsername(), 24, 6, txt, pw.shadow);
+                g.text(ClientState.resolveDisplayName(g.currentUsername(), g.currentUsername()), 24, 6, txt, pw.shadow);
                 g.text(isMsa ? "Microsoft (MSA)" : "Offline Alt", 24, 16, ClientState.scaleAlpha(ClientState.UI_TEXT_DIM, pw.textOpacity), false);
             } else if ("pause_note".equals(pw.id)) {
                 String lbl = (pw.customText != null && !pw.customText.isEmpty()) ? pw.customText : "Aetheria Client";

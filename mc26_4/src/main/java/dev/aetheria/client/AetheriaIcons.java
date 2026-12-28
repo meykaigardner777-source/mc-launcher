@@ -338,6 +338,10 @@ public final class AetheriaIcons {
         if ("hit_color".equals(id) || "hitboxes".equals(id) || "block_outline".equals(id)) return ICON_CUBE;
         if ("block_break".equals(id) || "waila_block".equals(id) || "durability".equals(id)) return ICON_BREAK;
         if ("chat_mod".equals(id)) return ICON_CHAT;
+        if ("nametags".equals(id)) return ICON_PLAYER;
+        if ("custom_clouds".equals(id)) return ICON_SUN;
+        if ("quick_wheel".equals(id)) return ICON_THEMES;
+        if ("inv_scale".equals(id)) return ICON_GRID;
         if ("fps".equals(id) || "ram_usage".equals(id) || "cpu_load".equals(id) || "gc_monitor".equals(id)) return ICON_BARS;
         if ("frametime_graph".equals(id) || "ping_graph".equals(id) || "cps_graph".equals(id)) return ICON_WAVE;
         if ("ping".equals(id) || "server_tps".equals(id) || "packet_counter".equals(id) || "server_ip".equals(id) || "player_count".equals(id)) return ICON_SIGNAL;

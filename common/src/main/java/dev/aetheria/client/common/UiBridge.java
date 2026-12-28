@@ -192,6 +192,7 @@ public final class UiBridge {
         }
         default boolean supportsItemIcons() { return false; }
         default void drawArmorSlot(int slotIndex, int x, int y) {}
+        default void drawInventorySlot(int slotIndex, int x, int y) {}
 
         default void drawBorder(int x, int y, int w, int h, int col) {
             fill(x, y, x + w, y + 1, col); fill(x, y + h - 1, x + w, y + h, col);

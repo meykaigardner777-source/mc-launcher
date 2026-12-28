@@ -33,8 +33,32 @@ public final class InventoryScaleHelper {
         moveDepth = 0;
     }
 
+    private static int pauseDepth = 0;
+
     public static double scale() {
-        return Math.max(0.60, Math.min(1.40, ClientConfig.get().getDouble("ui_inventory_scale", 1.0)));
+        ClientConfig cfg = ClientConfig.get();
+        if (!cfg.getBool("ui_inv_scale_enabled", true)) return 1.0;
+        return Math.max(0.60, Math.min(1.40, cfg.getDouble("ui_inventory_scale", 1.0)));
+    }
+
+    public static boolean pauseScale(GuiGraphicsExtractor g) {
+        if (g == null || renderDepth <= 0 || !isScaled()) return false;
+        if (pauseDepth == 0) {
+            g.pose().popMatrix();
+        }
+        pauseDepth++;
+        return true;
+    }
+
+    public static void resumeScale(Screen scr, GuiGraphicsExtractor g, boolean pausedHere) {
+        if (!pausedHere || g == null || scr == null) return;
+        pauseDepth = Math.max(0, pauseDepth - 1);
+        if (pauseDepth == 0 && isScaled()) {
+            float fs = (float) scale();
+            g.pose().pushMatrix();
+            g.pose().translate((scr.width / 2.0F) * (1.0F - fs), (scr.height / 2.0F) * (1.0F - fs));
+            g.pose().scale(fs, fs);
+        }
     }
 
     public static boolean isScaled() {
@@ -119,7 +143,7 @@ public final class InventoryScaleHelper {
     public static void exitScroll() { scrollDepth = Math.max(0, scrollDepth - 1); }
 
     public static boolean handleCtrlScrollScale(double sy) {
-        if (scrollDepth != 0 || sy == 0.0) return false;
+        if (scrollDepth != 0 || sy == 0.0 || !ClientConfig.get().getBool("ui_inv_ctrl_scroll", true)) return false;
         Minecraft mc = Minecraft.getInstance();
         if (mc == null || mc.getWindow() == null) return false;
         boolean ctrl = InputConstants.isKeyDown(InputConstants.KEY_LCONTROL)
@@ -127,7 +151,7 @@ public final class InventoryScaleHelper {
         if (!ctrl) return false;
         double cur = scale();
         double next = Math.max(0.60, Math.min(1.40, Math.round((cur + (sy > 0 ? 0.05 : -0.05)) * 20.0) / 20.0));
-        ClientConfig.get().setOption("ui_inventory_scale", Double.valueOf(next));
+        ClientConfig.get().setOption("ui_inv_scale_enabled", Boolean.TRUE); ClientConfig.get().setOption("ui_inventory_scale", Double.valueOf(next));
         return true;
     }
 

@@ -383,6 +383,15 @@ public final class SharedHudRenderer {
         else if ("frametime_graph".equals(m.id) || "ping_graph".equals(m.id) || "cps_graph".equals(m.id)) { w = 110; h = 42; }
         else if ("mouse_visualizer".equals(m.id)) { w = 54; h = 54; }
         else if ("minimap".equals(m.id)) { int msz = Math.max(60, Math.min(180, (int) Math.round(ClientConfig.get().getDouble("minimap_size", 96.0)))); w = msz; h = msz; }
+        else if ("mini_inventory".equals(m.id)) {
+            if (g.supportsItemIcons()) {
+                boolean showHb = ClientConfig.get().getBool("mini_inv_show_hotbar", false);
+                w = 9 * 18 - 1 + px * 2;
+                h = (showHb ? (4 * 18 + 3) : (3 * 18 - 1)) + py * 2;
+            } else {
+                w = 90 + px * 2; h = 24 + py * 2;
+            }
+        }
         else if ("paperdoll".equals(m.id)) { w = 56; h = 76; }
         else if ("ram_usage".equals(m.id) || "attack_charge".equals(m.id) || ("saturation".equals(m.id) && "bar".equalsIgnoreCase(ClientConfig.get().getString("saturation_style", "appleskin")))) {
             String[] lines = getFormattedLines(d, m); int maxW = 70; for (String ln : lines) maxW = Math.max(maxW, textWidthSpaced(g, ln, m.letterSpacing));
@@ -466,6 +475,7 @@ public final class SharedHudRenderer {
             else if ("cps_graph".equals(m.id)) { float[] hist = ClientState.getCpsHistory(); drawTextSpaced(g, "CPS " + (ClientState.getLeftCps() + ClientState.getRightCps()), px, py, textCol, shadow, m.letterSpacing); g.drawSparkline(px, py + 11, boxW - px * 2, boxH - py * 2 - 11, hist, hist.length, 20.0F, textCol, ClientState.withAlpha(textCol, 40)); }
             else if ("mouse_visualizer".equals(m.id)) renderMouseVisualizer(g, boxW, boxH, textCol);
             else if ("minimap".equals(m.id)) renderMinimap(g, d, boxW, boxH, textCol);
+            else if ("mini_inventory".equals(m.id)) renderMiniInventory(g, px, py, rad);
             else if ("target_hud".equals(m.id)) renderTargetHud(g, d, px, py, boxW, boxH, textCol, shadow, editorPreview);
             else if ("ram_usage".equals(m.id) || "attack_charge".equals(m.id) || ("saturation".equals(m.id) && "bar".equalsIgnoreCase(ClientConfig.get().getString("saturation_style", "appleskin")))) {
                 String[] lines = getFormattedLines(d, m); for (int i = 0; i < lines.length; i++) drawTextSpaced(g, lines[i], px, py + i * 10, textCol, shadow, m.letterSpacing);
@@ -954,16 +964,40 @@ public final class SharedHudRenderer {
             g.text(cTxt, cx - cw / 2 + 4, cyPill + 2, 0xFFF4F4F5, false);
         }
     }
+    private static void renderMiniInventory(UiBridge.UiDraw g, int px, int py, int rad) {
+        if (!g.supportsItemIcons()) {
+            g.text("Inventory", px, py, ClientState.UI_TEXT, true);
+            return;
+        }
+        int slotRad = Math.min(rad, 3);
+        for (int row = 0; row < 3; row++) {
+            for (int col = 0; col < 9; col++) {
+                int sx = px + col * 18, sy = py + row * 18;
+                g.drawGlassCard(sx, sy, 17, 17, slotRad, 0x5509090B, 0x26FFFFFF);
+                g.drawInventorySlot(9 + row * 9 + col, sx + 1, sy + 1);
+            }
+        }
+        if (ClientConfig.get().getBool("mini_inv_show_hotbar", false)) {
+            int hy = py + 3 * 18 + 4;
+            for (int col = 0; col < 9; col++) {
+                int sx = px + col * 18;
+                g.drawGlassCard(sx, hy, 17, 17, slotRad, 0x6609090B, 0x38FFFFFF);
+                g.drawInventorySlot(col, sx + 1, hy + 1);
+            }
+        }
+    }
+
     private static void renderTargetHud(UiBridge.UiDraw g, UiBridge.HudData d, int px, int py, int boxW, int boxH, int textCol, boolean shadow, boolean editorPreview) {
-        String name = (d.targetName() != null && !d.targetName().isEmpty()) ? d.targetName() : (editorPreview ? "Player" : "");
+        String realName = (d.targetName() != null && !d.targetName().isEmpty()) ? d.targetName() : (editorPreview ? "Player" : "");
+        String dispName = realName.isEmpty() ? "" : ClientState.resolveDisplayName(realName, g.currentUsername());
         float hp = (d.targetName() != null && !d.targetName().isEmpty()) ? d.targetHealth() : 16.0F, maxHp = Math.max(1.0F, (d.targetName() != null && !d.targetName().isEmpty()) ? d.targetMaxHealth() : 20.0F);
         double dist = (d.targetName() != null && !d.targetName().isEmpty()) ? d.targetDistance() : 3.2;
         int tx = px;
-        if (g.supportsPlayerHead() && !name.isEmpty()) {
-            g.drawPlayerHead(name, "", px, py + 1, 18);
+        if (g.supportsPlayerHead() && !realName.isEmpty()) {
+            g.drawPlayerHead(realName, "", px, py + 1, 18);
             tx += 22;
         }
-        g.text(name, tx, py, textCol, shadow); g.text((ClientState.formatFixed1(hp) + " HP  " + ClientState.formatFixed1(dist) + "m"), tx, py + 10, ClientState.UI_TEXT_MUTED, shadow);
+        g.text(dispName, tx, py, textCol, shadow); g.text((ClientState.formatFixed1(hp) + " HP  " + ClientState.formatFixed1(dist) + "m"), tx, py + 10, ClientState.UI_TEXT_MUTED, shadow);
         float pct = Math.max(0.0F, Math.min(1.0F, hp / maxHp));
         g.drawProgressBar(px, boxH - py - 5, boxW - px * 2, 5, 2, pct, 0x33FFFFFF, pct > 0.5F ? 0xFF10B981 : (pct > 0.25F ? 0xFFF59E0B : 0xFFEF4444));
     }
