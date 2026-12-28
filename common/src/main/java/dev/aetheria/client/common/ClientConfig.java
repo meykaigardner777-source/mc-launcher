@@ -343,6 +343,7 @@ public class ClientConfig {
         add("heal_count", "GApple Counter", "pvp", "pvp_heal_count", false, 0.160, 0.590, "top-left", "Golden apples in inventory");
         add("arrow_count", "Arrow Counter", "pvp", "pvp_arrow_count", false, 0.160, 0.640, "top-left", "Arrows in inventory");
         add("totem_count", "Totem Counter", "pvp", "pvp_totem_count", false, 0.160, 0.690, "top-left", "Totems in inventory");
+        add("pvp_supplies", "PvP Supplies", "pvp", "hud_pvp_supplies", false, 0.015, 0.620, "top-left", "Hotbar-style grid of Totems, GApples, Pearls, Arrows & XP");
         add("kill_counter", "K/D Counter", "pvp", "pvp_kills_hud", false, 0.160, 0.740, "top-left", "Session kills & deaths");
         add("pearl_cd", "Pearl Cooldown", "pvp", "pvp_pearl_cd", false, 0.500, 0.855, "bottom-center", "Pearl cooldown (auto-hides)");
         add("shield_cd", "Shield Cooldown", "pvp", "pvp_shield_cd", false, 0.500, 0.895, "bottom-center", "5s shield cooldown (auto-hides)");
@@ -440,7 +441,7 @@ public class ClientConfig {
         setDefaultOpt("ui_menu_bg_tint", "#101626"); setDefaultOpt("ui_menu_tint_strength", Double.valueOf(0.0));
         setDefaultOpt("ui_menu_backdrop_dim", Double.valueOf(0.42));
         setDefaultOpt("potions_style", "vanilla_timer");
-        setDefaultOpt("armor_style", "hotbar_slots"); setDefaultOpt("armor_show_held", Boolean.FALSE); setDefaultOpt("armor_hide_full", Boolean.FALSE);
+        setDefaultOpt("armor_style", "hotbar_slots"); setDefaultOpt("armor_show_empty", Boolean.FALSE); setDefaultOpt("armor_show_held", Boolean.FALSE); setDefaultOpt("armor_hide_full", Boolean.FALSE);
         setDefaultOpt("ui_animations", Boolean.TRUE); setDefaultOpt("ui_anim_preset", "smooth"); setDefaultOpt("ui_toggle_anim", "glide"); setDefaultOpt("ui_anim_speed", Double.valueOf(1.0));
         setDefaultOpt("ui_click_sound", Boolean.TRUE); setDefaultOpt("ui_tooltips", Boolean.TRUE);
         setDefaultOpt("perf_unfocused_fps", Boolean.TRUE); setDefaultOpt("perf_mute_unfocused", Boolean.FALSE); setDefaultOpt("perf_hud_throttle", Boolean.TRUE); setDefaultOpt("perf_cull_particles", Boolean.TRUE);

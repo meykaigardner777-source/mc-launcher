@@ -329,18 +329,23 @@ public final class SharedHudRenderer {
             boolean horiz = hotbarSlots || "durability_bar".equalsIgnoreCase(aStyle) || "horizontal".equalsIgnoreCase(aStyle) || cfg.getBool("armor_horizontal", false);
             boolean showTxt = cfg.getBool("armor_show_text", true);
             boolean hideFull = cfg.getBool("armor_hide_full", false);
+            boolean showEmpty = hotbarSlots && (cfg.getBool("armor_show_empty", false) || editorPreview);
             String[] slots = resolveArmorAndHeldReadouts(d, cfg.getBool("armor_show_held", false));
             int count = 0, maxTxtW = 0;
             for (int i = 0; i < slots.length; i++) {
-                if (slots[i] == null || (hideFull && "100%".equals(slots[i]))) continue;
+                boolean emptySlot = (slots[i] == null);
+                if (emptySlot && (!showEmpty || i >= 4)) continue;
+                if (!emptySlot && hideFull && "100%".equals(slots[i])) {
+                    if (!showEmpty || i >= 4) continue;
+                }
                 count++;
-                if (showTxt && !slots[i].isEmpty()) maxTxtW = Math.max(maxTxtW, g.textWidth(slots[i]));
+                if (showTxt && !emptySlot && !slots[i].isEmpty()) maxTxtW = Math.max(maxTxtW, g.textWidth(slots[i]));
             }
             if (count == 0) { if (!editorPreview) return new int[]{0, 0}; w = g.textWidth("Armor HUD") + px * 2; h = 10 + py * 2; }
             else if (hotbarSlots) {
-                int cellW = showTxt && maxTxtW > 0 ? Math.max(20, maxTxtW + 4) : 20;
-                w = count * cellW + 2 + px * 2;
-                h = 20 + (showTxt && maxTxtW > 0 ? 9 : 0) + py * 2;
+                int cellW = showTxt && maxTxtW > 0 ? Math.max(21, maxTxtW + 4) : 21;
+                w = count * cellW + 1 + px * 2;
+                h = 20 + (showTxt && maxTxtW > 0 ? 10 : 0) + py * 2;
             } else if (horiz) {
                 int cellW = showTxt && maxTxtW > 0 ? Math.max(18, maxTxtW + 4) : 18;
                 w = count * cellW - 2 + px * 2;
@@ -665,42 +670,55 @@ public final class SharedHudRenderer {
         boolean showTxt = cfg.getBool("armor_show_text", true);
         boolean lowAlert = cfg.getBool("armor_low_alert", true);
         boolean hideFull = cfg.getBool("armor_hide_full", false);
+        boolean showEmpty = hotbarSlots && (cfg.getBool("armor_show_empty", false) || editorPreview);
 
         int maxTxtW = 0, count = 0;
         for (int i = 0; i < slots.length; i++) {
-            if (slots[i] == null || (hideFull && "100%".equals(slots[i]))) continue;
+            boolean emptySlot = (slots[i] == null);
+            if (emptySlot && (!showEmpty || i >= 4)) continue;
+            if (!emptySlot && hideFull && "100%".equals(slots[i])) {
+                if (!showEmpty || i >= 4) continue;
+            }
             count++;
-            if (showTxt && !slots[i].isEmpty()) maxTxtW = Math.max(maxTxtW, g.textWidth(slots[i]));
+            if (showTxt && !emptySlot && !slots[i].isEmpty()) maxTxtW = Math.max(maxTxtW, g.textWidth(slots[i]));
         }
         if (count == 0) { if (editorPreview) g.text("Armor HUD", px, py, textCol, shadow); return; }
 
         int idx = 0;
         if (hotbarSlots) {
-            int cellW = showTxt && maxTxtW > 0 ? Math.max(20, maxTxtW + 4) : 20;
+            int cellW = showTxt && maxTxtW > 0 ? Math.max(21, maxTxtW + 4) : 21;
             int slotRad = Math.min(rad, 4);
-            int baseBg = ClientState.parseHexColor(m.bgColor, 0xFF09090B);
+            int baseBg = ClientState.parseHexColor(m.bgColor, 0xFF0E1017);
             double gOp = cfg.cachedGlobalOpacity;
-            double effOp = gOp >= 0.0 ? gOp : m.opacity;
-            int outerBg = m.bg ? ClientState.scaleAlpha(baseBg, effOp) : 0;
-            int outerBrd = m.border ? ClientState.parseHexColor(m.borderColor, 0xFF3F3F46) : 0;
-            if ((outerBg >>> 24) > 2 || outerBrd != 0) g.drawGlassCard(px - 1, py - 1, count * cellW + 4, 22, slotRad, outerBg, outerBrd);
+            double effOp = gOp >= 0.0 ? gOp : Math.max(0.55, m.opacity);
             for (int i = 0; i < slots.length; i++) {
-                if (slots[i] == null || (hideFull && "100%".equals(slots[i]))) continue;
-                int slotX = px + 1 + idx * cellW + (cellW - 20) / 2;
-                float pct = parseArmorPct(slots[i]);
+                boolean emptySlot = (slots[i] == null);
+                if (emptySlot && (!showEmpty || i >= 4)) continue;
+                boolean hiddenByFull = !emptySlot && hideFull && "100%".equals(slots[i]);
+                if (hiddenByFull && (!showEmpty || i >= 4)) continue;
+
+                int slotX = px + idx * cellW + (cellW - 20) / 2;
+                String readout = (emptySlot || hiddenByFull) ? "" : slots[i];
+                float pct = parseArmorPct(readout);
                 boolean low = lowAlert && pct >= 0.0F && pct < 0.15F;
                 boolean flash = low && ((System.currentTimeMillis() / 280) % 2 == 0);
-                int cellBg = m.bg ? ClientState.scaleAlpha(baseBg, Math.max(0.25, effOp)) : 0x4409090B;
-                int cellBrd = (m.border || flash) ? (flash ? 0xFFEF4444 : ClientState.parseHexColor(m.borderColor, 0xFF27272A)) : 0;
+                int cellBg = ClientState.scaleAlpha(baseBg, effOp);
+                int cellBrd = flash ? 0xFFEF4444 : (m.border ? ClientState.parseHexColor(m.borderColor, 0xFF52525B) : 0xCC52525B);
                 g.drawGlassCard(slotX, py, 20, 20, slotRad, cellBg, cellBrd);
-                g.drawArmorSlot(i, slotX + 2, py + 2);
-                if (pct >= 0.0F) {
-                    int barCol = pct > 0.5F ? 0xFF10B981 : (pct > 0.2F ? 0xFFF59E0B : 0xFFEF4444);
-                    g.drawProgressBar(slotX + 2, py + 17, 16, 2, 1, pct, 0x88000000, barCol);
-                }
-                if (showTxt && !slots[i].isEmpty()) {
-                    int col = flash ? 0xFFEF4444 : textCol;
-                    g.text(slots[i], slotX + (20 - g.textWidth(slots[i])) / 2, py + 22, col, shadow);
+                g.fill(slotX + 2, py + 1, slotX + 18, py + 2, 0x22FFFFFF);
+                if (!emptySlot && !hiddenByFull) {
+                    g.drawArmorSlot(i, slotX + 2, py + 2);
+                    if (pct >= 0.0F) {
+                        int barCol = pct > 0.5F ? 0xFF10B981 : (pct > 0.2F ? 0xFFF59E0B : 0xFFEF4444);
+                        g.drawProgressBar(slotX + 2, py + 17, 16, 2, 1, pct, 0x88000000, barCol);
+                    }
+                    if (showTxt && !readout.isEmpty()) {
+                        int col = flash ? 0xFFEF4444 : textCol;
+                        g.text(readout, slotX + (20 - g.textWidth(readout)) / 2, py + 22, col, shadow);
+                    }
+                } else if (editorPreview) {
+                    String[] lbls = {"H", "C", "L", "B"};
+                    g.text(lbls[i % 4], slotX + 7, py + 6, 0x88A1A1AA, false);
                 }
                 idx++;
             }

@@ -349,9 +349,9 @@ public final class AetheriaIcons {
         if ("keystrokes".equals(id) || "mouse_visualizer".equals(id)) return ICON_KEYS;
         if ("hit_kill_fx".equals(id) || "cps".equals(id) || "combo".equals(id) || "reach".equals(id) || "hit_accuracy".equals(id) || "attack_charge".equals(id) || "kill_counter".equals(id)) return ICON_SWORD;
         if ("togglesprint".equals(id) || "sprint_reset".equals(id) || "speedometer".equals(id) || "elytra_guide".equals(id)) return ICON_SPRINT;
-        if ("potions".equals(id) || "potion_count".equals(id) || "heal_count".equals(id) || "saturation".equals(id) || "oxygen".equals(id) || "pearl_cd".equals(id) || "totem_count".equals(id)) return ICON_POTION;
+        if ("potions".equals(id) || "potion_count".equals(id) || "heal_count".equals(id) || "saturation".equals(id) || "oxygen".equals(id) || "pearl_cd".equals(id) || "totem_count".equals(id) || "pvp_supplies".equals(id)) return ICON_POTION;
         if ("coords".equals(id) || "chunk_coords".equals(id) || "compass".equals(id) || "minimap".equals(id) || "waypoints".equals(id) || "spawn_dist".equals(id) || "death_loc".equals(id) || "biome".equals(id) || "light_level".equals(id) || "slime_chunk".equals(id) || "y_alert".equals(id)) return ICON_PIN;
-        if ("scoreboard".equals(id) || "inv_space".equals(id) || "mini_inventory".equals(id) || "hotbar".equals(id) || "bw_resources".equals(id) || "uhc_border".equals(id) || "watermark".equals(id)) return ICON_BOARD;
+        if ("scoreboard".equals(id) || "inv_space".equals(id) || "mini_inventory".equals(id) || "hotbar".equals(id) || "bw_resources".equals(id) || "uhc_border".equals(id) || "watermark".equals(id) || "bossbar_mod".equals(id)) return ICON_BOARD;
         return ICON_SPARKLE;
     }
 
