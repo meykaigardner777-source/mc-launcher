@@ -795,9 +795,13 @@ public final class MapEngine {
                 return b.unwrapKey().map(k -> k.identifier().getPath()).orElse("");
             } catch (Throwable t) { return ""; }
         }
+        private static volatile boolean densityErrLogged = false;
         double sampleDensity(int wx, int wy, int wz) {
             try { return randomState.sampleBlockValueUncached(finalDensity, wx, wy, wz); }
-            catch (Throwable t) { return -1.0; }
+            catch (Throwable t) {
+                if (!densityErrLogged) { densityErrLogged = true; System.err.println("[Aetheria MapEngine] sampleDensity failed: " + t); t.printStackTrace(); }
+                return -1.0;
+            }
         }
         int sampleWorldColor(int wx, int wz) {
             try {
@@ -863,7 +867,7 @@ public final class MapEngine {
                 if (rs == null) return null;
                 Climate.Sampler climate = rs.createClimateSampler(ctx);
                 var resolver = biomeSource.createResolver(climate);
-                return new SeedSampler(resolver::getNoiseBiome, climate, rs, settings.noiseRouter().finalDensity(), dim);
+                return new SeedSampler(resolver::getNoiseBiome, climate, rs, resolveFinalDensity(rs, settings), dim);
             } else if ("minecraft:the_nether".equals(dim)) {
                 NoiseGeneratorSettings settings = noiseSettingsGetter.getOrThrow(NoiseGeneratorSettings.NETHER).value();
                 HolderGetter<MultiNoiseBiomeSourceParameterList> pList = provider.lookupOrThrow(Registries.MULTI_NOISE_BIOME_SOURCE_PARAMETER_LIST);
@@ -872,7 +876,7 @@ public final class MapEngine {
                 if (rs == null) return null;
                 Climate.Sampler climate = rs.createClimateSampler(ctx);
                 var resolver = biomeSource.createResolver(climate);
-                return new SeedSampler(resolver::getNoiseBiome, climate, rs, settings.noiseRouter().finalDensity(), dim);
+                return new SeedSampler(resolver::getNoiseBiome, climate, rs, resolveFinalDensity(rs, settings), dim);
             } else if ("minecraft:the_end".equals(dim)) {
                 NoiseGeneratorSettings settings = noiseSettingsGetter.getOrThrow(NoiseGeneratorSettings.END).value();
                 BiomeSource biomeSource = TheEndBiomeSource.create(provider.lookupOrThrow(Registries.BIOME));
@@ -880,7 +884,50 @@ public final class MapEngine {
                 if (rs == null) return null;
                 Climate.Sampler climate = rs.createClimateSampler(ctx);
                 var resolver = biomeSource.createResolver(climate);
-                return new SeedSampler(resolver::getNoiseBiome, climate, rs, settings.noiseRouter().finalDensity(), dim);
+                return new SeedSampler(resolver::getNoiseBiome, climate, rs, resolveFinalDensity(rs, settings), dim);
+            }
+        } catch (Throwable t) {
+            System.err.println("[Aetheria MapEngine] buildBiomeSamplerUncached error: " + t);
+            t.printStackTrace();
+        }
+        return null;
+    }
+
+    private static volatile boolean rsErrLogged = false;
+
+    private static DensityFunction resolveFinalDensity(RandomState rs, NoiseGeneratorSettings settings) {
+        try {
+            if (rs != null && rs.router() != null && rs.router().finalDensity() != null) {
+                return rs.router().finalDensity();
+            }
+        } catch (Throwable ignored) {}
+        return settings.noiseRouter().finalDensity();
+    }
+
+    private static Object createHeightAccessorCompat(int minY, int height) {
+        try {
+            Class<?> lhaCls = Class.forName("net.minecraft.world.level.LevelHeightAccessor");
+            try {
+                return lhaCls.getMethod("create", int.class, int.class).invoke(null, Integer.valueOf(minY), Integer.valueOf(height));
+            } catch (Throwable ignored) {}
+            if (lhaCls.isInterface()) {
+                return java.lang.reflect.Proxy.newProxyInstance(lhaCls.getClassLoader(), new Class<?>[]{lhaCls}, (proxy, method, args) -> {
+                    String mn = method.getName();
+                    if ("getHeight".equals(mn)) return Integer.valueOf(height);
+                    if ("getMinY".equals(mn)) return Integer.valueOf(minY);
+                    if ("getMaxY".equals(mn)) return Integer.valueOf(minY + height - 1);
+                    if ("getSectionsCount".equals(mn)) return Integer.valueOf(Math.max(1, height >> 4));
+                    if ("getMinSectionY".equals(mn)) return Integer.valueOf(minY >> 4);
+                    if ("getMaxSectionY".equals(mn)) return Integer.valueOf(((minY + height - 1) >> 4) + 1);
+                    if ("getSectionIndex".equals(mn) && args != null && args.length == 1 && args[0] instanceof Number y) return Integer.valueOf((y.intValue() >> 4) - (minY >> 4));
+                    if ("getSectionIndexFromSectionY".equals(mn) && args != null && args.length == 1 && args[0] instanceof Number sy) return Integer.valueOf(sy.intValue() - (minY >> 4));
+                    if ("getSectionYFromSectionIndex".equals(mn) && args != null && args.length == 1 && args[0] instanceof Number si) return Integer.valueOf(si.intValue() + (minY >> 4));
+                    if ("isOutsideBuildHeight".equals(mn) && args != null && args.length == 1 && args[0] instanceof Number y) return Boolean.valueOf(y.intValue() < minY || y.intValue() >= minY + height);
+                    if ("isInsideBuildHeight".equals(mn) && args != null && args.length == 1 && args[0] instanceof Number y) return Boolean.valueOf(y.intValue() >= minY && y.intValue() < minY + height);
+                    if (method.getReturnType() == boolean.class) return Boolean.FALSE;
+                    if (method.getReturnType() == int.class) return Integer.valueOf(0);
+                    return null;
+                });
             }
         } catch (Throwable ignored) {}
         return null;
@@ -890,20 +937,29 @@ public final class MapEngine {
         int minY = settings.noiseSettings().minY();
         int height = settings.noiseSettings().height();
         int seaLevel = settings.seaLevel();
-        Object heightAccessor = null;
-        try {
-            Class<?> lhaCls = Class.forName("net.minecraft.world.level.LevelHeightAccessor");
-            heightAccessor = lhaCls.getMethod("create", int.class, int.class).invoke(null, Integer.valueOf(minY), Integer.valueOf(height));
-        } catch (Throwable ignored) {}
+        Object heightAccessor = createHeightAccessorCompat(minY, height);
 
         Object chunkGen = null;
         try {
             Class<?> nbcgCls = Class.forName("net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator");
-            for (java.lang.reflect.Constructor<?> c : nbcgCls.getConstructors()) {
+            for (java.lang.reflect.Constructor<?> c : nbcgCls.getDeclaredConstructors()) {
                 Class<?>[] pt = c.getParameterTypes();
-                if (pt.length == 2 && pt[0].isAssignableFrom(biomeSource.getClass()) && pt[1] == Holder.class) {
-                    chunkGen = c.newInstance(biomeSource, Holder.direct(settings));
-                    break;
+                if (pt.length == 2) {
+                    if (pt[0].isAssignableFrom(biomeSource.getClass()) && pt[1] == Holder.class) {
+                        c.setAccessible(true);
+                        chunkGen = c.newInstance(biomeSource, Holder.direct(settings));
+                        break;
+                    }
+                    if (pt[0] == Holder.class && pt[1].isAssignableFrom(biomeSource.getClass())) {
+                        c.setAccessible(true);
+                        chunkGen = c.newInstance(Holder.direct(settings), biomeSource);
+                        break;
+                    }
+                    if (pt[0].isAssignableFrom(biomeSource.getClass()) && pt[1] == NoiseGeneratorSettings.class) {
+                        c.setAccessible(true);
+                        chunkGen = c.newInstance(biomeSource, settings);
+                        break;
+                    }
                 }
             }
         } catch (Throwable ignored) {}
@@ -916,8 +972,8 @@ public final class MapEngine {
         }
         candidates.sort((a, b) -> {
             String na = a.getName(), nb = b.getName();
-            int sa = "createForTesting".equals(na) ? 0 : ("createForGenerator".equals(na) ? 1 : 2);
-            int sb = "createForTesting".equals(nb) ? 0 : ("createForGenerator".equals(nb) ? 1 : 2);
+            int sa = "createForGenerator".equals(na) ? 0 : ("createForTesting".equals(na) ? 1 : 2);
+            int sb = "createForGenerator".equals(nb) ? 0 : ("createForTesting".equals(nb) ? 1 : 2);
             return Integer.compare(sa, sb);
         });
 
@@ -928,7 +984,9 @@ public final class MapEngine {
                     m.setAccessible(true);
                     Object r = m.invoke(null, args);
                     if (r instanceof RandomState rs) return rs;
-                } catch (Throwable ignored) {}
+                } catch (Throwable t) {
+                    if (!rsErrLogged) { System.err.println("[Aetheria MapEngine] RandomState." + m.getName() + " failed: " + t); }
+                }
             }
         }
 
@@ -938,8 +996,17 @@ public final class MapEngine {
                 try {
                     c.setAccessible(true);
                     return (RandomState) c.newInstance(args);
-                } catch (Throwable ignored) {}
+                } catch (Throwable t) {
+                    if (!rsErrLogged) { System.err.println("[Aetheria MapEngine] new RandomState failed: " + t); }
+                }
             }
+        }
+
+        if (!rsErrLogged) {
+            rsErrLogged = true;
+            System.err.println("[Aetheria MapEngine] Unable to create RandomState! chunkGen=" + chunkGen + ", heightAccessor=" + heightAccessor);
+            for (java.lang.reflect.Method m : candidates) System.err.println("  Method: " + m);
+            for (java.lang.reflect.Constructor<?> c : RandomState.class.getDeclaredConstructors()) System.err.println("  Ctor: " + c);
         }
         return null;
     }
@@ -957,10 +1024,12 @@ public final class MapEngine {
             else if (t == boolean.class || t == Boolean.class) args[i] = Boolean.valueOf(settings.useLegacyRandomSource());
             else if (t == int.class || t == Integer.class) args[i] = Integer.valueOf(seaLevel);
             else if (n.endsWith("NoiseRouter")) args[i] = settings.noiseRouter();
+            else if (n.endsWith("NoiseSettings")) args[i] = settings.noiseSettings();
             else if (n.endsWith("LevelHeightAccessor") && heightAccessor != null) args[i] = heightAccessor;
             else if (n.endsWith("ChunkGenerator") && chunkGen != null) args[i] = chunkGen;
-            else if (n.contains("VerticalAnchor$Context")) {
-                Object ctxObj = buildVerticalAnchorContext(t, heightAccessor, minY, height, seaLevel);
+            else if (n.endsWith("SamplerContext")) args[i] = SamplerContext.builder().build();
+            else if (n.contains("VerticalAnchor$Context") || n.endsWith("WorldGenerationContext")) {
+                Object ctxObj = buildVerticalAnchorContext(t, chunkGen, heightAccessor, settings, minY, height, seaLevel);
                 if (ctxObj == null) return null;
                 args[i] = ctxObj;
             } else {
@@ -970,7 +1039,7 @@ public final class MapEngine {
         return args;
     }
 
-    private static Object buildVerticalAnchorContext(Class<?> ctxCls, Object heightAccessor, int minY, int height, int seaLevel) {
+    private static Object buildVerticalAnchorContext(Class<?> ctxCls, Object chunkGen, Object heightAccessor, NoiseGeneratorSettings settings, int minY, int height, int seaLevel) {
         if (ctxCls.isInterface()) {
             return java.lang.reflect.Proxy.newProxyInstance(ctxCls.getClassLoader(), new Class<?>[]{ctxCls}, (proxy, method, args) -> {
                 String mn = method.getName().toLowerCase();
@@ -981,8 +1050,29 @@ public final class MapEngine {
             });
         }
         try {
-            for (java.lang.reflect.Constructor<?> c : ctxCls.getConstructors()) {
+            if (chunkGen != null && heightAccessor != null) {
+                Class<?> wgc = Class.forName("net.minecraft.world.level.levelgen.WorldGenerationContext");
+                if (ctxCls.isAssignableFrom(wgc)) {
+                    for (java.lang.reflect.Constructor<?> c : wgc.getDeclaredConstructors()) {
+                        Class<?>[] pt = c.getParameterTypes();
+                        if (pt.length == 2 && pt[0].isAssignableFrom(chunkGen.getClass()) && pt[1].isAssignableFrom(heightAccessor.getClass())) {
+                            c.setAccessible(true);
+                            return c.newInstance(chunkGen, heightAccessor);
+                        }
+                    }
+                }
+            }
+        } catch (Throwable ignored) {}
+        try {
+            for (java.lang.reflect.Constructor<?> c : ctxCls.getDeclaredConstructors()) {
                 Class<?>[] pt = c.getParameterTypes();
+                c.setAccessible(true);
+                if (pt.length == 0) return c.newInstance();
+                if (pt.length == 1 && heightAccessor != null && pt[0].isAssignableFrom(heightAccessor.getClass())) return c.newInstance(heightAccessor);
+                if (pt.length == 1 && pt[0] == NoiseGeneratorSettings.class) return c.newInstance(settings);
+                if (pt.length == 2 && (pt[0] == int.class || pt[0] == Integer.class) && (pt[1] == int.class || pt[1] == Integer.class)) {
+                    return c.newInstance(Integer.valueOf(minY), Integer.valueOf(height));
+                }
                 if (pt.length == 2 && heightAccessor != null && pt[0].isAssignableFrom(heightAccessor.getClass()) && (pt[1] == int.class || pt[1] == Integer.class)) {
                     return c.newInstance(heightAccessor, Integer.valueOf(seaLevel));
                 }
