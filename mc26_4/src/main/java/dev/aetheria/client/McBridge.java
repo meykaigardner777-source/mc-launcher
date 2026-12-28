@@ -50,6 +50,7 @@ public final class McBridge {
     private static Object lastBlurredFrameCtx = null;
     private static final Identifier FIRE_PREVIEW_TEX = Identifier.fromNamespaceAndPath("minecraft", "textures/block/fire_0.png");
     private static GuiGraphicsExtractor curDrawG = null;
+    private static final Deque<Boolean> SCISSOR_STACK = new ArrayDeque<Boolean>();
     private static UiBridge.UiDraw SINGLETON_DRAW = null;
     private static UiBridge.HudData SINGLETON_DATA = null;
     private static long lastTargetCheckMs = 0L;
@@ -652,6 +653,7 @@ public final class McBridge {
     }
 
     public static UiBridge.UiDraw draw(GuiGraphicsExtractor gIn, Minecraft mcIn) {
+        if (gIn != null && gIn != curDrawG) SCISSOR_STACK.clear();
         curDrawG = gIn;
         if (SINGLETON_DRAW != null) return SINGLETON_DRAW;
         final Minecraft mc = Minecraft.getInstance();
@@ -712,7 +714,6 @@ public final class McBridge {
             }
             @Override public void popTransform() { if (curDrawG != null) curDrawG.pose().popMatrix(); }
                         private void drawRealGlassWindowBackdrop(int x, int y, int w, int h, int mx, int my) {
-                ClientConfig cfg = ClientConfig.get();
                 if (mc != null && mc.level != null && DioramaEngine.draw(curDrawG, mc, x, y, w, h,
                         mc.player != null ? mc.player.getX() : 0.0,
                         mc.player != null ? mc.player.getY() + 1.5 : 64.0,
@@ -721,11 +722,8 @@ public final class McBridge {
                         22.0, 18.0, 72.0, 0, true)) {
                     curDrawG.fill(x, y, x + w, y + h, 0x2005070C);
                 } else {
-                    TitleBgEngine.draw(curDrawG, mc, cfg.getString("title_bg_style", "3d_overworld"),
-                        w, h, 0.0F, 0.0F, ClientState.getAccentColor(), 0.4, 0.0, 0.08, cfg.getString("title_panorama_preset", "vanilla"));
-                    // TitleBgEngine draws full-screen, so clip & tint softly inside window
-                    curDrawG.fill(x, y, x + w, y + h / 2, 0xFF1D4ED8);
-                    curDrawG.fill(x, y + h / 2, x + w, y + h, 0xFF1C2D1E);
+                    curDrawG.fill(x, y, x + w, y + h / 2, 0xFF10182C);
+                    curDrawG.fill(x, y + h / 2, x + w, y + h, 0xFF121A18);
                 }
                 drawBorder(x, y, w, h, ClientState.getThemeBorder());
                 curDrawG.fill(x + w / 2 - 3, y + h / 2, x + w / 2 + 4, y + h / 2 + 1, 0xAAFFFFFF);
@@ -737,8 +735,8 @@ public final class McBridge {
             }
 
             @Override public boolean drawBlockBreakPreview(int x, int y, int w, int h, String style, float progress, int col, double fillAlpha) {
-                if (curDrawG == null || mc == null) return false;
-                curDrawG.enableScissor(x, y, x + w, y + h);
+                if (curDrawG == null || mc == null || w <= 2 || h <= 2) return false;
+                enableScissor(x, y, x + w, y + h);
                 try {
                     drawRealGlassWindowBackdrop(x, y, w, h, 0, 0);
                     int sz = Math.min(46, h - 14), bx = x + w / 2 - sz / 2, by = y + (h - sz) / 2;
@@ -757,14 +755,14 @@ public final class McBridge {
                     drawBorder(rx, ry, rw, rh, col);
                     return true;
                 } finally {
-                    curDrawG.disableScissor();
+                    disableScissor();
                 }
             }
 
             @Override public boolean drawHitboxPreview(int x, int y, int w, int h, int mx, int my, boolean testHover, boolean testHit) {
-                if (curDrawG == null || mc == null) return false;
+                if (curDrawG == null || mc == null || mc.level == null || w <= 2 || h <= 2) return false;
                 ClientConfig cfg = ClientConfig.get();
-                curDrawG.enableScissor(x, y, x + w, y + h);
+                enableScissor(x, y, x + w, y + h);
                 try {
                     drawRealGlassWindowBackdrop(x, y, w, h, mx, my);
                     String cMode = cfg.getString("hb_color_mode", "single");
@@ -792,14 +790,14 @@ public final class McBridge {
                     if (cfg.getBool("hb_velocity_vec", false)) drawLine(cx, by + bh / 2, cx - 26, by + bh / 2 - 8, 2, 0xFF10B981);
                     return true;
                 } finally {
-                    curDrawG.disableScissor();
+                    disableScissor();
                 }
             }
 
             @Override public boolean drawFirstPersonPreview(String kind, int x, int y, int w, int h) {
-                if (curDrawG == null || mc == null) return false;
+                if (curDrawG == null || mc == null || mc.level == null || mc.player == null || w <= 2 || h <= 2) return false;
                 ClientConfig cfg = ClientConfig.get();
-                curDrawG.enableScissor(x, y, x + w, y + h);
+                enableScissor(x, y, x + w, y + h);
                 try {
                     drawRealGlassWindowBackdrop(x, y, w, h, 0, 0);
 
@@ -887,7 +885,7 @@ public final class McBridge {
                     }
                     return false;
                 } finally {
-                    curDrawG.disableScissor();
+                    disableScissor();
                 }
             }
             @Override public boolean supportsPotionIcons() { return true; }
@@ -938,8 +936,15 @@ public final class McBridge {
             @Override public boolean supportsModIcons() { return true; }
             @Override public void drawVectorGlyph(String kind, float cx, float cy, float size, float rotRad, int col) { AetheriaIcons.drawGlyph(curDrawG, mc, kind, cx, cy, size, rotRad, col); }
             @Override public void drawModIcon(String modId, int x, int y, float scale, int col) { AetheriaIcons.draw(curDrawG, mc, modId, x, y, scale, col); }
-            @Override public void enableScissor(int x1, int y1, int x2, int y2) { if (curDrawG != null && x2 > x1 && y2 > y1) curDrawG.enableScissor(x1, y1, x2, y2); }
-            @Override public void disableScissor() { if (curDrawG != null) curDrawG.disableScissor(); }
+            @Override public void enableScissor(int x1, int y1, int x2, int y2) {
+                boolean pushed = curDrawG != null && x2 > x1 && y2 > y1;
+                SCISSOR_STACK.push(Boolean.valueOf(pushed));
+                if (pushed) curDrawG.enableScissor(x1, y1, x2, y2);
+            }
+            @Override public void disableScissor() {
+                boolean pushed = !SCISSOR_STACK.isEmpty() && SCISSOR_STACK.pop().booleanValue();
+                if (pushed && curDrawG != null) curDrawG.disableScissor();
+            }
             @Override public void sendChatMessage(String text) {
                 if (mc == null || mc.player == null || mc.player.connection == null || text == null || text.trim().isEmpty()) return;
                 String msg = text.trim();
@@ -1163,8 +1168,14 @@ public final class McBridge {
                 return false;
             }
             @Override public void playClickSound() { if (ClientConfig.get().getBool("ui_click_sound", true)) mc.getSoundManager().play(SimpleSoundInstance.forUI(soundHolder(SoundEvents.UI_BUTTON_CLICK))); }
-                        @Override public void drawNamedItemIcon(String itemKey, int x, int y) {
+            @Override public void drawNamedItemIcon(String itemKey, int x, int y) {
                 if (curDrawG == null) return;
+                if (mc == null || mc.level == null) {
+                    String ch = "totem".equals(itemKey) ? "T" : ("apple".equals(itemKey) ? "G" : ("pearl".equals(itemKey) ? "P" : ("arrow".equals(itemKey) ? "A" : "X")));
+                    int col = "totem".equals(itemKey) ? 0xFFFACC15 : ("apple".equals(itemKey) ? 0xFFF59E0B : ("pearl".equals(itemKey) ? 0xFF22D3EE : ("arrow".equals(itemKey) ? 0xFFE4E4E7 : 0xFF84CC16)));
+                    text(ch, x + 5, y + 4, col, true);
+                    return;
+                }
                 ItemStack st = switch (itemKey) {
                     case "totem" -> new ItemStack(Items.TOTEM_OF_UNDYING);
                     case "apple" -> new ItemStack(Items.GOLDEN_APPLE);
@@ -1173,7 +1184,9 @@ public final class McBridge {
                     case "xp" -> new ItemStack(Items.EXPERIENCE_BOTTLE);
                     default -> ItemStack.EMPTY;
                 };
-                if (!st.isEmpty()) curDrawG.item(st, x, y);
+                if (!st.isEmpty()) {
+                    try { curDrawG.item(st, x, y); } catch (Throwable ignored) {}
+                }
             }
             @Override public void drawArmorSlot(int slotIndex, int x, int y) {
                 if (curDrawG == null || mc.player == null) return;
