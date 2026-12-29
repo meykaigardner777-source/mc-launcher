@@ -118,7 +118,7 @@ public final class KillEffectsEngine {
             } else if ("explosion".equals(kfx) || "inferno".equals(kfx)) {
                 mc.getSoundManager().play(SimpleSoundInstance.forUI(McBridge.soundHolder(SoundEvents.GENERIC_EXPLODE), 1.25F, kvol * 0.65F));
             } else if ("frost_shatter".equals(kfx)) {
-                mc.getSoundManager().play(SimpleSoundInstance.forUI(McBridge.soundHolder(SoundEvents.GLASS_BREAK), 1.15F, kvol * 0.85F));
+                mc.getSoundManager().play(SimpleSoundInstance.forUI(McBridge.soundHolder(SoundEvents.AMETHYST_BLOCK_CHIME), 1.65F, kvol * 0.85F));
             }
         } catch (Throwable ignored) {}
     }
@@ -143,7 +143,7 @@ public final class KillEffectsEngine {
             burst(mc, ParticleTypes.LAVA, x, y + 0.8, z, 20, 0.48 * inten, 0.45 * inten);
             burst(mc, ParticleTypes.CAMPFIRE_COSY_SMOKE, x, y + 0.8, z, 16, 0.28 * inten, 0.24 * inten);
         } else if ("void_implosion".equals(kfx)) {
-            burst(mc, ParticleTypes.DRAGON_BREATH, x, y + 0.9, z, mult + 10, 0.46 * inten, 0.36 * inten);
+            burst(mc, ParticleTypes.REVERSE_PORTAL, x, y + 0.9, z, mult + 10, 0.46 * inten, 0.36 * inten);
             burst(mc, ParticleTypes.WITCH, x, y + 1.0, z, 26, 0.42 * inten, 0.50 * inten);
             burst(mc, ParticleTypes.PORTAL, x, y + 0.8, z, 24, 0.75 * inten, 0.60 * inten);
         } else if ("inferno".equals(kfx)) {

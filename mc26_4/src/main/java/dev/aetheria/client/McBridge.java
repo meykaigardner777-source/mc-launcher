@@ -1026,12 +1026,6 @@ public final class McBridge {
                                 if (val != null && "MSA".equalsIgnoreCase(String.valueOf(val))) return "msa";
                             } catch (Throwable ignored) {}
                         }
-                        for (String m : new String[]{"getAccessToken", "accessToken"}) {
-                            try {
-                                Object tok = u.getClass().getMethod(m).invoke(u);
-                                if (tok instanceof String && ((String) tok).length() > 16) return "msa";
-                            } catch (Throwable ignored) {}
-                        }
                     }
                 } catch (Throwable ignored) {}
                 return "offline";

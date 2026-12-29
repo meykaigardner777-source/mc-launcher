@@ -44,7 +44,6 @@ public class SharedModMenu {
         ALL_MODS.add(new ModEntry("quick_wheel", "Menu Wheel", "utility", "Radial quick-action wheel, keybind & 8 customizable slots"));
         ALL_MODS.add(new ModEntry("nametags", "Nametags & Privacy", "visuals", "Clean nametag styling, fake nick, hidden tags & skin hider"));
         ALL_MODS.add(new ModEntry("inv_scale", "Inventory Scale", "utility", "Resize inventory, chest & crafting GUIs (0.60x - 1.40x)"));
-        ALL_MODS.add(new ModEntry("3D Clouds", "visuals", "Multi-layered drifting 3D cumulus & cirrus cloud decks"));
         ALL_MODS.add(new ModEntry("totem_mod", "Totem Tweaks", "pvp", "Small in-hand totem & custom totem pop particles"));
                 ALL_MODS.add(new ModEntry("hit_kill_fx", "Hit & Kill FX", "pvp", "Custom hit sounds, combo pitch, kill particles & kill sounds"));
         ALL_MODS.add(new ModEntry("bossbar_mod", "Bossbar & Actionbar", "visuals", "Hide, scale & reposition vanilla Bossbar and Actionbar"));
