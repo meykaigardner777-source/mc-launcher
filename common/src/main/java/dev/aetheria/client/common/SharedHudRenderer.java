@@ -25,12 +25,17 @@ public final class SharedHudRenderer {
     private static String cachedClockStr = "", cachedRamStr = "RAM: --", cachedCpuStr = "CPU: --", cachedGcStr = "GC: --", cachedDurStr = "00:00";
     private static final Map<String, Float> KEY_FADE = new HashMap<String, Float>();
 
-    // HUD Animations across gameplay (Unified Minimal/Smooth)
     private static int prevHotbarSlot = -1, prevCombo = 0;
     private static String prevToast = "";
     private static float toastFoldT = 0.0F, comboPopT = 0.0F;
     private static final SharedAnimationEngine.SlidingTabBar hotbarPill = new SharedAnimationEngine.SlidingTabBar(false);
     private static final SharedAnimationEngine.SpringToggleController hudToggleMorph = new SharedAnimationEngine.SpringToggleController();
+
+    // Music Visualizer Peaks & Lyrics Animation State
+    private static final float[] VIZ_PEAKS = new float[32];
+    private static int lastLyricIdx = -999;
+    private static String lastLyricStr = "";
+    private static float lyricAnimT = 1.0F;
 
     private SharedHudRenderer() {}
 
@@ -52,6 +57,7 @@ public final class SharedHudRenderer {
             hudToggleMorph.stepAll(dt);
             if (comboPopT > 0.0F) comboPopT = Math.max(0.0F, comboPopT - dt * 4.5F);
         }
+        if (lyricAnimT < 1.0F) lyricAnimT = Math.min(1.0F, lyricAnimT + dt * 4.2F);
 
         renderLowHpVignette(g, d, cfg, sw, sh);
         renderKillFlashOverlay(g, cfg, sw, sh);
@@ -86,7 +92,7 @@ public final class SharedHudRenderer {
         }
     }
 
-        private static void renderHotbarAnimations(UiBridge.UiDraw g, UiBridge.HudData d, ClientConfig cfg, int sw, int sh, boolean hudAnims) {
+    private static void renderHotbarAnimations(UiBridge.UiDraw g, UiBridge.HudData d, ClientConfig cfg, int sw, int sh, boolean hudAnims) {
         if (!d.hasWorld()) return;
         int slot = Math.max(0, Math.min(8, d.selectedHotbarSlot()));
         ClientConfig.HudModule hb = cfg.hudModules.get("hotbar");
@@ -320,7 +326,32 @@ public final class SharedHudRenderer {
         int px = Math.max(1, Math.min(24, m.paddingX)), py = Math.max(1, Math.min(24, m.paddingY)), w, h;
         if ("hotbar".equals(m.id)) return new int[]{182, 22};
         if ("chat_box".equals(m.id)) return editorPreview ? new int[]{196, 72} : new int[]{0, 0};
-        if ("scoreboard".equals(m.id)) {
+        if ("music_player".equals(m.id)) {
+            ClientConfig cfg = ClientConfig.get();
+            if (!editorPreview && (!cfg.getBool("music_enabled", true) || (cfg.getBool("music_auto_hide", true) && !g.musicActive()))) return new int[]{0, 0};
+            boolean compact = cfg.getBool("music_compact", false);
+            w = compact ? 164 : 196;
+            h = compact ? 36 : 56;
+        } else if ("music_lyrics".equals(m.id)) {
+            ClientConfig cfg = ClientConfig.get();
+            boolean hasLyr = g.musicHasLyrics() && !g.musicCurrentLyricLine().isEmpty();
+            if (!editorPreview && (!cfg.getBool("music_enabled", true) || !cfg.getBool("lyrics_enabled", true) || (cfg.getBool("lyrics_auto_hide", true) && !hasLyr))) {
+                return new int[]{0, 0};
+            }
+            int linesMode = 3;
+            try { linesMode = Integer.parseInt(cfg.getString("lyrics_lines", "3")); } catch (Exception ignored) {}
+            boolean showTitle = cfg.getBool("lyrics_show_title", true);
+            int maxTw = 156;
+            if (hasLyr) {
+                maxTw = Math.max(maxTw, g.textWidth(g.musicCurrentLyricLine()) + 20);
+                if (linesMode >= 3) {
+                    maxTw = Math.max(maxTw, g.textWidth(g.musicPrevLyricLine(1)) + 16);
+                    maxTw = Math.max(maxTw, g.textWidth(g.musicNextLyricLine(1)) + 16);
+                }
+            }
+            w = Math.min(340, Math.max(176, maxTw + px * 2));
+            h = (linesMode == 1 ? 18 : (linesMode >= 5 ? 64 : 42)) + (showTitle ? 12 : 0) + py * 2;
+        } else if ("scoreboard".equals(m.id)) {
             String title = d.scoreboardTitle(); String[] lines = d.scoreboardLines();
             if ((lines == null || lines.length == 0) && !editorPreview) return new int[]{0, 0};
             if (title == null || title.isEmpty()) title = "Aetheria";
@@ -451,8 +482,6 @@ public final class SharedHudRenderer {
         int rad = gRad >= 0 ? (int) Math.round(gRad) : Math.max(0, Math.min(30, m.borderRadius));
         int px = Math.max(1, Math.min(24, m.paddingX)), py = Math.max(1, Math.min(24, m.paddingY));
 
-
-
         g.pushTransform(bounds[0], bounds[1], scale);
         try {
             if ("chat_box".equals(m.id)) { if (editorPreview) { g.drawGlassCard(0, 0, boxW, boxH, 5, 2, "solid", 0xB809090B, ClientState.getAccentColor(), ClientState.getAccentColor()); g.text("CHAT BOX (MOVABLE)", 8, 8, 0xFFF4F4F5, true); g.text("[Player]: Hello world!", 8, 28, ClientState.UI_TEXT_MUTED, false); g.text("[Tip]: Drag or scroll to scale", 8, 42, ClientState.UI_TEXT_DIM, false); } return; }
@@ -473,7 +502,9 @@ public final class SharedHudRenderer {
                 g.drawGlassCard(0, 0, boxW, boxH, rad, m.border ? Math.max(1, m.borderWidth) : 0, m.borderStyle, bgCol, brdCol, brdCol2);
             }
 
-            if ("scoreboard".equals(m.id)) renderScoreboard(g, d, px, py, boxW, textCol, shadow);
+            if ("music_player".equals(m.id)) renderMusicPlayerHud(g, px, py, boxW, boxH, textCol, shadow, editorPreview);
+            else if ("music_lyrics".equals(m.id)) renderMusicLyricsHud(g, px, py, boxW, boxH, textCol, shadow, editorPreview);
+            else if ("scoreboard".equals(m.id)) renderScoreboard(g, d, px, py, boxW, textCol, shadow);
             else if ("keystrokes".equals(m.id)) renderKeystrokes(g, d, px, py, boxW, textCol, shadow, rad);
             else if ("armor".equals(m.id) && g.supportsItemIcons() && !"text".equalsIgnoreCase(ClientConfig.get().getString("armor_style", "hotbar_slots")) && !ClientConfig.get().getBool("armor_text_mode", false)) renderArmorIcons(g, d, m, px, py, textCol, shadow, editorPreview, rad);
             else if ("potions".equals(m.id)) renderPotionHud(g, d, m, px, py, boxW, textCol, shadow, rad);
@@ -509,6 +540,215 @@ public final class SharedHudRenderer {
         if ("paperdoll".equals(m.id)) g.drawPaperdoll(bounds[0] + 2, bounds[1] + 2, bounds[0] + bounds[2] - 2, bounds[1] + bounds[3] - 2, Math.max(18, (int) Math.round(Math.min(bounds[2], bounds[3]) * 0.44)), 0.0F, 0.0F);
     }
 
+    private static void renderMusicPlayerHud(UiBridge.UiDraw g, int px, int py, int boxW, int boxH, int textCol, boolean shadow, boolean editorPreview) {
+        ClientConfig cfg = ClientConfig.get();
+        int accent = ClientState.getAccentColor();
+        boolean active = g.musicActive();
+        boolean playing = active ? g.musicPlaying() : editorPreview;
+        String title = active ? g.musicTitle() : "Aetheria Synthwave";
+        String artist = active ? g.musicArtist() : "Demo Visualizer";
+        if (title == null || title.isEmpty()) title = "No Track";
+        String fullTitle = (artist == null || artist.isEmpty()) ? title : (title + " - " + artist);
+        boolean compact = cfg.getBool("music_compact", false);
+        boolean vizChroma = cfg.getBool("music_viz_chroma", false);
+        String vizStyle = cfg.getString("music_viz_style", "bars");
+        int bars = Math.max(8, Math.min(32, (int) Math.round(cfg.getDouble("music_viz_bars", 20.0))));
+
+        // Play indicator dot + Title
+        g.drawCircleFilled(px + 3, py + 4, 3, playing ? 0xFF10B981 : 0xFFF59E0B);
+        int txtMaxW = boxW - px * 2 - 12;
+        String drawTitle = fullTitle;
+        if (g.textWidth(fullTitle) > txtMaxW) {
+            String padded = fullTitle + "   •   " + fullTitle;
+            int shift = (int) ((System.currentTimeMillis() / 180L) % Math.max(1, fullTitle.length() + 7));
+            String sub = padded.substring(Math.min(padded.length() - 1, shift));
+            while (sub.length() > 3 && g.textWidth(sub) > txtMaxW) sub = sub.substring(0, sub.length() - 1);
+            drawTitle = sub;
+        }
+        g.text(drawTitle, px + 10, py, textCol, shadow);
+
+        // Spectrum Bars / Wave / Mirror / Dots
+        float[] spec = active ? g.musicSpectrum(bars) : null;
+        int vizY = py + 11;
+        int vizH = compact ? (boxH - py - vizY) : Math.max(12, boxH - py - 24);
+        int vizW = boxW - px * 2;
+        if (!"off".equalsIgnoreCase(vizStyle) && vizW > 8 && vizH > 4) {
+            int barStep = Math.max(2, vizW / bars);
+            int barW = Math.max(1, barStep - 1);
+            double tSec = System.currentTimeMillis() / 1000.0;
+            for (int i = 0; i < bars; i++) {
+                float v = (spec != null && i < spec.length) ? spec[i]
+                    : (playing ? (float) Math.max(0.08, Math.min(1.0, 0.38 + 0.35 * Math.sin(tSec * 5.0 + i * 0.55) + 0.25 * Math.cos(tSec * 8.2 - i * 0.9))) : 0.08F);
+                v = Math.max(0.05F, Math.min(1.0F, v));
+                if (v > VIZ_PEAKS[i]) VIZ_PEAKS[i] = v;
+                else VIZ_PEAKS[i] = Math.max(v, VIZ_PEAKS[i] - 0.015F);
+
+                int col = vizChroma ? ClientState.getChromaColor(1.4, 0.85, 45.0, i / (double) bars, 0.5)
+                    : ClientState.lerpColor(accent, 0xFFFFFFFF, v * 0.35F);
+                int bx = px + i * barStep;
+                if (bx + barW > px + vizW) break;
+                int bh = Math.max(1, Math.round(v * vizH));
+
+                if ("mirror".equalsIgnoreCase(vizStyle)) {
+                    int midY = vizY + vizH / 2;
+                    int halfH = Math.max(1, bh / 2);
+                    g.fill(bx, midY - halfH, bx + barW, midY + halfH, col);
+                } else if ("dots".equalsIgnoreCase(vizStyle)) {
+                    int dy = vizY + vizH - bh;
+                    g.fill(bx, dy, bx + barW, dy + Math.min(2, vizH), col);
+                    g.fill(bx, vizY + vizH - 1, bx + barW, vizY + vizH, ClientState.scaleAlpha(col, 0.35));
+                } else if ("wave".equalsIgnoreCase(vizStyle)) {
+                    int py0 = vizY + vizH - bh;
+                    if (i > 0) {
+                        float pv = (spec != null && (i - 1) < spec.length) ? spec[i - 1] : v;
+                        int prevY = vizY + vizH - Math.max(1, Math.round(Math.max(0.05F, Math.min(1.0F, pv)) * vizH));
+                        g.drawLine(bx - barStep + barW / 2, prevY, bx + barW / 2, py0, 2, col);
+                    }
+                    g.fill(bx, py0, bx + barW, vizY + vizH, ClientState.scaleAlpha(col, 0.25));
+                } else {
+                    g.fill(bx, vizY + vizH - bh, bx + barW, vizY + vizH, col);
+                    int pkY = vizY + vizH - Math.max(1, Math.round(VIZ_PEAKS[i] * vizH));
+                    if (pkY < vizY + vizH - bh) g.fill(bx, pkY, bx + barW, pkY + 1, 0xCCFFFFFF);
+                }
+            }
+        }
+
+        if (!compact && cfg.getBool("music_show_progress", true)) {
+            long pos = active ? g.musicPositionMs() : 78000L;
+            long dur = active ? g.musicDurationMs() : 195000L;
+            float pct = dur > 0 ? Math.max(0.0F, Math.min(1.0F, pos / (float) dur)) : 0.0F;
+            int barY = boxH - py - 4;
+            String tStr = formatMsShort(pos) + (dur > 0 ? ("/" + formatMsShort(dur)) : "");
+            int tw = g.textWidth(tStr);
+            g.drawProgressBar(px, barY, Math.max(24, boxW - px * 2 - tw - 6), 3, 1, pct, 0x33FFFFFF, accent);
+            g.pushTransform(boxW - px - tw * 0.72F, barY - 2, 0.72F);
+            try { g.text(tStr, 0, 0, ClientState.UI_TEXT_MUTED, false); } finally { g.popTransform(); }
+        }
+    }
+
+    private static void renderMusicLyricsHud(UiBridge.UiDraw g, int px, int py, int boxW, int boxH, int textCol, boolean shadow, boolean editorPreview) {
+        ClientConfig cfg = ClientConfig.get();
+        int accent = ClientState.getAccentColor();
+        boolean hasLyr = g.musicHasLyrics() && !g.musicCurrentLyricLine().isEmpty();
+        int idx = hasLyr ? g.musicLyricLineIndex() : 0;
+        String curLine = hasLyr ? g.musicCurrentLyricLine() : (editorPreview ? "\u266A Dancing through the neon sky \u266A" : "");
+        if (curLine.isEmpty()) return;
+
+        if (idx != lastLyricIdx || !curLine.equals(lastLyricStr)) {
+            lastLyricIdx = idx;
+            lastLyricStr = curLine;
+            lyricAnimT = 0.02F;
+        }
+
+        int linesMode = 3;
+        try { linesMode = Integer.parseInt(cfg.getString("lyrics_lines", "3")); } catch (Exception ignored) {}
+        String anim = cfg.getString("lyrics_anim", "karaoke").toLowerCase();
+        String align = cfg.getString("lyrics_align", "center").toLowerCase();
+        boolean chroma = cfg.getBool("lyrics_chroma", false);
+        boolean glow = cfg.getBool("lyrics_glow", true);
+        boolean dimInactive = cfg.getBool("lyrics_dim_inactive", true);
+        boolean showTitle = cfg.getBool("lyrics_show_title", true);
+        int activeCol = chroma ? ClientState.getChromaColor(1.4, 0.85, 45.0, 0.5, 0.5)
+            : ClientState.parseHexColor(cfg.getString("lyrics_active_color", "#ffffff"), textCol);
+        int inactiveCol = ClientState.parseHexColor(cfg.getString("lyrics_inactive_color", "#a1a1aa"), 0xFFA1A1AA);
+        if (dimInactive) inactiveCol = ClientState.scaleAlpha(inactiveCol, 0.62);
+
+        float ease = SharedAnimationEngine.easeOutCubic(lyricAnimT);
+        float lineProg = hasLyr ? g.musicLyricLineProgress() : ((System.currentTimeMillis() % 3200L) / 3200.0F);
+
+        int yCursor = py;
+        if (showTitle) {
+            String hdr = hasLyr ? (g.musicTitle() + (g.musicArtist().isEmpty() ? "" : (" - " + g.musicArtist()))) : "Aetheria Lyrics Preview";
+            while (hdr.length() > 4 && g.textWidth(hdr) > (boxW - px * 2) * 1.2) hdr = hdr.substring(0, hdr.length() - 1);
+            g.pushTransform(alignedX(g, hdr, px, boxW, align, 0.72F), yCursor, 0.72F);
+            try { g.text(hdr, 0, 0, ClientState.withAlpha(accent, 210), shadow); } finally { g.popTransform(); }
+            yCursor += 12;
+        }
+
+        String p2 = hasLyr ? g.musicPrevLyricLine(2) : "";
+        String p1 = hasLyr ? g.musicPrevLyricLine(1) : (editorPreview ? "Shadows fade beneath the moonlight" : "");
+        String n1 = hasLyr ? g.musicNextLyricLine(1) : (editorPreview ? "Chasing echoes in the starlight" : "");
+        String n2 = hasLyr ? g.musicNextLyricLine(2) : "";
+
+        float glideOff = "glide".equals(anim) ? ((1.0F - ease) * 9.0F) : 0.0F;
+        if (linesMode >= 5) {
+            drawLyricLineRow(g, p2, px, Math.round(yCursor + glideOff), boxW, align, inactiveCol, shadow, 0.85F);
+            yCursor += 12;
+        }
+        if (linesMode >= 3) {
+            drawLyricLineRow(g, p1, px, Math.round(yCursor + glideOff), boxW, align, inactiveCol, shadow, 0.88F);
+            yCursor += 13;
+        }
+
+        // Active Lyric Line with selected animation
+        int ay = Math.round(yCursor + glideOff);
+        String dispCur = curLine;
+        if ("typewriter".equals(anim)) {
+            int chars = Math.max(1, Math.min(curLine.length(), Math.round(curLine.length() * Math.min(1.0F, lineProg * 1.15F + 0.08F))));
+            dispCur = curLine.substring(0, chars);
+        }
+        float popSc = "pop".equals(anim) ? (1.0F + 0.14F * (1.0F - ease)) : 1.0F;
+        float alphaMul = "fade".equals(anim) ? Math.max(0.15F, ease) : 1.0F;
+        int drawAx = alignedX(g, dispCur, px, boxW, align, popSc);
+        int curTw = g.textWidth(dispCur);
+
+        if (glow) {
+            g.drawRoundedRect(Math.max(px - 2, drawAx - 6), ay - 2, Math.min(boxW - px * 2 + 4, curTw + 12), 13, 4, ClientState.scaleAlpha(accent, 0.16 * alphaMul));
+        }
+
+        if ("karaoke".equals(anim) && curTw > 4) {
+            int baseUnfilled = ClientState.scaleAlpha(inactiveCol, 0.85);
+            g.text(dispCur, drawAx, ay, baseUnfilled, shadow);
+            int sweepW = Math.max(2, Math.round(curTw * Math.max(0.0F, Math.min(1.0F, lineProg))));
+            g.enableScissor(drawAx - 1, ay - 2, drawAx + sweepW, ay + 12);
+            try {
+                g.text(dispCur, drawAx, ay, chroma ? activeCol : accent, shadow);
+            } finally {
+                g.disableScissor();
+            }
+        } else if (Math.abs(popSc - 1.0F) > 0.005F) {
+            float pivX = drawAx + curTw * 0.5F;
+            g.pushTransformMatrix(pivX, ay + 4.5F, 0.0F, popSc, popSc);
+            try { g.text(dispCur, drawAx, ay, ClientState.scaleAlpha(activeCol, alphaMul), shadow); }
+            finally { g.popTransform(); }
+        } else {
+            g.text(dispCur, drawAx, ay, ClientState.scaleAlpha(activeCol, alphaMul), shadow);
+        }
+        yCursor += 14;
+
+        if (linesMode >= 3) {
+            drawLyricLineRow(g, n1, px, Math.round(yCursor + glideOff), boxW, align, inactiveCol, shadow, 0.88F);
+            yCursor += 12;
+        }
+        if (linesMode >= 5) {
+            drawLyricLineRow(g, n2, px, Math.round(yCursor + glideOff), boxW, align, inactiveCol, shadow, 0.85F);
+        }
+    }
+
+    private static int alignedX(UiBridge.UiDraw g, String txt, int px, int boxW, String align, float scale) {
+        int tw = Math.round(g.textWidth(txt) * scale);
+        if ("left".equals(align)) return px;
+        if ("right".equals(align)) return Math.max(px, boxW - px - tw);
+        return Math.max(px, (boxW - tw) / 2);
+    }
+
+    private static void drawLyricLineRow(UiBridge.UiDraw g, String txt, int px, int y, int boxW, String align, int col, boolean shadow, float sc) {
+        if (txt == null || txt.isEmpty()) return;
+        int ax = alignedX(g, txt, px, boxW, align, sc);
+        if (Math.abs(sc - 1.0F) > 0.01F) {
+            g.pushTransform(ax, y, sc);
+            try { g.text(txt, 0, 0, col, shadow); } finally { g.popTransform(); }
+        } else {
+            g.text(txt, ax, y, col, shadow);
+        }
+    }
+
+    private static String formatMsShort(long ms) {
+        long s = Math.max(0L, ms / 1000L);
+        long m = s / 60L, sec = s % 60L;
+        return m + ":" + (sec < 10 ? "0" : "") + sec;
+    }
+
     private static void renderScoreboard(UiBridge.UiDraw g, UiBridge.HudData d, int px, int py, int boxW, int textCol, boolean shadow) {
         String title = d.scoreboardTitle(); String[] lines = d.scoreboardLines();
         if (title == null || title.isEmpty()) title = "Aetheria";
@@ -526,7 +766,7 @@ public final class SharedHudRenderer {
         }
     }
 
-        private static void renderPvpSupplies(UiBridge.UiDraw g, UiBridge.HudData d, int px, int py, int textCol, boolean shadow, boolean editorPreview) {
+    private static void renderPvpSupplies(UiBridge.UiDraw g, UiBridge.HudData d, int px, int py, int textCol, boolean shadow, boolean editorPreview) {
         String[] keys = {"totem", "apple", "pearl", "arrow", "xp"};
         String[] fallbacks = {"T", "G", "P", "A", "X"};
         int[] demoCounts = {2, 16, 8, 64, 32};

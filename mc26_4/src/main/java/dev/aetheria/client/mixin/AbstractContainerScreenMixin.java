@@ -1,11 +1,15 @@
 package dev.aetheria.client.mixin;
 
 import dev.aetheria.client.InventoryScaleHelper;
+import dev.aetheria.client.ShulkerTooltipHelper;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.world.inventory.Slot;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -15,10 +19,29 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(AbstractContainerScreen.class)
 public abstract class AbstractContainerScreenMixin {
+    @Shadow protected Slot hoveredSlot;
     @Unique private boolean aetheria$invPushed = false;
 
-    
-    
+    @Inject(method = "extractTooltip(Lnet/minecraft/client/gui/GuiGraphicsExtractor;II)V", at = @At("HEAD"), cancellable = true, require = 0)
+    private void aetheria$shulkerTooltipXY(GuiGraphicsExtractor g, int mouseX, int mouseY, CallbackInfo ci) {
+        AbstractContainerScreen<?> scr = (AbstractContainerScreen<?>) (Object) this;
+        if (this.hoveredSlot != null && this.hoveredSlot.hasItem() && scr.getMenu().getCarried().isEmpty()) {
+            if (ShulkerTooltipHelper.renderIfApplicable(g, Minecraft.getInstance(), scr.width, scr.height, mouseX, mouseY, this.hoveredSlot.getItem())) {
+                ci.cancel();
+            }
+        }
+    }
+
+    @Inject(method = "extractTooltip(Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V", at = @At("HEAD"), cancellable = true, require = 0)
+    private void aetheria$shulkerTooltip(GuiGraphicsExtractor g, CallbackInfo ci) {
+        AbstractContainerScreen<?> scr = (AbstractContainerScreen<?>) (Object) this;
+        if (g != null && this.hoveredSlot != null && this.hoveredSlot.hasItem() && scr.getMenu().getCarried().isEmpty()) {
+            if (ShulkerTooltipHelper.renderIfApplicable(g, Minecraft.getInstance(), scr.width, scr.height, g.mouseX(), g.mouseY(), this.hoveredSlot.getItem())) {
+                ci.cancel();
+            }
+        }
+    }
+
     @Inject(method = "extractRenderState", at = @At("HEAD"), order = 1100, require = 0)
     private void aetheria$invRenderPre(GuiGraphicsExtractor g, CallbackInfo ci) {
         aetheria$invPushed = InventoryScaleHelper.enterRender((Screen) (Object) this, g);

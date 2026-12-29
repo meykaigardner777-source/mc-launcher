@@ -26,11 +26,11 @@ public class SharedModMenu {
         "weather", "minimap", "waypoints", "spawn_dist", "death_loc", "y_alert", "saturation", "oxygen",
         "elytra_guide", "villager_timer", "waila_block", "waila_entity", "inv_space", "mini_inventory",
         "server_ip", "player_count", "bw_resources", "uhc_border", "scoreboard",
-        "paperdoll", "zoom_indicator", "gamma_level", "fov_indicator", "watermark", "low_hp_vignette", "hotbar", "speedrun_splits", "pickup_feed", "chat_mentions"
+        "paperdoll", "zoom_indicator", "gamma_level", "fov_indicator", "watermark", "low_hp_vignette", "hotbar", "speedrun_splits", "pickup_feed", "chat_mentions", "music_player", "music_lyrics"
     ));
 
     private static final Set<String> TWEAK_IDS = new HashSet<String>(Arrays.asList(
-        "ambient_fx", "quick_wheel", "nametags", "inv_scale", "block_break", "block_outline", "hitboxes", "hit_color", "totem_mod", "hit_kill_fx", "bossbar_mod",
+        "ambient_fx", "quick_wheel", "nametags", "shulker_tips", "damage_numbers", "music_player_mod", "inv_scale", "block_break", "block_outline", "hitboxes", "hit_color", "totem_mod", "hit_kill_fx", "bossbar_mod",
         "low_fire", "low_shield", "viewmodel", "particles", "world_env", "view_bobbing",
         "hurtcam", "fov_mod", "fullbright", "zoom", "freelook", "crosshair", "chat_mod", "low_hp_vignette"
     ));
@@ -41,7 +41,10 @@ public class SharedModMenu {
     private static void ensureMods() {
         if (initialized) return;
         initialized = true;
-        ALL_MODS.add(new ModEntry("quick_wheel", "Menu Wheel", "utility", "Radial quick-action wheel, keybind & 8 customizable slots"));
+        ALL_MODS.add(new ModEntry("quick_wheel", "Menu Wheel", "utility", "Radial quick-action wheel, 4-12 slices, styles & macros"));
+        ALL_MODS.add(new ModEntry("shulker_tips", "Shulker Tooltips", "utility", "Visual 9x3 & smart item previews inside Shulker Boxes"));
+        ALL_MODS.add(new ModEntry("damage_numbers", "Damage Numbers", "pvp", "Floating pop-out damage, crit & healing numbers"));
+        ALL_MODS.add(new ModEntry("music_player_mod", "Music & Lyrics", "visuals", "Spotify/System & local player, spectrum visualizer & synced lyrics"));
         ALL_MODS.add(new ModEntry("nametags", "Nametags & Privacy", "visuals", "Clean nametag styling, fake nick, hidden tags & skin hider"));
         ALL_MODS.add(new ModEntry("inv_scale", "Inventory Scale", "utility", "Resize inventory, chest & crafting GUIs (0.60x - 1.40x)"));
         ALL_MODS.add(new ModEntry("totem_mod", "Totem Display", "pvp", "Small in-hand totem & custom totem pop particles"));
@@ -81,7 +84,16 @@ public class SharedModMenu {
     private static final String[] HIT_SOUND_TYPES = {"orb", "anvil", "bell", "amethyst", "click"};
     private static final String[] KILL_EFFECT_TYPES = {"none", "lightning", "sculk", "blood", "explosion", "void_implosion", "inferno", "frost_shatter", "sparkle"};
     private static final String[] KILL_SOUND_TYPES = {"ding", "orb", "levelup", "anvil", "bell", "amethyst"};
-    private static final String[] WHEEL_ACTIONS = {"fullbright", "quick_wp", "worldmap", "cycle_prof", "light_overlay", "chunk_borders", "meteor", "mod_menu", "hud_editor", "waypoints", "skybox", "clouds", "togglesprint", "freelook", "hitboxes", "block_outline", "none"};
+    private static final String[] WHEEL_ACTIONS = {"fullbright", "quick_wp", "worldmap", "cycle_prof", "music_play_pause", "music_next", "music_prev", "music_lyrics", "shulker_tip", "dmg_nums", "nametags", "light_overlay", "chunk_borders", "meteor", "mod_menu", "hud_editor", "waypoints", "skybox", "clouds", "togglesprint", "freelook", "hitboxes", "block_outline", "macro_1", "macro_2", "macro_3", "none"};
+    private static final String[] WHEEL_SLICE_COUNTS = {"4", "6", "8", "10", "12"};
+    private static final String[] WHEEL_STYLES = {"glass_pills", "radial_ring", "compact_icons", "neon_hex"};
+    private static final String[] SHULKER_MODES = {"smart", "grid", "compact"};
+    private static final String[] DMG_STYLES = {"bold_pop", "clean_pill", "arcade"};
+    private static final String[] MUSIC_SOURCES = {"auto", "smtc", "local"};
+    private static final String[] MUSIC_VIZ_STYLES = {"bars", "mirror", "wave", "dots", "off"};
+    private static final String[] LYRIC_ANIMS = {"karaoke", "glide", "typewriter", "pop", "fade"};
+    private static final String[] LYRIC_LINES = {"1", "3", "5"};
+    private static final String[] LYRIC_ALIGNS = {"center", "left", "right"};
     private static final String[] WP_EDIT_STYLES = {"global", "lunar", "block", "dot", "beacon"};
     private static final String[] WP_DIMS = {"minecraft:overworld", "minecraft:the_nether", "minecraft:the_end"};
     private static final String[] WP_NAME_PRESETS = {"Base", "Home", "Portal", "Farm", "Raid", "End", "Stronghold", "Village"};
@@ -171,6 +183,7 @@ public class SharedModMenu {
     private final Map<String, Integer> stripPrevIdx = new HashMap<String, Integer>();
     private int lastCatIdx = 0;
     private final SharedCommandPalette cmdPalette = new SharedCommandPalette();
+    private final SharedQuickWheel wheelPreviewInst = new SharedQuickWheel();
 
     public SharedModMenu() { this(null, "all"); }
     public SharedModMenu(String initialModId) { this(initialModId, "all"); }
@@ -2520,6 +2533,9 @@ public class SharedModMenu {
         else if ("block_break".equals(editingModId)) buildBlockBreakRows(rows);
         else if ("block_outline".equals(editingModId)) buildBlockOutlineRows(rows);
         else if ("quick_wheel".equals(editingModId)) buildQuickWheelRows(rows);
+        else if ("shulker_tips".equals(editingModId)) buildShulkerRows(rows);
+        else if ("damage_numbers".equals(editingModId)) buildDamageNumbersRows(rows);
+        else if ("music_player_mod".equals(editingModId)) buildMusicModRows(rows);
         else if ("nametags".equals(editingModId)) buildNametagsRows(rows);
         else if ("inv_scale".equals(editingModId)) buildInvScaleRows(rows);
         else if ("ambient_fx".equals(editingModId)) buildAmbientFxRows(rows);
@@ -2679,6 +2695,8 @@ public class SharedModMenu {
             if ("target_hud".equals(m.id)) rows.add(boolRow("Sticky Target (3.5s)", "Keep last attacked target visible for 3.5 seconds", "target_sticky", true));
             if ("kill_counter".equals(m.id)) rows.add(actionRow("Reset K/D Stats", "Zero session kills & deaths", "kd_reset"));
             if ("mini_inventory".equals(m.id)) rows.add(boolRow("Include Hotbar Row (4x9)", "Show hotbar slots 1-9 below the 3x9 backpack grid", "mini_inv_show_hotbar", false));
+            if ("music_player".equals(m.id)) buildMusicModRows(rows);
+            if ("music_lyrics".equals(m.id)) buildLyricsOnlyRows(rows);
             if ("fps".equals(m.id)) { rows.add(boolRow("Show 'FPS' Label", "Display 'FPS' suffix", "fps_show_label", true)); rows.add(boolRow("Show 1% Low & Min", "Detailed FPS stats", "fps_detailed", false)); }
             if ("coords".equals(m.id)) { rows.add(boolRow("Show Facing", "Include direction", "coords_facing", true)); rows.add(boolRow("Nether 8:1 Coords", "Auto-convert X/Z", "coords_nether", true)); rows.add(boolRow("Compact Line", "Single-line XYZ", "coords_compact", false)); }
             if ("clock".equals(m.id)) { rows.add(boolRow("24-Hour Format", "24h vs AM/PM", "clock_24h", false)); rows.add(boolRow("Show Seconds", "Display :SS", "clock_seconds", false)); }
@@ -2760,6 +2778,10 @@ public class SharedModMenu {
                 rows.add(keybindRow("Speedrun Split Key", "Advance Speedrun Split phase", "ctl_split_key", "NONE"));
                 rows.add(keybindRow("Light Overlay Key", "Toggle Mob Spawn Light-Level X grid", "ctl_light_key", "NONE"));
                 rows.add(keybindRow("Chunk Borders Key", "Toggle 3D Chunk Borders", "ctl_chunk_key", "NONE"));
+                rows.add(keybindRow("Music Play/Pause Key", "Toggle Spotify/System or Local playback", "ctl_music_play_key", "NONE"));
+                rows.add(keybindRow("Music Next Track Key", "Skip to next song", "ctl_music_next_key", "NONE"));
+                rows.add(keybindRow("Music Prev Track Key", "Go to previous song", "ctl_music_prev_key", "NONE"));
+                rows.add(keybindRow("Show Lyrics Toggle Key", "Show/Hide synced lyrics HUD", "ctl_lyrics_toggle_key", "NONE"));
             }
         } else if ("reset".equals(settingsSubTab)) {
             rows.add(actionRow("Reset All HUD Positions", "Restore default HUD module layout & sizes", "reset_layout"));
@@ -4126,7 +4148,7 @@ rows.add(boolRow("Clean Sans-Serif Font", "Smooth crisp non-Minecrafty font", "u
                         || sliderKey.contains("mod_x:") || sliderKey.contains("mod_y:") || sliderKey.contains("tw_x:") || sliderKey.contains("tw_y:")
                         || sliderKey.contains("pw_x:") || sliderKey.contains("pw_y:")
                         || "pvp_hurtcam_factor".equals(sliderKey) || "title_bg_dim".equals(sliderKey) || "title_bg_blur".equals(sliderKey)
-                        || "ui_pause_bg_dim".equals(sliderKey) || "vis_bob_camera".equals(sliderKey) || "vis_bob_hand".equals(sliderKey) || "ui_menu_tint_strength".equals(sliderKey) || "ui_menu_backdrop_dim".equals(sliderKey)
+                        || "ui_pause_bg_dim".equals(sliderKey) || "vis_bob_camera".equals(sliderKey) || "vis_bob_hand".equals(sliderKey) || "ui_menu_tint_strength".equals(sliderKey) || "ui_menu_backdrop_dim".equals(sliderKey) || "wheel_bg_opacity".equals(sliderKey) || "music_volume".equals(sliderKey)
                         || "sky_dome_grad".equals(sliderKey) || "sky_horizon_blend".equals(sliderKey) || "sky_rain_dim_override".equals(sliderKey) || "sky_aurora_height".equals(sliderKey) || "sky_sun_halo".equals(sliderKey) || "sky_moon_halo".equals(sliderKey) || "sky_star_twinkle_depth".equals(sliderKey);
                     String valStr = (("global_hud_rounding".equals(sliderKey) || "global_hud_opacity".equals(sliderKey)) && val < 0.0) ? "INDIV"
                         : (isInt ? String.valueOf(Math.round(val)) : (isPct ? (Math.round(val * 100) + "%") : String.format("%.2f", Double.valueOf(val))));
@@ -4369,7 +4391,7 @@ rows.add(boolRow("Clean Sans-Serif Font", "Smooth crisp non-Minecrafty font", "u
                     : (("homescreen_cfg".equals(actId) || "pausescreen_cfg".equals(actId) || "open_worldmap".equals(actId)) ? "Open"
                     : ("struct_all_on".equals(actId) ? "All ON" : ("struct_all_off".equals(actId) ? "All OFF"
                     : ("clear_map_cache".equals(actId) ? "Clear" : ("prof_export".equals(actId) || "sky_export".equals(actId) ? "Copy"
-                    : ("prof_import".equals(actId) || "sky_import".equals(actId) ? "Paste" : (actId.startsWith("bob_pre_") ? "Apply" : "Run")))))));
+                    : ("prof_import".equals(actId) || "sky_import".equals(actId) ? "Paste" : ((actId.startsWith("bob_pre_") || actId.startsWith("music_track:")) ? (actId.startsWith("music_track:") ? "Play" : "Apply") : ("music_open_dir".equals(actId) ? "Open" : ("music_reload_lyrics".equals(actId) ? "Sync" : "Run"))))))));
                 if (drawBtn(g, "act_" + actId, x + w - 74, y + 8, 64, 20, Math.max(2, menuRad / 2), bTxt, prim ? accent : 0xFF3B1A1E, prim ? accentFg : ClientState.UI_TEXT, prim, mx, my, click)) {
                     if ("wp_add".equals(actId)) ClientConfig.get().addWaypointAt("WP #" + (ClientConfig.get().waypoints.size() + 1), ClientState.getPlayerX(), ClientState.getPlayerY(), ClientState.getPlayerZ(), ClientState.getPlayerDim(), ClientState.getCurrentWorldKey());
                     else if ("homescreen_cfg".equals(actId)) { activeMenu = "title_screen"; clearSubEdits(); resetScroll(); }
@@ -4400,6 +4422,9 @@ rows.add(boolRow("Clean Sans-Serif Font", "Smooth crisp non-Minecrafty font", "u
                     else if ("sky_open_dir".equals(actId)) { if (uiHostBridge != null) uiHostBridge.openSkyboxesFolder(); }
                     else if ("sky_export".equals(actId)) { if (uiHostBridge != null) uiHostBridge.setClipboardText(ClientConfig.get().exportSkyboxCode()); }
                     else if ("sky_import".equals(actId)) { if (uiHostBridge != null) ClientConfig.get().importSkyboxCode(uiHostBridge.clipboardText()); }
+                    else if ("music_open_dir".equals(actId)) { if (uiHostBridge != null) uiHostBridge.musicOpenFolder(); }
+                    else if ("music_reload_lyrics".equals(actId)) { if (uiHostBridge != null) uiHostBridge.musicReloadLyrics(); }
+                    else if (actId.startsWith("music_track:")) { if (uiHostBridge != null) uiHostBridge.musicPlayLocalTrack(actId.substring(12)); }
                     return true;
                 }
                 return false;
@@ -4479,6 +4504,16 @@ rows.add(boolRow("Clean Sans-Serif Font", "Smooth crisp non-Minecrafty font", "u
             return cfg.getDouble(key, def);
         }
         if ("wheel_scale".equals(key)) return cfg.getDouble("wheel_scale", 1.0);
+        if ("wheel_bg_opacity".equals(key)) return cfg.getDouble("wheel_bg_opacity", 0.90);
+        if ("wheel_rounding".equals(key)) return cfg.getDouble("wheel_rounding", 7.0);
+        if ("wheel_deadzone".equals(key)) return cfg.getDouble("wheel_deadzone", 22.0);
+        if ("wheel_anim_speed".equals(key)) return cfg.getDouble("wheel_anim_speed", 1.2);
+        if ("dmg_scale".equals(key)) return cfg.getDouble("dmg_scale", 1.0);
+        if ("dmg_duration".equals(key)) return cfg.getDouble("dmg_duration", 1.2);
+        if ("dmg_max_dist".equals(key)) return cfg.getDouble("dmg_max_dist", 32.0);
+        if ("music_volume".equals(key)) return cfg.getDouble("music_volume", 0.80);
+        if ("music_viz_bars".equals(key)) return cfg.getDouble("music_viz_bars", 20.0);
+        if ("lyrics_time_offset".equals(key)) return cfg.getDouble("lyrics_time_offset", 0.0);
         if ("wheel_radius".equals(key)) return cfg.getDouble("wheel_radius", 106.0);
         if ("wheel_dim".equals(key)) return cfg.getDouble("wheel_dim", 0.45);
         if ("amb_cloud_layers".equals(key)) return cfg.getDouble("amb_cloud_layers", 3.0);
@@ -4565,9 +4600,9 @@ rows.add(boolRow("Clean Sans-Serif Font", "Smooth crisp non-Minecrafty font", "u
         else if ("ui_menu_rounding".equals(key) || "ui_card_width".equals(key)) { optKey = key; optVal = Integer.valueOf((int) Math.round(snapped)); }
         else if ("ui_anim_speed".equals(key)) { optKey = key; optVal = Double.valueOf(Math.round(snapped * 10.0) / 10.0); }
         else if ("ui_scroll_blur_strength".equals(key) || "ui_menu_tint_strength".equals(key) || "ui_menu_backdrop_dim".equals(key) || "ui_menu_opacity".equals(key)) { optKey = key; optVal = Double.valueOf(Math.round(snapped * 100.0) / 100.0); }
-        else if ("vis_nametags_rounding".equals(key) || "wheel_radius".equals(key) || "amb_bird_count".equals(key) || "amb_cloud_layers".equals(key) || "amb_cloud_base_y".equals(key) || "amb_cloud_spacing".equals(key)) { optKey = key; optVal = Integer.valueOf((int) Math.round(snapped)); }
+        else if ("vis_nametags_rounding".equals(key) || "wheel_radius".equals(key) || "wheel_rounding".equals(key) || "wheel_deadzone".equals(key) || "dmg_max_dist".equals(key) || "music_viz_bars".equals(key) || "amb_bird_count".equals(key) || "amb_cloud_layers".equals(key) || "amb_cloud_base_y".equals(key) || "amb_cloud_spacing".equals(key)) { optKey = key; optVal = Integer.valueOf((int) Math.round(snapped)); }
         else if ("vis_nametags_scale".equals(key) || "vis_nametags_bg_opacity".equals(key) || "compass_bar_width".equals(key) || "boss_scale".equals(key) || "boss_y_offset".equals(key) || "actionbar_scale".equals(key) || "actionbar_y_offset".equals(key)) { optKey = key; optVal = Double.valueOf(Math.round(snapped * 100.0) / 100.0); }
-        else if ("wheel_scale".equals(key) || "wheel_dim".equals(key) || key.startsWith("sky_") || key.startsWith("amb_")) { optKey = key; optVal = Double.valueOf(Math.round(snapped * 100.0) / 100.0); }
+        else if ("wheel_scale".equals(key) || "wheel_dim".equals(key) || "wheel_bg_opacity".equals(key) || "wheel_anim_speed".equals(key) || "dmg_scale".equals(key) || "dmg_duration".equals(key) || "music_volume".equals(key) || "lyrics_time_offset".equals(key) || key.startsWith("sky_") || key.startsWith("amb_")) { optKey = key; optVal = Double.valueOf(Math.round(snapped * 100.0) / 100.0); }
         else if ("util_fullbright_level".equals(key)) { optKey = key; optVal = Double.valueOf(Math.round(snapped * 10.0) / 10.0); }
         else if ("xhair_pixel_scale".equals(key)) { optKey = "pvp_xhair_pixel_scale"; optVal = Integer.valueOf((int) Math.round(snapped)); }
         else if ("xhair_size".equals(key)) { optKey = "pvp_xhair_size"; optVal = Integer.valueOf((int) Math.round(snapped)); }
@@ -4656,6 +4691,9 @@ rows.add(boolRow("Clean Sans-Serif Font", "Smooth crisp non-Minecrafty font", "u
         if ("block_outline".equals(id)) return cfg.getBool("bo_enabled", false);
         if ("skybox".equals(id)) return cfg.getBool("sky_enabled", false);
         if ("quick_wheel".equals(id)) return cfg.getBool("wheel_enabled", true);
+        if ("shulker_tips".equals(id)) return cfg.getBool("shulker_enabled", true);
+        if ("damage_numbers".equals(id)) return cfg.getBool("dmg_enabled", true);
+        if ("music_player_mod".equals(id)) return cfg.getBool("music_enabled", true);
         if ("nametags".equals(id)) return cfg.getBool("vis_nametags", false) || cfg.getBool("nt_self_custom", false) || cfg.getBool("nt_hide_others", false) || cfg.getBool("nt_nick_others", false) || cfg.getBool("nt_hide_self_skin", false) || cfg.getBool("nt_hide_others_skin", false);
         if ("inv_scale".equals(id)) return cfg.getBool("ui_inv_scale_enabled", true);
         if ("ambient_fx".equals(id)) return cfg.getBool("amb_enabled", true);
@@ -4699,6 +4737,9 @@ rows.add(boolRow("Clean Sans-Serif Font", "Smooth crisp non-Minecrafty font", "u
         else if ("block_outline".equals(id)) cfg.setOption("bo_enabled", Boolean.valueOf(!cfg.getBool("bo_enabled", false)));
         else if ("skybox".equals(id)) cfg.setOption("sky_enabled", Boolean.valueOf(!cfg.getBool("sky_enabled", false)));
         else if ("quick_wheel".equals(id)) cfg.setOption("wheel_enabled", Boolean.valueOf(!cfg.getBool("wheel_enabled", true)));
+        else if ("shulker_tips".equals(id)) cfg.setOption("shulker_enabled", Boolean.valueOf(!cfg.getBool("shulker_enabled", true)));
+        else if ("damage_numbers".equals(id)) cfg.setOption("dmg_enabled", Boolean.valueOf(!cfg.getBool("dmg_enabled", true)));
+        else if ("music_player_mod".equals(id)) cfg.setOption("music_enabled", Boolean.valueOf(!cfg.getBool("music_enabled", true)));
         else if ("nametags".equals(id)) cfg.setOption("vis_nametags", Boolean.valueOf(!cfg.getBool("vis_nametags", false)));
         else if ("inv_scale".equals(id)) cfg.setOption("ui_inv_scale_enabled", Boolean.valueOf(!cfg.getBool("ui_inv_scale_enabled", true)));
         else if ("ambient_fx".equals(id)) cfg.setOption("amb_enabled", Boolean.valueOf(!cfg.getBool("amb_enabled", true)));

@@ -46,6 +46,7 @@ public final class AetheriaIcons {
     private static final int ICON_CHECK       = 28;
     private static final int ICON_CROSS       = 29;
     private static final int ICON_CHEVRON     = 30;
+    private static final int ICON_MUSIC       = 31;
 
     private static boolean init = false, failed = false;
 
@@ -62,7 +63,7 @@ public final class AetheriaIcons {
             g.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
             g.setColor(Color.WHITE);
 
-            for (int idx = 0; idx <= ICON_CHEVRON; idx++) {
+            for (int idx = 0; idx <= ICON_MUSIC; idx++) {
                 int ox = (idx % COLS) * CELL;
                 int oy = (idx / COLS) * CELL;
                 Graphics2D ig = (Graphics2D) g.create(ox, oy, CELL, CELL);
@@ -307,6 +308,14 @@ public final class AetheriaIcons {
                 p.moveTo(24, 46); p.lineTo(64, 86); p.lineTo(104, 46);
                 g.draw(p);
             }
+            case ICON_MUSIC -> {
+                g.setStroke(new BasicStroke(10.0F, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+                g.fill(new Ellipse2D.Double(22, 82, 26, 22));
+                g.fill(new Ellipse2D.Double(78, 74, 26, 22));
+                g.drawLine(46, 92, 46, 30);
+                g.drawLine(102, 84, 102, 22);
+                g.drawLine(46, 30, 102, 22);
+            }
             default -> {
                 Path2D p = new Path2D.Double();
                 p.moveTo(64, 16); p.lineTo(108, 64); p.lineTo(64, 112); p.lineTo(20, 64); p.closePath();
@@ -335,9 +344,10 @@ public final class AetheriaIcons {
         if ("low_fire".equals(id) || "particles".equals(id)) return ICON_FLAME;
         if ("totem_mod".equals(id)) return ICON_SPARKLE;
         if ("viewmodel".equals(id) || "paperdoll".equals(id)) return ICON_PLAYER;
-        if ("hit_color".equals(id) || "hitboxes".equals(id) || "block_outline".equals(id)) return ICON_CUBE;
+        if ("hit_color".equals(id) || "hitboxes".equals(id) || "block_outline".equals(id) || "shulker_tips".equals(id)) return ICON_CUBE;
         if ("block_break".equals(id) || "waila_block".equals(id) || "durability".equals(id)) return ICON_BREAK;
-        if ("chat_mod".equals(id)) return ICON_CHAT;
+        if ("chat_mod".equals(id) || "music_lyrics".equals(id)) return ICON_CHAT;
+        if ("music_player".equals(id) || "music_player_mod".equals(id)) return ICON_MUSIC;
         if ("nametags".equals(id)) return ICON_PLAYER;
         if ("custom_clouds".equals(id)) return ICON_SUN;
         if ("quick_wheel".equals(id)) return ICON_THEMES;
@@ -347,7 +357,7 @@ public final class AetheriaIcons {
         if ("ping".equals(id) || "server_tps".equals(id) || "packet_counter".equals(id) || "server_ip".equals(id) || "player_count".equals(id)) return ICON_SIGNAL;
         if ("session".equals(id) || "total_playtime".equals(id) || "clock".equals(id) || "stopwatch".equals(id) || "countdown".equals(id) || "day_count".equals(id) || "villager_timer".equals(id) || "moon_phase".equals(id) || "weather".equals(id)) return ICON_CLOCK;
         if ("keystrokes".equals(id) || "mouse_visualizer".equals(id)) return ICON_KEYS;
-        if ("hit_kill_fx".equals(id) || "cps".equals(id) || "combo".equals(id) || "reach".equals(id) || "hit_accuracy".equals(id) || "attack_charge".equals(id) || "kill_counter".equals(id)) return ICON_SWORD;
+        if ("hit_kill_fx".equals(id) || "cps".equals(id) || "combo".equals(id) || "reach".equals(id) || "hit_accuracy".equals(id) || "attack_charge".equals(id) || "kill_counter".equals(id) || "damage_numbers".equals(id)) return ICON_SWORD;
         if ("togglesprint".equals(id) || "sprint_reset".equals(id) || "speedometer".equals(id) || "elytra_guide".equals(id)) return ICON_SPRINT;
         if ("potions".equals(id) || "potion_count".equals(id) || "heal_count".equals(id) || "saturation".equals(id) || "oxygen".equals(id) || "pearl_cd".equals(id) || "totem_count".equals(id) || "pvp_supplies".equals(id)) return ICON_POTION;
         if ("coords".equals(id) || "chunk_coords".equals(id) || "compass".equals(id) || "minimap".equals(id) || "waypoints".equals(id) || "spawn_dist".equals(id) || "death_loc".equals(id) || "biome".equals(id) || "light_level".equals(id) || "slime_chunk".equals(id) || "y_alert".equals(id)) return ICON_PIN;

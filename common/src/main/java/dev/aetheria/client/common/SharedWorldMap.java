@@ -361,7 +361,6 @@ public class SharedWorldMap {
         this.lastSh = Math.max(1, sh);
         int accent = ClientState.getAccentColor(), accentFg = ClientState.getAccentFg();
 
-
         boolean render3d = g.supports3dDiorama() && dioramaBlend > 0.03F;
         double effPitch = 89.5 - (89.5 - smoothCamPitch) * dioramaBlend;
         int[] hoveredBlock = render3d ? g.pickDioramaBlock(sw, sh, (int) mx, (int) my, smoothCx, smoothTargetY, smoothCz, smoothCamYaw, effPitch, smoothCamDist, DIORAMA_FOV) : null;
@@ -546,7 +545,7 @@ public class SharedWorldMap {
         if ((ctrlDown && ClientState.isKey(keyCode, "K", 75)) || cmdPalette.isOpen()) {
             return cmdPalette.keyPressed(keyCode, ctrlDown, g, cmdHost(actions));
         }
-                if (ctrlDown && g != null && (wpPopupOpen || seedPopupOpen || gotoPopupOpen || SharedChatFeatures.isShareModalOpen())) {
+        if (ctrlDown && g != null && (wpPopupOpen || seedPopupOpen || gotoPopupOpen || SharedChatFeatures.isShareModalOpen())) {
             if (ClientState.isKey(keyCode, "V", 86)) {
                 String clip = g.clipboardText();
                 if (clip != null && !clip.isEmpty()) {
@@ -736,7 +735,7 @@ public class SharedWorldMap {
         int inW = pw - 166;
         if (!click) {
             inputGlow.drawInputBox(g, "wm_seed", px + 8, py + 9, inW, 20, 5, true, accent, frameDt);
-            String shown = seedInputBuf.isEmpty() ? "Type multiplayer seed (numeric or text)..." : (seedInputBuf + "_");
+            String shown = seedInputBuf.isEmpty() ? "Type seed (numeric or text)..." : (seedInputBuf + "_");
             g.text(shown, px + 14, py + 15, seedInputBuf.isEmpty() ? ClientState.UI_TEXT_DIM : ClientState.UI_TEXT, false);
         }
         if (btn(g, px + 12 + inW, py + 9, 44, 20, "Paste", 0xFF1E1E28, ClientState.UI_TEXT, mx, my, click)) {

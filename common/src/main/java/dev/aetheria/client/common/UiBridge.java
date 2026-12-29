@@ -24,6 +24,31 @@ public final class UiBridge {
         default void playKillFxPreview() {}
         default void drawNamedItemIcon(String itemKey, int x, int y) {}
         default void triggerToastMsg(String msg) { ClientState.triggerToast(msg); }
+
+        // Music Player, Visualizer & Synced Lyrics Bridge
+        default boolean musicActive() { return false; }
+        default boolean musicPlaying() { return false; }
+        default String musicTitle() { return ""; }
+        default String musicArtist() { return ""; }
+        default String musicSourceLabel() { return ""; }
+        default long musicPositionMs() { return 0L; }
+        default long musicDurationMs() { return 0L; }
+        default float[] musicSpectrum(int bars) { return new float[Math.max(1, bars)]; }
+        default String musicCurrentLyricLine() { return ""; }
+        default String musicPrevLyricLine(int offset) { return ""; }
+        default String musicNextLyricLine(int offset) { return ""; }
+        default float musicLyricLineProgress() { return 0.0F; }
+        default int musicLyricLineIndex() { return -1; }
+        default boolean musicHasLyrics() { return false; }
+        default String musicLyricsStatus() { return "No lyrics loaded"; }
+        default void musicTogglePlayPause() {}
+        default void musicNextTrack() {}
+        default void musicPrevTrack() {}
+        default void musicPlayLocalTrack(String fileName) {}
+        default String[] musicListTracks() { return new String[0]; }
+        default void musicOpenFolder() {}
+        default void musicReloadLyrics() {}
+
         default String currentUsername() { return "Player"; }
         default String currentUuid() { return ""; }
         default String[] onlinePlayerNames() { return new String[0]; }
@@ -117,19 +142,22 @@ public final class UiBridge {
                     drawCircleFilled(8, 4, 2, col);
                     fill(5, 7, 11, 12, col);
                     fill(5, 12, 7, 15, col); fill(9, 12, 11, 15, col);
-                } else if ("hit_color".equals(id) || "hitboxes".equals(id) || "block_outline".equals(id)) {
+                } else if ("hit_color".equals(id) || "hitboxes".equals(id) || "block_outline".equals(id) || "shulker_tips".equals(id)) {
                     drawRoundedOutline(2, 2, 12, 12, 1, 1, "solid", col, col);
                     drawRoundedOutline(5, 5, 6, 6, 1, 1, "solid", col, col);
                 } else if ("block_break".equals(id) || "waila_block".equals(id) || "durability".equals(id)) {
                     drawRoundedOutline(2, 2, 12, 12, 2, 1, "solid", col, col);
                     drawLine(3, 3, 12, 12, 1, col);
-                } else if ("chat_mod".equals(id)) {
+                } else if ("chat_mod".equals(id) || "music_lyrics".equals(id)) {
                     drawRoundedOutline(2, 3, 12, 9, 2, 1, "solid", col, col);
                     fill(4, 6, 11, 7, col); fill(4, 8, 9, 9, col);
                 } else if ("fps".equals(id) || "ram_usage".equals(id) || "cpu_load".equals(id) || "gc_monitor".equals(id)) {
                     fill(2, 10, 4, 14, col); fill(6, 7, 8, 14, col); fill(10, 3, 12, 14, col);
                 } else if ("frametime_graph".equals(id) || "ping_graph".equals(id) || "cps_graph".equals(id)) {
                     drawLine(2, 12, 6, 6, 1, col); drawLine(6, 6, 9, 10, 1, col); drawLine(9, 10, 14, 3, 1, col);
+                } else if ("music_player".equals(id) || "music_player_mod".equals(id)) {
+                    drawCircleFilled(5, 11, 2, col); drawCircleFilled(12, 10, 2, col);
+                    fill(6, 4, 7, 11, col); fill(13, 3, 14, 10, col); fill(6, 3, 14, 5, col);
                 } else if ("ping".equals(id) || "server_tps".equals(id) || "packet_counter".equals(id) || "server_ip".equals(id) || "player_count".equals(id)) {
                     fill(2, 11, 4, 14, col); fill(6, 8, 8, 14, col); fill(10, 5, 12, 14, col); fill(14, 2, 15, 14, col);
                 } else if ("session".equals(id) || "total_playtime".equals(id) || "clock".equals(id) || "stopwatch".equals(id) || "countdown".equals(id) || "day_count".equals(id) || "villager_timer".equals(id)) {
@@ -140,7 +168,7 @@ public final class UiBridge {
                     drawRoundedOutline(1, 8, 4, 4, 1, 1, "solid", col, col);
                     drawRoundedOutline(6, 8, 4, 4, 1, 1, "solid", col, col);
                     drawRoundedOutline(11, 8, 4, 4, 1, 1, "solid", col, col);
-                } else if ("cps".equals(id) || "combo".equals(id) || "reach".equals(id) || "hit_accuracy".equals(id) || "attack_charge".equals(id) || "kill_counter".equals(id)) {
+                } else if ("cps".equals(id) || "combo".equals(id) || "reach".equals(id) || "hit_accuracy".equals(id) || "attack_charge".equals(id) || "kill_counter".equals(id) || "damage_numbers".equals(id)) {
                     drawLine(3, 13, 13, 3, 2, col);
                     fill(3, 10, 6, 13, col);
                 } else if ("togglesprint".equals(id) || "sprint_reset".equals(id) || "speedometer".equals(id) || "elytra_guide".equals(id)) {

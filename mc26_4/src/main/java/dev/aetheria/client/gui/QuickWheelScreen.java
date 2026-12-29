@@ -2,6 +2,7 @@ package dev.aetheria.client.gui;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import dev.aetheria.client.McBridge;
+import dev.aetheria.client.MusicEngine;
 import dev.aetheria.client.SkyboxEngine;
 import dev.aetheria.client.common.ClientConfig;
 import dev.aetheria.client.common.ClientState;
@@ -32,6 +33,15 @@ public class QuickWheelScreen extends Screen {
         ClientState.triggerToast(label + ": " + (nv ? "ON" : "OFF"));
     }
 
+    private void runMacro(Minecraft mc, int num) {
+        ClientConfig c = ClientConfig.get();
+        String cmd = c.getString("wheel_macro" + num + "_cmd", "");
+        if (!cmd.trim().isEmpty()) {
+            McBridge.draw(null, mc).sendChatMessage(ClientState.expandChatEmojis(cmd.trim()));
+        }
+        mc.gui.setScreen(null);
+    }
+
     private SharedQuickWheel.Actions actions(Minecraft mc) {
         return new SharedQuickWheel.Actions() {
             @Override public void executeAction(String actionId) {
@@ -50,6 +60,27 @@ public class QuickWheelScreen extends Screen {
                 } else if ("cycle_prof".equals(actionId)) {
                     ClientConfig.get().cycleProfilePreset();
                     ClientState.triggerToast("Profile: " + ClientConfig.get().activeProfile);
+                    mc.gui.setScreen(null);
+                } else if ("music_play_pause".equals(actionId)) {
+                    MusicEngine.togglePlayPause();
+                    mc.gui.setScreen(null);
+                } else if ("music_next".equals(actionId)) {
+                    MusicEngine.nextTrack();
+                    mc.gui.setScreen(null);
+                } else if ("music_prev".equals(actionId)) {
+                    MusicEngine.prevTrack();
+                    mc.gui.setScreen(null);
+                } else if ("music_lyrics".equals(actionId)) {
+                    toggleBool("lyrics_enabled", "Show Lyrics", true);
+                    mc.gui.setScreen(null);
+                } else if ("shulker_tip".equals(actionId)) {
+                    toggleBool("shulker_enabled", "Shulker Tooltips", true);
+                    mc.gui.setScreen(null);
+                } else if ("dmg_nums".equals(actionId)) {
+                    toggleBool("dmg_enabled", "Damage Numbers", true);
+                    mc.gui.setScreen(null);
+                } else if ("nametags".equals(actionId)) {
+                    toggleBool("vis_nametags", "Clean Nametags", false);
                     mc.gui.setScreen(null);
                 } else if ("light_overlay".equals(actionId)) {
                     toggleBool("vis_light_overlay", "Light Overlay", false);
@@ -84,6 +115,12 @@ public class QuickWheelScreen extends Screen {
                 } else if ("block_outline".equals(actionId)) {
                     toggleBool("bo_enabled", "Block Outline", false);
                     mc.gui.setScreen(null);
+                } else if ("macro_1".equals(actionId)) {
+                    runMacro(mc, 1);
+                } else if ("macro_2".equals(actionId)) {
+                    runMacro(mc, 2);
+                } else if ("macro_3".equals(actionId)) {
+                    runMacro(mc, 3);
                 } else {
                     mc.gui.setScreen(null);
                 }
@@ -137,10 +174,16 @@ public class QuickWheelScreen extends Screen {
             mc.gui.setScreen(null);
             return true;
         }
-        if (!executed && event.key() >= InputConstants.KEY_1 && event.key() <= InputConstants.KEY_8) {
+        int idx = -1;
+        if (event.key() >= InputConstants.KEY_1 && event.key() <= InputConstants.KEY_9) idx = event.key() - InputConstants.KEY_1;
+        else if (event.key() == InputConstants.KEY_0) idx = 9;
+        else if (event.key() == InputConstants.KEY_MINUS) idx = 10;
+        else if (event.key() == InputConstants.KEY_EQUALS) idx = 11;
+
+        if (!executed && idx >= 0 && idx < SharedQuickWheel.getSliceCount()) {
             executed = true;
             McBridge.draw(null, mc).playClickSound();
-            wheel.executeIndex(event.key() - InputConstants.KEY_1, actions(mc));
+            wheel.executeIndex(idx, actions(mc));
             return true;
         }
         return super.keyPressed(event);

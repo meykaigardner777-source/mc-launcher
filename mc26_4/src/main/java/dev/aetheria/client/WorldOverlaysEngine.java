@@ -95,7 +95,8 @@ public final class WorldOverlaysEngine {
         ClientConfig cfg = ClientConfig.get();
         boolean doTnt = cfg.getBool("vis_tnt_timer", false);
         boolean doTags = cfg.getBool("vis_nametags", false);
-        if (!doTnt && !doTags) return;
+        boolean doDmg = cfg.getBool("dmg_enabled", true);
+        if (!doTnt && !doTags && !doDmg) return;
 
         Camera cam = mc.gameRenderer.mainCamera();
         double camX = cam != null ? cam.position().x : mc.player.getX();
@@ -242,6 +243,10 @@ public final class WorldOverlaysEngine {
                     u.popTransform();
                 }
             }
+        }
+
+        if (doDmg) {
+            DamageNumbersEngine.renderHudOverlays(u, d, mc, sw, sh, camX, camY, camZ, fx, fy, fz, rx, rz, ux, uy, uz, tanHalf, halfH);
         }
     }
 

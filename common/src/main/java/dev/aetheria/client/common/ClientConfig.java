@@ -31,7 +31,6 @@ public class ClientConfig {
     public final Map<String, String> worldProfiles = new LinkedHashMap<String, String>();
     public int selectedServerIndex = 0;
 
-    // Hot option cache (avoids ~35 HashMap + Gson lookups per render frame on ARM64)
     public boolean cachedHudShadow = true, cachedCleanFont = true, cachedPerfThrottle = true, cachedPerfCullPart = true;
     public boolean cachedWpMarkers = true, cachedWpNetherSync = true, cachedWpShowDist = true, cachedWpBeacon = true, cachedWpOffscreen = true, cachedWpProxFade = true, cachedWpDeclutter = true;
     public boolean cachedUiAnims = true, cachedScrollPhysics = true;
@@ -379,6 +378,8 @@ public class ClientConfig {
         add("fov_indicator", "FOV Indicator", "visuals", "hud_fov", false, 0.560, 0.070, "top-left", "Current FOV readout");
         add("watermark", "Watermark Text", "visuals", "hud_watermark", false, 0.015, 0.005, "top-left", "Custom client text");
         add("low_hp_vignette", "Low-HP Pulse", "visuals", "hud_low_hp", false, 0.500, 0.500, "center", "Red screen edge pulse at low HP");
+        add("music_player", "Music & Visualizer", "visuals", "hud_music_player", true, 0.015, 0.115, "top-left", "Now playing, audio spectrum visualizer & progress");
+        add("music_lyrics", "Show Lyrics", "visuals", "hud_music_lyrics", true, 0.500, 0.830, "bottom-center", "Animated synced song lyrics (Karaoke, Glide, Pop)");
         add("speedrun_splits", "Speedrun Splits", "world", "hud_splits", false, 0.985, 0.300, "top-right", "Phase timer & speedrun split tracker");
         add("pickup_feed", "Pickup Feed", "world", "hud_pickups", false, 0.985, 0.720, "bottom-right", "Recent picked-up items feed");
         add("chat_mentions", "Chat Mentions", "server", "hud_mentions", false, 0.015, 0.340, "mid-left", "Recent messages mentioning your name");
@@ -500,6 +501,7 @@ public class ClientConfig {
         setDefaultOpt("ctl_menu_key", "RSHIFT"); setDefaultOpt("ctl_waypoints_key", "B"); setDefaultOpt("ctl_fullbright_key", "F7"); setDefaultOpt("ctl_profile_key", "F6"); setDefaultOpt("ctl_worldmap_key", "M"); setDefaultOpt("ctl_quick_wp_key", "NONE");
         setDefaultOpt("ctl_stopwatch_key", "NONE"); setDefaultOpt("ctl_countdown_key", "NONE"); setDefaultOpt("ctl_split_key", "NONE");
         setDefaultOpt("ctl_light_key", "NONE"); setDefaultOpt("ctl_chunk_key", "NONE");
+        setDefaultOpt("ctl_music_play_key", "NONE"); setDefaultOpt("ctl_music_next_key", "NONE"); setDefaultOpt("ctl_music_prev_key", "NONE"); setDefaultOpt("ctl_lyrics_toggle_key", "NONE");
         setDefaultOpt("chat_buttons_enabled", Boolean.TRUE);
         setDefaultOpt("chat_btn1_en", Boolean.TRUE); setDefaultOpt("chat_btn1_label", "Home"); setDefaultOpt("chat_btn1_cmd", "/home"); setDefaultOpt("chat_btn1_key", "NONE");
         setDefaultOpt("chat_btn2_en", Boolean.TRUE); setDefaultOpt("chat_btn2_label", "Spawn"); setDefaultOpt("chat_btn2_cmd", "/spawn"); setDefaultOpt("chat_btn2_key", "NONE");
@@ -520,216 +522,109 @@ public class ClientConfig {
         setDefaultOpt("armor_percent", Boolean.TRUE); setDefaultOpt("keystrokes_cps", Boolean.TRUE); setDefaultOpt("keystrokes_space", Boolean.TRUE);
         setDefaultOpt("keystrokes_mods", Boolean.FALSE); setDefaultOpt("togglesprint_hide_hud", Boolean.FALSE); setDefaultOpt("speed_unit", "bps");
         setDefaultOpt("ui_hud_anims", Boolean.TRUE);
-        setDefaultOpt("hotbar_sel_style", "pill");
-        setDefaultOpt("hotbar_custom_bg", Boolean.FALSE);
-        setDefaultOpt("hotbar_slot_numbers", Boolean.FALSE);
-        setDefaultOpt("hotbar_held_info", Boolean.FALSE);
-        setDefaultOpt("hotbar_attack_bar", Boolean.FALSE);
-        setDefaultOpt("hb_color_mode", "single");
-        setDefaultOpt("hb_hover_highlight", Boolean.TRUE);
-        setDefaultOpt("hb_hover_color", "#10b981");
-        setDefaultOpt("hb_hit_highlight", Boolean.TRUE);
-        setDefaultOpt("hb_hit_color", "#ef4444");
-        setDefaultOpt("hb_velocity_vec", Boolean.FALSE);
-        setDefaultOpt("hb_hurtbox_ring", Boolean.FALSE);
-        setDefaultOpt("hb_max_dist", Integer.valueOf(48));
-        setDefaultOpt("bo_exact_shape", Boolean.TRUE);
-        setDefaultOpt("bo_pulse", Boolean.FALSE);
-        setDefaultOpt("bo_always_on_top", Boolean.FALSE);
-        setDefaultOpt("amb_campfire_sparks", Boolean.TRUE);
-        setDefaultOpt("amb_butterflies", Boolean.TRUE);
-        setDefaultOpt("amb_snow_drifts", Boolean.TRUE);
-        setDefaultOpt("amb_twilight_wisps", Boolean.TRUE);
-        setDefaultOpt("amb_storm_fx", Boolean.TRUE);
-        setDefaultOpt("sky_enabled", Boolean.FALSE);
-        setDefaultOpt("sky_preset", "midnight_nebula");
-        setDefaultOpt("sky_day_zenith", "#2563eb");
-        setDefaultOpt("sky_day_horizon", "#93c5fd");
-        setDefaultOpt("sky_day_brightness", Double.valueOf(1.0));
-        setDefaultOpt("sky_sunset_show", Boolean.TRUE);
-        setDefaultOpt("sky_sunset_color", "#fb923c");
-        setDefaultOpt("sky_sunset_intensity", Double.valueOf(1.15));
-        setDefaultOpt("sky_sunset_spread", Double.valueOf(1.10));
-        setDefaultOpt("sky_fade_curve", Double.valueOf(1.0));
-        setDefaultOpt("sky_night_zenith", "#050816");
-        setDefaultOpt("sky_night_horizon", "#172554");
-        setDefaultOpt("sky_night_brightness", Double.valueOf(1.0));
-        setDefaultOpt("sky_dome_grad", Double.valueOf(0.75));
-        setDefaultOpt("sky_horizon_blend", Double.valueOf(0.85));
-        setDefaultOpt("sky_rain_dim_override", Double.valueOf(0.50));
-        setDefaultOpt("sky_chroma", Boolean.FALSE);
-        setDefaultOpt("sky_chroma_speed", Double.valueOf(0.80));
-        setDefaultOpt("sky_end_custom", Boolean.FALSE);
-        setDefaultOpt("sky_end_tint", "#3b0764");
-        setDefaultOpt("sky_stars_show", Boolean.TRUE);
-        setDefaultOpt("sky_star_shape", "diamond");
-        setDefaultOpt("sky_star_density", Double.valueOf(1.60));
-        setDefaultOpt("sky_star_size", Double.valueOf(1.15));
-        setDefaultOpt("sky_star_brightness", Double.valueOf(1.35));
-        setDefaultOpt("sky_day_stars", Boolean.FALSE);
-        setDefaultOpt("sky_day_star_alpha", Double.valueOf(0.35));
-        setDefaultOpt("sky_star_twinkle_speed", Double.valueOf(1.20));
-        setDefaultOpt("sky_star_twinkle_depth", Double.valueOf(0.55));
-        setDefaultOpt("sky_star_color_mode", "realistic");
-        setDefaultOpt("sky_star_color", "#e0f2fe");
-        setDefaultOpt("sky_star_spin_speed", Double.valueOf(1.0));
-        setDefaultOpt("sky_galaxy_enabled", Boolean.TRUE);
-        setDefaultOpt("sky_galaxy_col1", "#7c3aed");
-        setDefaultOpt("sky_galaxy_col2", "#22d3ee");
-        setDefaultOpt("sky_galaxy_alpha", Double.valueOf(0.42));
-        setDefaultOpt("sky_galaxy_tilt", Double.valueOf(38.0));
-        setDefaultOpt("sky_planets_enabled", Boolean.TRUE);
-        setDefaultOpt("sky_planet_scale", Double.valueOf(1.15));
-        setDefaultOpt("sky_planet_alpha", Double.valueOf(0.92));
-        setDefaultOpt("sky_shooting_stars", Boolean.TRUE);
-        setDefaultOpt("sky_shooting_freq", Double.valueOf(1.0));
-        setDefaultOpt("sky_shooting_len", Double.valueOf(1.20));
-        setDefaultOpt("sky_shooting_color", "#fef08a");
-        setDefaultOpt("sky_sun_show", Boolean.TRUE);
-        setDefaultOpt("sky_sun_scale", Double.valueOf(1.15));
-        setDefaultOpt("sky_sun_halo", Double.valueOf(0.55));
-        setDefaultOpt("sky_sun_color", "#fffbeb");
-        setDefaultOpt("sky_moon_show", Boolean.TRUE);
-        setDefaultOpt("sky_moon_scale", Double.valueOf(1.20));
-        setDefaultOpt("sky_moon_halo", Double.valueOf(0.45));
-        setDefaultOpt("sky_moon_color", "#e2e8f0");
-        setDefaultOpt("sky_moon_phase", "vanilla");
-        setDefaultOpt("sky_celestial_speed", Double.valueOf(1.0));
-        setDefaultOpt("sky_aurora_enabled", Boolean.FALSE);
-        setDefaultOpt("sky_aurora_always", Boolean.FALSE);
-        setDefaultOpt("sky_aurora_col1", "#10b981");
-        setDefaultOpt("sky_aurora_col2", "#a855f7");
-        setDefaultOpt("sky_aurora_alpha", Double.valueOf(0.55));
-        setDefaultOpt("sky_aurora_speed", Double.valueOf(1.0));
-        setDefaultOpt("sky_aurora_height", Double.valueOf(0.45));
-        setDefaultOpt("sky_img_enabled", Boolean.FALSE);
-        setDefaultOpt("sky_img_file", "");
-        setDefaultOpt("sky_img_alpha", Double.valueOf(0.85));
-        setDefaultOpt("sky_img_speed", Double.valueOf(0.25));
-        setDefaultOpt("sky_img_tilt", Double.valueOf(0.0));
-        setDefaultOpt("sky_img_tint", "#ffffff");
-        setDefaultOpt("sky_img_hide_celestials", Boolean.FALSE);
-        setDefaultOpt("pvp_totem_part_hide", Boolean.FALSE);
-        setDefaultOpt("pvp_totem_part_scale", Double.valueOf(1.0));
-        setDefaultOpt("pvp_totem_part_amount", Double.valueOf(1.0));
-        setDefaultOpt("reach_live_hover", Boolean.TRUE);
-        setDefaultOpt("reach_compact", Boolean.FALSE);
-        setDefaultOpt("reach_timeout_sec", Double.valueOf(5.0));
-        setDefaultOpt("reach_graph", Boolean.FALSE);
-        setDefaultOpt("pvp_empty_totem_alert", Boolean.TRUE);
-        setDefaultOpt("pvp_supplies_compact", Boolean.FALSE);
-        setDefaultOpt("pvp_hit_sound", Boolean.FALSE);
-        setDefaultOpt("pvp_hit_sound_type", "orb");
-        setDefaultOpt("pvp_hit_sound_pitch_combo", Boolean.TRUE);
-        setDefaultOpt("pvp_hit_sound_vol", Double.valueOf(0.70));
-        setDefaultOpt("pvp_kill_effect", "none");
-        setDefaultOpt("pvp_kill_sound", Boolean.FALSE);
-        setDefaultOpt("pvp_kill_sound_type", "ding");
-        setDefaultOpt("pvp_kill_sound_vol", Double.valueOf(0.85));
-        setDefaultOpt("pvp_kill_effect_intensity", Double.valueOf(1.50));
-        setDefaultOpt("pvp_kill_flash", Boolean.TRUE);
-        setDefaultOpt("boss_hide", Boolean.FALSE);
-        setDefaultOpt("boss_scale", Double.valueOf(1.0));
-        setDefaultOpt("boss_y_offset", Double.valueOf(0.0));
-        setDefaultOpt("actionbar_hide", Boolean.FALSE);
-        setDefaultOpt("actionbar_scale", Double.valueOf(1.0));
-        setDefaultOpt("actionbar_y_offset", Double.valueOf(0.0));
-        setDefaultOpt("compass_bar_mode", Boolean.FALSE);
-        setDefaultOpt("compass_show_wps", Boolean.TRUE);
-        setDefaultOpt("compass_show_structs", Boolean.FALSE);
-        setDefaultOpt("compass_bar_width", Double.valueOf(180.0));
-        setDefaultOpt("hud_safe_margin", Integer.valueOf(6));
-        setDefaultOpt("ctl_wheel_key", "V");
+        setDefaultOpt("hotbar_sel_style", "pill"); setDefaultOpt("hotbar_custom_bg", Boolean.FALSE); setDefaultOpt("hotbar_slot_numbers", Boolean.FALSE);
+        setDefaultOpt("hotbar_held_info", Boolean.FALSE); setDefaultOpt("hotbar_attack_bar", Boolean.FALSE);
+        setDefaultOpt("hb_color_mode", "single"); setDefaultOpt("hb_hover_highlight", Boolean.TRUE); setDefaultOpt("hb_hover_color", "#10b981");
+        setDefaultOpt("hb_hit_highlight", Boolean.TRUE); setDefaultOpt("hb_hit_color", "#ef4444"); setDefaultOpt("hb_velocity_vec", Boolean.FALSE);
+        setDefaultOpt("hb_hurtbox_ring", Boolean.FALSE); setDefaultOpt("hb_max_dist", Integer.valueOf(48));
+        setDefaultOpt("bo_exact_shape", Boolean.TRUE); setDefaultOpt("bo_pulse", Boolean.FALSE); setDefaultOpt("bo_always_on_top", Boolean.FALSE);
+        setDefaultOpt("amb_campfire_sparks", Boolean.TRUE); setDefaultOpt("amb_butterflies", Boolean.TRUE); setDefaultOpt("amb_snow_drifts", Boolean.TRUE);
+        setDefaultOpt("amb_twilight_wisps", Boolean.TRUE); setDefaultOpt("amb_storm_fx", Boolean.TRUE);
+        setDefaultOpt("sky_enabled", Boolean.FALSE); setDefaultOpt("sky_preset", "midnight_nebula");
+        setDefaultOpt("sky_day_zenith", "#2563eb"); setDefaultOpt("sky_day_horizon", "#93c5fd"); setDefaultOpt("sky_day_brightness", Double.valueOf(1.0));
+        setDefaultOpt("sky_sunset_show", Boolean.TRUE); setDefaultOpt("sky_sunset_color", "#fb923c"); setDefaultOpt("sky_sunset_intensity", Double.valueOf(1.15)); setDefaultOpt("sky_sunset_spread", Double.valueOf(1.10));
+        setDefaultOpt("sky_fade_curve", Double.valueOf(1.0)); setDefaultOpt("sky_night_zenith", "#050816"); setDefaultOpt("sky_night_horizon", "#172554"); setDefaultOpt("sky_night_brightness", Double.valueOf(1.0));
+        setDefaultOpt("sky_dome_grad", Double.valueOf(0.75)); setDefaultOpt("sky_horizon_blend", Double.valueOf(0.85)); setDefaultOpt("sky_rain_dim_override", Double.valueOf(0.50));
+        setDefaultOpt("sky_chroma", Boolean.FALSE); setDefaultOpt("sky_chroma_speed", Double.valueOf(0.80));
+        setDefaultOpt("sky_end_custom", Boolean.FALSE); setDefaultOpt("sky_end_tint", "#3b0764");
+        setDefaultOpt("sky_stars_show", Boolean.TRUE); setDefaultOpt("sky_star_shape", "diamond"); setDefaultOpt("sky_star_density", Double.valueOf(1.60));
+        setDefaultOpt("sky_star_size", Double.valueOf(1.15)); setDefaultOpt("sky_star_brightness", Double.valueOf(1.35)); setDefaultOpt("sky_day_stars", Boolean.FALSE);
+        setDefaultOpt("sky_day_star_alpha", Double.valueOf(0.35)); setDefaultOpt("sky_star_twinkle_speed", Double.valueOf(1.20)); setDefaultOpt("sky_star_twinkle_depth", Double.valueOf(0.55));
+        setDefaultOpt("sky_star_color_mode", "realistic"); setDefaultOpt("sky_star_color", "#e0f2fe"); setDefaultOpt("sky_star_spin_speed", Double.valueOf(1.0));
+        setDefaultOpt("sky_galaxy_enabled", Boolean.TRUE); setDefaultOpt("sky_galaxy_col1", "#7c3aed"); setDefaultOpt("sky_galaxy_col2", "#22d3ee"); setDefaultOpt("sky_galaxy_alpha", Double.valueOf(0.42)); setDefaultOpt("sky_galaxy_tilt", Double.valueOf(38.0));
+        setDefaultOpt("sky_planets_enabled", Boolean.TRUE); setDefaultOpt("sky_planet_scale", Double.valueOf(1.15)); setDefaultOpt("sky_planet_alpha", Double.valueOf(0.92));
+        setDefaultOpt("sky_shooting_stars", Boolean.TRUE); setDefaultOpt("sky_shooting_freq", Double.valueOf(1.0)); setDefaultOpt("sky_shooting_len", Double.valueOf(1.20)); setDefaultOpt("sky_shooting_color", "#fef08a");
+        setDefaultOpt("sky_sun_show", Boolean.TRUE); setDefaultOpt("sky_sun_scale", Double.valueOf(1.15)); setDefaultOpt("sky_sun_halo", Double.valueOf(0.55)); setDefaultOpt("sky_sun_color", "#fffbeb");
+        setDefaultOpt("sky_moon_show", Boolean.TRUE); setDefaultOpt("sky_moon_scale", Double.valueOf(1.20)); setDefaultOpt("sky_moon_halo", Double.valueOf(0.45)); setDefaultOpt("sky_moon_color", "#e2e8f0");
+        setDefaultOpt("sky_moon_phase", "vanilla"); setDefaultOpt("sky_celestial_speed", Double.valueOf(1.0));
+        setDefaultOpt("sky_aurora_enabled", Boolean.FALSE); setDefaultOpt("sky_aurora_always", Boolean.FALSE); setDefaultOpt("sky_aurora_col1", "#10b981"); setDefaultOpt("sky_aurora_col2", "#a855f7");
+        setDefaultOpt("sky_aurora_alpha", Double.valueOf(0.55)); setDefaultOpt("sky_aurora_speed", Double.valueOf(1.0)); setDefaultOpt("sky_aurora_height", Double.valueOf(0.45));
+        setDefaultOpt("sky_img_enabled", Boolean.FALSE); setDefaultOpt("sky_img_file", ""); setDefaultOpt("sky_img_alpha", Double.valueOf(0.85)); setDefaultOpt("sky_img_speed", Double.valueOf(0.25)); setDefaultOpt("sky_img_tilt", Double.valueOf(0.0)); setDefaultOpt("sky_img_tint", "#ffffff"); setDefaultOpt("sky_img_hide_celestials", Boolean.FALSE);
+        setDefaultOpt("pvp_totem_part_hide", Boolean.FALSE); setDefaultOpt("pvp_totem_part_scale", Double.valueOf(1.0)); setDefaultOpt("pvp_totem_part_amount", Double.valueOf(1.0));
+        setDefaultOpt("reach_live_hover", Boolean.TRUE); setDefaultOpt("reach_compact", Boolean.FALSE); setDefaultOpt("reach_timeout_sec", Double.valueOf(5.0)); setDefaultOpt("reach_graph", Boolean.FALSE);
+        setDefaultOpt("pvp_empty_totem_alert", Boolean.TRUE); setDefaultOpt("pvp_supplies_compact", Boolean.FALSE);
+        setDefaultOpt("pvp_hit_sound", Boolean.FALSE); setDefaultOpt("pvp_hit_sound_type", "orb"); setDefaultOpt("pvp_hit_sound_pitch_combo", Boolean.TRUE); setDefaultOpt("pvp_hit_sound_vol", Double.valueOf(0.70));
+        setDefaultOpt("pvp_kill_effect", "none"); setDefaultOpt("pvp_kill_sound", Boolean.FALSE); setDefaultOpt("pvp_kill_sound_type", "ding"); setDefaultOpt("pvp_kill_sound_vol", Double.valueOf(0.85)); setDefaultOpt("pvp_kill_effect_intensity", Double.valueOf(1.50)); setDefaultOpt("pvp_kill_flash", Boolean.TRUE);
+        setDefaultOpt("boss_hide", Boolean.FALSE); setDefaultOpt("boss_scale", Double.valueOf(1.0)); setDefaultOpt("boss_y_offset", Double.valueOf(0.0));
+        setDefaultOpt("actionbar_hide", Boolean.FALSE); setDefaultOpt("actionbar_scale", Double.valueOf(1.0)); setDefaultOpt("actionbar_y_offset", Double.valueOf(0.0));
+        setDefaultOpt("compass_bar_mode", Boolean.FALSE); setDefaultOpt("compass_show_wps", Boolean.TRUE); setDefaultOpt("compass_show_structs", Boolean.FALSE); setDefaultOpt("compass_bar_width", Double.valueOf(180.0));
+        setDefaultOpt("hud_safe_margin", Integer.valueOf(6)); setDefaultOpt("ctl_wheel_key", "V");
         setDefaultOpt("profile_server_rules", "*.hypixel.net=PvP,hypixel.net=PvP,minemen.club=PvP,*.smp.*=SMP");
-        setDefaultOpt("amb_clouds_enabled", Boolean.TRUE);
-        setDefaultOpt("amb_cloud_hide_vanilla", Boolean.TRUE);
-        setDefaultOpt("amb_cloud_layers", Integer.valueOf(3));
-        setDefaultOpt("amb_cloud_base_y", Double.valueOf(148.0));
-        setDefaultOpt("amb_cloud_spacing", Double.valueOf(22.0));
-        setDefaultOpt("amb_cloud_scale", Double.valueOf(1.0));
-        setDefaultOpt("amb_cloud_thickness", Double.valueOf(4.0));
-        setDefaultOpt("amb_cloud_opacity", Double.valueOf(0.78));
-        setDefaultOpt("amb_cloud_speed", Double.valueOf(1.0));
-        setDefaultOpt("amb_cloud_style", "realistic");
-        setDefaultOpt("pvp_totem_part_hide", Boolean.FALSE);
-        setDefaultOpt("pvp_totem_part_scale", Double.valueOf(1.0));
-        setDefaultOpt("pvp_totem_part_amount", Double.valueOf(1.0));
-        setDefaultOpt("reach_live_hover", Boolean.TRUE);
-        setDefaultOpt("reach_compact", Boolean.FALSE);
-        setDefaultOpt("reach_timeout_sec", Double.valueOf(5.0));
-        setDefaultOpt("reach_graph", Boolean.FALSE);
-        setDefaultOpt("pvp_empty_totem_alert", Boolean.TRUE);
-        setDefaultOpt("pvp_supplies_compact", Boolean.FALSE);
-        setDefaultOpt("pvp_hit_sound", Boolean.FALSE);
-        setDefaultOpt("pvp_hit_sound_type", "orb");
-        setDefaultOpt("pvp_hit_sound_pitch_combo", Boolean.TRUE);
-        setDefaultOpt("pvp_hit_sound_vol", Double.valueOf(0.70));
-        setDefaultOpt("pvp_kill_effect", "none");
-        setDefaultOpt("pvp_kill_sound", Boolean.FALSE);
-        setDefaultOpt("pvp_kill_sound_type", "ding");
-        setDefaultOpt("pvp_kill_sound_vol", Double.valueOf(0.85));
-        setDefaultOpt("pvp_kill_effect_intensity", Double.valueOf(1.50));
-        setDefaultOpt("pvp_kill_flash", Boolean.TRUE);
-        setDefaultOpt("boss_hide", Boolean.FALSE);
-        setDefaultOpt("boss_scale", Double.valueOf(1.0));
-        setDefaultOpt("boss_y_offset", Double.valueOf(0.0));
-        setDefaultOpt("actionbar_hide", Boolean.FALSE);
-        setDefaultOpt("actionbar_scale", Double.valueOf(1.0));
-        setDefaultOpt("actionbar_y_offset", Double.valueOf(0.0));
-        setDefaultOpt("compass_bar_mode", Boolean.FALSE);
-        setDefaultOpt("compass_show_wps", Boolean.TRUE);
-        setDefaultOpt("compass_show_structs", Boolean.FALSE);
-        setDefaultOpt("compass_bar_width", Double.valueOf(180.0));
-        setDefaultOpt("hud_safe_margin", Integer.valueOf(6));
-        setDefaultOpt("ctl_wheel_key", "V");
-        setDefaultOpt("profile_server_rules", "*.hypixel.net=PvP,hypixel.net=PvP,minemen.club=PvP,*.smp.*=SMP");
-        setDefaultOpt("amb_clouds_enabled", Boolean.TRUE);
-        setDefaultOpt("amb_cloud_hide_vanilla", Boolean.TRUE);
-        setDefaultOpt("amb_cloud_layers", Integer.valueOf(3));
-        setDefaultOpt("amb_cloud_base_y", Double.valueOf(148.0));
-        setDefaultOpt("amb_cloud_spacing", Double.valueOf(22.0));
-        setDefaultOpt("amb_cloud_scale", Double.valueOf(1.0));
-        setDefaultOpt("amb_cloud_thickness", Double.valueOf(4.0));
-        setDefaultOpt("amb_cloud_opacity", Double.valueOf(0.78));
-        setDefaultOpt("amb_cloud_speed", Double.valueOf(1.0));
-        setDefaultOpt("amb_cloud_style", "realistic");
-        setDefaultOpt("wheel_enabled", Boolean.TRUE);
-        setDefaultOpt("wheel_toggle_mode", Boolean.FALSE);
-        setDefaultOpt("wheel_scale", Double.valueOf(1.0));
-        setDefaultOpt("wheel_radius", Integer.valueOf(106));
-        setDefaultOpt("wheel_dim", Double.valueOf(0.45));
-        setDefaultOpt("wheel_show_toggles", Boolean.TRUE);
-        setDefaultOpt("wheel_slot_0", "fullbright");
-        setDefaultOpt("wheel_slot_1", "quick_wp");
-        setDefaultOpt("wheel_slot_2", "worldmap");
-        setDefaultOpt("wheel_slot_3", "cycle_prof");
-        setDefaultOpt("wheel_slot_4", "light_overlay");
-        setDefaultOpt("wheel_slot_5", "chunk_borders");
-        setDefaultOpt("wheel_slot_6", "meteor");
-        setDefaultOpt("wheel_slot_7", "mod_menu");
-        setDefaultOpt("ui_inv_scale_enabled", Boolean.TRUE);
-        setDefaultOpt("ui_inv_ctrl_scroll", Boolean.TRUE);
+        setDefaultOpt("amb_clouds_enabled", Boolean.TRUE); setDefaultOpt("amb_cloud_hide_vanilla", Boolean.TRUE); setDefaultOpt("amb_cloud_layers", Integer.valueOf(3));
+        setDefaultOpt("amb_cloud_base_y", Double.valueOf(148.0)); setDefaultOpt("amb_cloud_spacing", Double.valueOf(22.0)); setDefaultOpt("amb_cloud_scale", Double.valueOf(1.0));
+        setDefaultOpt("amb_cloud_thickness", Double.valueOf(4.0)); setDefaultOpt("amb_cloud_opacity", Double.valueOf(0.78)); setDefaultOpt("amb_cloud_speed", Double.valueOf(1.0)); setDefaultOpt("amb_cloud_style", "realistic");
+
+        // Wheel Customization Defaults
+        setDefaultOpt("wheel_enabled", Boolean.TRUE); setDefaultOpt("wheel_toggle_mode", Boolean.FALSE);
+        setDefaultOpt("wheel_scale", Double.valueOf(1.0)); setDefaultOpt("wheel_radius", Integer.valueOf(106));
+        setDefaultOpt("wheel_dim", Double.valueOf(0.45)); setDefaultOpt("wheel_show_toggles", Boolean.TRUE);
+        setDefaultOpt("wheel_slice_count", "8"); setDefaultOpt("wheel_style", "glass_pills");
+        setDefaultOpt("wheel_use_accent", Boolean.TRUE); setDefaultOpt("wheel_color", "#22d3ee");
+        setDefaultOpt("wheel_bg_opacity", Double.valueOf(0.90)); setDefaultOpt("wheel_rounding", Integer.valueOf(7));
+        setDefaultOpt("wheel_chroma", Boolean.FALSE); setDefaultOpt("wheel_show_numbers", Boolean.TRUE);
+        setDefaultOpt("wheel_show_icons", Boolean.TRUE); setDefaultOpt("wheel_deadzone", Integer.valueOf(22));
+        setDefaultOpt("wheel_anim_speed", Double.valueOf(1.2));
+        setDefaultOpt("wheel_slot_0", "fullbright"); setDefaultOpt("wheel_slot_1", "quick_wp");
+        setDefaultOpt("wheel_slot_2", "worldmap"); setDefaultOpt("wheel_slot_3", "cycle_prof");
+        setDefaultOpt("wheel_slot_4", "music_play_pause"); setDefaultOpt("wheel_slot_5", "music_next");
+        setDefaultOpt("wheel_slot_6", "music_lyrics"); setDefaultOpt("wheel_slot_7", "mod_menu");
+        setDefaultOpt("wheel_slot_8", "light_overlay"); setDefaultOpt("wheel_slot_9", "chunk_borders");
+        setDefaultOpt("wheel_slot_10", "meteor"); setDefaultOpt("wheel_slot_11", "hud_editor");
+        setDefaultOpt("wheel_macro1_label", "Home"); setDefaultOpt("wheel_macro1_cmd", "/home");
+        setDefaultOpt("wheel_macro2_label", "Spawn"); setDefaultOpt("wheel_macro2_cmd", "/spawn");
+        setDefaultOpt("wheel_macro3_label", "GG"); setDefaultOpt("wheel_macro3_cmd", "gg");
+
+        // Shulker Tooltips Defaults
+        setDefaultOpt("shulker_enabled", Boolean.TRUE); setDefaultOpt("shulker_mode", "smart");
+        setDefaultOpt("shulker_require_shift", Boolean.FALSE); setDefaultOpt("shulker_dye_color", Boolean.TRUE);
+        setDefaultOpt("shulker_show_empty", Boolean.TRUE); setDefaultOpt("shulker_hide_vanilla_list", Boolean.TRUE);
+        setDefaultOpt("shulker_all_containers", Boolean.FALSE); setDefaultOpt("shulker_compact_counts", Boolean.TRUE);
+
+        // Floating Damage Numbers Defaults
+        setDefaultOpt("dmg_enabled", Boolean.TRUE); setDefaultOpt("dmg_style", "bold_pop");
+        setDefaultOpt("dmg_scale", Double.valueOf(1.0)); setDefaultOpt("dmg_duration", Double.valueOf(1.2));
+        setDefaultOpt("dmg_gravity", Boolean.TRUE); setDefaultOpt("dmg_show_healing", Boolean.TRUE);
+        setDefaultOpt("dmg_show_self", Boolean.FALSE); setDefaultOpt("dmg_show_hearts", Boolean.FALSE);
+        setDefaultOpt("dmg_crit_badge", Boolean.TRUE); setDefaultOpt("dmg_color", "#ffffff");
+        setDefaultOpt("dmg_crit_color", "#facc15"); setDefaultOpt("dmg_heal_color", "#10b981");
+        setDefaultOpt("dmg_max_dist", Integer.valueOf(32));
+
+        // Music Player, Visualizer & Animated Lyrics Defaults
+        setDefaultOpt("music_enabled", Boolean.TRUE); setDefaultOpt("music_source", "auto");
+        setDefaultOpt("music_volume", Double.valueOf(0.80)); setDefaultOpt("music_viz_style", "bars");
+        setDefaultOpt("music_viz_bars", Integer.valueOf(20)); setDefaultOpt("music_viz_chroma", Boolean.FALSE);
+        setDefaultOpt("music_show_progress", Boolean.TRUE); setDefaultOpt("music_compact", Boolean.FALSE);
+        setDefaultOpt("music_auto_hide", Boolean.TRUE);
+        setDefaultOpt("lyrics_enabled", Boolean.TRUE); setDefaultOpt("lyrics_anim", "karaoke");
+        setDefaultOpt("lyrics_lines", "3"); setDefaultOpt("lyrics_align", "center");
+        setDefaultOpt("lyrics_chroma", Boolean.FALSE); setDefaultOpt("lyrics_glow", Boolean.TRUE);
+        setDefaultOpt("lyrics_dim_inactive", Boolean.TRUE); setDefaultOpt("lyrics_auto_hide", Boolean.TRUE);
+        setDefaultOpt("lyrics_show_title", Boolean.TRUE); setDefaultOpt("lyrics_time_offset", Double.valueOf(0.0));
+        setDefaultOpt("lyrics_active_color", "#ffffff"); setDefaultOpt("lyrics_inactive_color", "#a1a1aa");
+        setDefaultOpt("lyrics_online_fetch", Boolean.TRUE);
+
+        setDefaultOpt("ui_inv_scale_enabled", Boolean.TRUE); setDefaultOpt("ui_inv_ctrl_scroll", Boolean.TRUE);
         setDefaultOpt("mini_inv_show_hotbar", Boolean.FALSE);
-        setDefaultOpt("vis_nametags_scale", Double.valueOf(1.0));
-        setDefaultOpt("vis_nametags_bg_opacity", Double.valueOf(0.78));
-        setDefaultOpt("vis_nametags_rounding", Integer.valueOf(5));
-        setDefaultOpt("vis_nametags_border", Boolean.TRUE);
-        setDefaultOpt("vis_nametags_accent_border", Boolean.FALSE);
-        setDefaultOpt("vis_nametags_head", Boolean.TRUE);
-        setDefaultOpt("vis_nametags_hp_bar", Boolean.TRUE);
-        setDefaultOpt("vis_nametags_dist", Boolean.FALSE);
-        setDefaultOpt("vis_nametags_sneak_dim", Boolean.TRUE);
-        setDefaultOpt("vis_nametags_shadow", Boolean.TRUE);
-        setDefaultOpt("nt_self_custom", Boolean.FALSE);
-        setDefaultOpt("nt_self_fake_name", "");
-        setDefaultOpt("nt_self_prefix", "");
-        setDefaultOpt("nt_self_color", "#ffffff");
-        setDefaultOpt("nt_self_hide", Boolean.FALSE);
-        setDefaultOpt("nt_hide_others", Boolean.FALSE);
-        setDefaultOpt("nt_nick_others", Boolean.FALSE);
-        setDefaultOpt("nt_others_fake_prefix", "Player");
-        setDefaultOpt("nt_hide_self_skin", Boolean.FALSE);
-        setDefaultOpt("nt_hide_others_skin", Boolean.FALSE);
+        setDefaultOpt("vis_nametags_scale", Double.valueOf(1.0)); setDefaultOpt("vis_nametags_bg_opacity", Double.valueOf(0.78));
+        setDefaultOpt("vis_nametags_rounding", Integer.valueOf(5)); setDefaultOpt("vis_nametags_border", Boolean.TRUE);
+        setDefaultOpt("vis_nametags_accent_border", Boolean.FALSE); setDefaultOpt("vis_nametags_head", Boolean.TRUE);
+        setDefaultOpt("vis_nametags_hp_bar", Boolean.TRUE); setDefaultOpt("vis_nametags_dist", Boolean.FALSE);
+        setDefaultOpt("vis_nametags_sneak_dim", Boolean.TRUE); setDefaultOpt("vis_nametags_shadow", Boolean.TRUE);
+        setDefaultOpt("nt_self_custom", Boolean.FALSE); setDefaultOpt("nt_self_fake_name", "");
+        setDefaultOpt("nt_self_prefix", ""); setDefaultOpt("nt_self_color", "#ffffff");
+        setDefaultOpt("nt_self_hide", Boolean.FALSE); setDefaultOpt("nt_hide_others", Boolean.FALSE);
+        setDefaultOpt("nt_nick_others", Boolean.FALSE); setDefaultOpt("nt_others_fake_prefix", "Player");
+        setDefaultOpt("nt_hide_self_skin", Boolean.FALSE); setDefaultOpt("nt_hide_others_skin", Boolean.FALSE);
     }
 
     private void add(String id, String label, String cat, String optId, boolean en, double x, double y, String anc, String desc) {
@@ -856,7 +751,7 @@ public class ClientConfig {
     public synchronized String getWorldSeed(String worldKey) {
         if (worldKey != null && !worldKey.isEmpty() && !"global".equalsIgnoreCase(worldKey)) {
             String s = worldSeeds.get(worldKey);
-            return s != null ? s.trim() : "";
+            if (s != null && !s.trim().isEmpty()) return s.trim();
         }
         return getString("minimap_seed", "").trim();
     }
@@ -1000,7 +895,6 @@ public class ClientConfig {
             options.put("sky_star_shape", new JsonPrimitive("circle"));
             options.put("sky_star_density", new JsonPrimitive(Double.valueOf(1.2)));
         } else {
-            // midnight_nebula
             setSkyCols("#2563eb", "#93c5fd", "#fb923c", "#040714", "#172554");
             options.put("sky_star_shape", new JsonPrimitive("mixed"));
             options.put("sky_star_density", new JsonPrimitive(Double.valueOf(2.2)));
@@ -1054,7 +948,6 @@ public class ClientConfig {
         if (name == null || name.trim().isEmpty()) return null;
         String clean = name.trim();
         String normType = (type == null || type.isEmpty()) ? "offline" : type;
-        // Remove stale offline duplicate when upgrading an account to MSA
         if ("msa".equalsIgnoreCase(normType)) {
             accounts.removeIf(a -> clean.equalsIgnoreCase(a.name) && !"msa".equalsIgnoreCase(a.type));
         }
@@ -1152,6 +1045,10 @@ public class ClientConfig {
         if (sat != null) { sat.x = 0.5; sat.y = 0.73; sat.scale = 1.0; sat.opacity = 0.35; sat.borderRadius = 2; sat.bg = true; sat.border = false; sat.anchor = "bottom-center"; sat.color = "#ffffff"; sat.bgColor = "#09090b"; sat.borderColor = "#09090b"; sat.borderColor2 = "#09090b"; }
         HudModule cb = hudModules.get("chat_box");
         if (cb != null) { cb.x = 0.003; cb.y = 0.78; cb.scale = 1.0; cb.opacity = 0.35; cb.borderRadius = 2; cb.bg = false; cb.border = false; cb.anchor = "bottom-left"; cb.color = "#ffffff"; cb.bgColor = "#09090b"; cb.borderColor = "#09090b"; cb.borderColor2 = "#09090b"; }
+        HudModule mp = hudModules.get("music_player");
+        if (mp != null) { mp.x = 0.015; mp.y = 0.115; mp.scale = 1.0; mp.opacity = 0.82; mp.borderRadius = 5; mp.bg = true; mp.border = true; mp.anchor = "top-left"; mp.color = "#ffffff"; mp.bgColor = "#09090b"; mp.borderColor = "#27272a"; }
+        HudModule ml = hudModules.get("music_lyrics");
+        if (ml != null) { ml.x = 0.500; ml.y = 0.830; ml.scale = 1.0; ml.opacity = 0.65; ml.borderRadius = 6; ml.bg = true; ml.border = false; ml.anchor = "bottom-center"; ml.color = "#ffffff"; ml.bgColor = "#09090b"; }
         HudModule ts = hudModules.get("togglesprint"); if (ts != null) ts.color = "#fde68a";
         HudModule cmb = hudModules.get("combo"); if (cmb != null) cmb.color = "#fca5a5";
         HudModule rch = hudModules.get("reach"); if (rch != null) rch.color = "#fca5a5";
@@ -1162,11 +1059,11 @@ public class ClientConfig {
 
     private void applyFactoryPreset(String name) {
         for (HudModule m : hudModules.values()) if (!"hotbar".equals(m.id)) setModuleEnabledSilent(m, false);
-        if ("PvP".equalsIgnoreCase(name)) enableOnly(new String[]{"fps","ping","cps","keystrokes","togglesprint","potions","armor","durability","combo","reach","hit_accuracy","target_hud","compass","session","pearl_cd","shield_cd","hotbar","scoreboard"});
-        else if ("Survival".equalsIgnoreCase(name)) enableOnly(new String[]{"fps","coords","biome","light_level","day_count","weather","durability","armor","saturation","inv_space","y_alert","waila_block","compass","waypoints","minimap","hotbar","scoreboard"});
-        else if ("SMP".equalsIgnoreCase(name)) enableOnly(new String[]{"fps","coords","ping","server_tps","server_ip","player_count","waypoints","death_loc","totem_count","armor","potions","session","minimap","hotbar","scoreboard"});
+        if ("PvP".equalsIgnoreCase(name)) enableOnly(new String[]{"fps","ping","cps","keystrokes","togglesprint","potions","armor","durability","combo","reach","hit_accuracy","target_hud","compass","session","pearl_cd","shield_cd","hotbar","scoreboard","music_player","music_lyrics"});
+        else if ("Survival".equalsIgnoreCase(name)) enableOnly(new String[]{"fps","coords","biome","light_level","day_count","weather","durability","armor","saturation","inv_space","y_alert","waila_block","compass","waypoints","minimap","hotbar","scoreboard","music_player","music_lyrics"});
+        else if ("SMP".equalsIgnoreCase(name)) enableOnly(new String[]{"fps","coords","ping","server_tps","server_ip","player_count","waypoints","death_loc","totem_count","armor","potions","session","minimap","hotbar","scoreboard","music_player","music_lyrics"});
         else if ("Minimal".equalsIgnoreCase(name)) {
-            enableOnly(new String[]{"fps","ping","coords","potions","armor","hotbar","scoreboard","saturation","chat_box"});
+            enableOnly(new String[]{"fps","ping","coords","potions","armor","hotbar","scoreboard","saturation","chat_box","music_player","music_lyrics"});
             applyMinimalDefaults();
             options.put("ui_theme", new JsonPrimitive("obsidian"));
             options.put("ui_accent", new JsonPrimitive("custom"));

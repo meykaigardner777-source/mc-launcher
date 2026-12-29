@@ -1,5 +1,6 @@
 package dev.aetheria.client.mixin;
 
+import dev.aetheria.client.DamageNumbersEngine;
 import dev.aetheria.client.common.ClientConfig;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.entity.Entity;
@@ -16,6 +17,7 @@ public class LocalPlayerMixin {
     @Inject(method = "crit", at = @At("HEAD"), require = 0)
     private void aetheria$critMult(Entity target, CallbackInfo ci) {
         if (aetheria$critGuard) return;
+        if (target != null) DamageNumbersEngine.markPlayerCrit(target.getId());
         int mult = (int) Math.round(ClientConfig.get().getDouble("part_crit_mult", 1.0));
         if (mult > 1) {
             aetheria$critGuard = true;

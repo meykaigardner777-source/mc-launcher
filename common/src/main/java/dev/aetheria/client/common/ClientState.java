@@ -179,10 +179,10 @@ public final class ClientState {
     private static boolean lastVisHideLoot = false;
     private static long lastVisRebuildMs = 0L;
     private static volatile String activeSeedMode = "No Seed (Scanned)";
-    private static volatile boolean seedDirty = true;
+    private static volatile long seedVersion = 1L;
 
-    public static void markSeedDirty() { seedDirty = true; }
-    public static boolean consumeSeedDirty() { boolean d = seedDirty; seedDirty = false; return d; }
+    public static void markSeedDirty() { seedVersion++; }
+    public static long getSeedVersion() { return seedVersion; }
     private static volatile boolean mapCacheDirty = false;
     public static void markMapCacheDirty() { mapCacheDirty = true; }
     public static boolean consumeMapCacheDirty() { boolean d = mapCacheDirty; mapCacheDirty = false; return d; }

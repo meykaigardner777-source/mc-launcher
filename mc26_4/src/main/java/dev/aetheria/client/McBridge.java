@@ -708,7 +708,30 @@ public final class McBridge {
                     curDrawG.pose().translate(-pivotX, -pivotY);
                 }
             }
-                        @Override public void spawnPreviewMeteor() { SkyboxEngine.spawnManualMeteor(); }
+                                    @Override public void triggerToastMsg(String msg) { ClientState.triggerToast(msg); }
+            @Override public boolean musicActive() { return MusicEngine.isActive(); }
+            @Override public boolean musicPlaying() { return MusicEngine.isPlaying(); }
+            @Override public String musicTitle() { return MusicEngine.getTitle(); }
+            @Override public String musicArtist() { return MusicEngine.getArtist(); }
+            @Override public String musicSourceLabel() { return MusicEngine.getSourceLabel(); }
+            @Override public long musicPositionMs() { return MusicEngine.getPositionMs(); }
+            @Override public long musicDurationMs() { return MusicEngine.getDurationMs(); }
+            @Override public float[] musicSpectrum(int bars) { return MusicEngine.getSpectrum(bars); }
+            @Override public String musicCurrentLyricLine() { return MusicEngine.getCurrentLyricText(); }
+            @Override public String musicPrevLyricLine(int offset) { return MusicEngine.getLyricRelative(-Math.abs(offset)); }
+            @Override public String musicNextLyricLine(int offset) { return MusicEngine.getLyricRelative(Math.abs(offset)); }
+            @Override public float musicLyricLineProgress() { return MusicEngine.getCurrentLyricProgress(); }
+            @Override public int musicLyricLineIndex() { return MusicEngine.getCurrentLyricIndex(); }
+            @Override public boolean musicHasLyrics() { return MusicEngine.hasLyrics(); }
+            @Override public String musicLyricsStatus() { return MusicEngine.getLyricsStatus(); }
+            @Override public void musicTogglePlayPause() { MusicEngine.togglePlayPause(); }
+            @Override public void musicNextTrack() { MusicEngine.nextTrack(); }
+            @Override public void musicPrevTrack() { MusicEngine.prevTrack(); }
+            @Override public void musicPlayLocalTrack(String fileName) { MusicEngine.playLocalTrack(fileName); }
+            @Override public String[] musicListTracks() { return MusicEngine.listLocalTracks(); }
+            @Override public void musicOpenFolder() { MusicEngine.openMusicFolder(); }
+            @Override public void musicReloadLyrics() { MusicEngine.reloadCurrentLyrics(); }
+            @Override public void spawnPreviewMeteor() { SkyboxEngine.spawnManualMeteor(); }
             @Override public void playHitSoundPreview() {
                 ClientConfig cfg = ClientConfig.get();
                 String st = cfg.getString("pvp_hit_sound_type", "orb");

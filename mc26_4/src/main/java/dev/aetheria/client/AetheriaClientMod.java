@@ -4,7 +4,6 @@ import com.mojang.blaze3d.platform.InputConstants;
 import dev.aetheria.client.common.*;
 import dev.aetheria.client.gui.ModMenuScreen;
 import dev.aetheria.client.gui.QuickWheelScreen;
-import net.minecraft.core.particles.ParticleTypes;
 import dev.aetheria.client.gui.WorldMapScreen;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.loader.api.FabricLoader;
@@ -19,16 +18,11 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
 public class AetheriaClientMod implements ClientModInitializer {
-        private static ItemStack shieldStack = null;
-    private static ItemStack getShieldStack() {
-        if (shieldStack == null) {
-            shieldStack = new ItemStack(Items.SHIELD);
-        }
-        return shieldStack;
-    }
+    private static ItemStack shieldStack = null;
     private static CameraType savedFreeLookCam = null;
     private static boolean prevMenuDown = false, prevWpDown = false, prevFbDown = false, prevProfDown = false, prevMapDown = false, prevSneakDown = false, prevShieldCd = false;
     private static boolean prevSwDown = false, prevCdDown = false, prevSplitDown = false, prevLightDown = false, prevChunkDown = false, prevQuickWpDown = false, prevWheelDown = false, prevOffhandTotem = false, prevWindowActive = true;
+    private static boolean prevMusicPlayDown = false, prevMusicNextDown = false, prevMusicPrevDown = false, prevLyricsTogDown = false;
     private static String lastAutoWorldKey = "";
     private static final boolean[] prevChatBtnDown = new boolean[4];
     private static final Map<String, Integer> PREV_INV_COUNTS = new HashMap<String, Integer>();
@@ -59,7 +53,7 @@ public class AetheriaClientMod implements ClientModInitializer {
         } catch (Throwable ignored) {}
     }
 
-        private static void registerPlatformKeys() {
+    private static void registerPlatformKeys() {
         ClientState.clearPlatformKeysForRebind();
         for (java.lang.reflect.Field f : InputConstants.class.getFields()) {
             String fn = f.getName();
@@ -87,6 +81,8 @@ public class AetheriaClientMod implements ClientModInitializer {
     public static void onClientTick(Minecraft mc) {
         ClientConfig cfg = ClientConfig.get();
         cfg.reloadIfChanged();
+        MusicEngine.tick();
+        DamageNumbersEngine.onClientTick(mc);
         boolean activeInWorld = mc.gui.screen() == null && mc.isWindowActive();
 
         boolean menuDown = mc.isWindowActive() && isKeyHeld(mc, cfg.menuKey, InputConstants.KEY_RSHIFT);
@@ -133,6 +129,26 @@ public class AetheriaClientMod implements ClientModInitializer {
         boolean chDown = mc.isWindowActive() && isKeyHeld(mc, cfg.getString("ctl_chunk_key", "NONE"), -1);
         if (chDown && !prevChunkDown && mc.gui.screen() == null) cfg.setOption("vis_chunk_borders", Boolean.valueOf(!cfg.getBool("vis_chunk_borders", false)));
         prevChunkDown = chDown;
+
+        boolean mPlayDown = mc.isWindowActive() && isKeyHeld(mc, cfg.getString("ctl_music_play_key", "NONE"), -1);
+        if (mPlayDown && !prevMusicPlayDown && mc.gui.screen() == null) MusicEngine.togglePlayPause();
+        prevMusicPlayDown = mPlayDown;
+
+        boolean mNextDown = mc.isWindowActive() && isKeyHeld(mc, cfg.getString("ctl_music_next_key", "NONE"), -1);
+        if (mNextDown && !prevMusicNextDown && mc.gui.screen() == null) MusicEngine.nextTrack();
+        prevMusicNextDown = mNextDown;
+
+        boolean mPrevDown = mc.isWindowActive() && isKeyHeld(mc, cfg.getString("ctl_music_prev_key", "NONE"), -1);
+        if (mPrevDown && !prevMusicPrevDown && mc.gui.screen() == null) MusicEngine.prevTrack();
+        prevMusicPrevDown = mPrevDown;
+
+        boolean lTogDown = mc.isWindowActive() && isKeyHeld(mc, cfg.getString("ctl_lyrics_toggle_key", "NONE"), -1);
+        if (lTogDown && !prevLyricsTogDown && mc.gui.screen() == null) {
+            boolean nv = !cfg.getBool("lyrics_enabled", true);
+            cfg.setOption("lyrics_enabled", Boolean.valueOf(nv));
+            ClientState.triggerToast("Lyrics: " + (nv ? "ON" : "OFF"));
+        }
+        prevLyricsTogDown = lTogDown;
 
         boolean qwpDown = mc.isWindowActive() && isKeyHeld(mc, cfg.getString("ctl_quick_wp_key", "NONE"), -1);
         if (qwpDown && !prevQuickWpDown && mc.gui.screen() == null && mc.player != null && mc.level != null) {
@@ -251,25 +267,24 @@ public class AetheriaClientMod implements ClientModInitializer {
             clientTickCount++;
             ClientConfig.HudModule pfMod = cfg.hudModules.get("pickup_feed");
             if (pfMod != null && pfMod.enabled) {
-            Map<String, Integer> curCounts = new HashMap<String, Integer>();
-            for (int si = 0; si < 36; si++) {
-                ItemStack st = mc.player.getInventory().getItem(si);
-                if (!st.isEmpty()) {
-                    String nm = st.getHoverName().getString();
-                    curCounts.put(nm, Integer.valueOf(curCounts.getOrDefault(nm, Integer.valueOf(0)).intValue() + st.getCount()));
+                Map<String, Integer> curCounts = new HashMap<String, Integer>();
+                for (int si = 0; si < 36; si++) {
+                    ItemStack st = mc.player.getInventory().getItem(si);
+                    if (!st.isEmpty()) {
+                        String nm = st.getHoverName().getString();
+                        curCounts.put(nm, Integer.valueOf(curCounts.getOrDefault(nm, Integer.valueOf(0)).intValue() + st.getCount()));
+                    }
                 }
-            }
-            if (!PREV_INV_COUNTS.isEmpty()) {
-                for (Map.Entry<String, Integer> en : curCounts.entrySet()) {
-                    int diff = en.getValue().intValue() - PREV_INV_COUNTS.getOrDefault(en.getKey(), Integer.valueOf(0)).intValue();
-                    if (diff > 0) ClientState.pushPickup("+" + diff + " " + en.getKey());
+                if (!PREV_INV_COUNTS.isEmpty()) {
+                    for (Map.Entry<String, Integer> en : curCounts.entrySet()) {
+                        int diff = en.getValue().intValue() - PREV_INV_COUNTS.getOrDefault(en.getKey(), Integer.valueOf(0)).intValue();
+                        if (diff > 0) ClientState.pushPickup("+" + diff + " " + en.getKey());
+                    }
                 }
-            }
-            PREV_INV_COUNTS.clear();
-            PREV_INV_COUNTS.putAll(curCounts);
+                PREV_INV_COUNTS.clear();
+                PREV_INV_COUNTS.putAll(curCounts);
             }
 
-            // Low Armor / Elytra <10% Break Warning
             if ((clientTickCount % 10 == 0) && cfg.getBool("armor_break_alert", true)) {
                 long nowMs = System.currentTimeMillis();
                 for (EquipmentSlot es : new EquipmentSlot[]{EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET}) {
