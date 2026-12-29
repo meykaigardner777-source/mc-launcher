@@ -17,7 +17,6 @@ import org.spongepowered.asm.mixin.Pseudo;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Pseudo
@@ -112,24 +111,6 @@ public class ItemInHandRendererMixin {
             ps.translate(-pivX, -pivY, -pivZ);
         }
     }
-
-    @Redirect(
-        method = "submitArmWithItem(Lnet/minecraft/client/renderer/state/level/PlayerRenderState;Lnet/minecraft/client/renderer/state/level/FirstPersonHandsAndItemsRenderState;FFLnet/minecraft/world/InteractionHand;FLnet/minecraft/client/renderer/item/ItemStackRenderState;FLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;I)V",
-        at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/item/ItemStackRenderState;submit(Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;III)V"),
-        require = 0
-    )
-    private void aetheria$scaleAtItemSubmit(ItemStackRenderState itemState, PoseStack ps, SubmitNodeCollector collector, int light, int overlay, int outline) {
-        boolean firstCapture = !aetheria$redirectActive;
-        aetheria$redirectActive = true;
-        float sc = aetheria$pendingScale;
-        if (!firstCapture && Math.abs(sc - 1.0F) > 0.005F) {
-            ps.pushPose();
-            ps.scale(sc, sc, sc);
-            itemState.submit(ps, collector, light, overlay, outline);
-            ps.popPose();
-        } else {
-            itemState.submit(ps, collector, light, overlay, outline);
-        }
     }
 
     @Inject(method = "submitArmWithItem(Lnet/minecraft/client/renderer/state/level/PlayerRenderState;Lnet/minecraft/client/renderer/state/level/FirstPersonHandsAndItemsRenderState;FFLnet/minecraft/world/InteractionHand;FLnet/minecraft/client/renderer/item/ItemStackRenderState;FLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;I)V", at = @At("HEAD"), require = 0)

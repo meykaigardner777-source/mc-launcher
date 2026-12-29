@@ -36,11 +36,6 @@ public final class MusicEngine {
     private static final double[] FFT_RE = new double[FFT_SIZE];
     private static final double[] FFT_IM = new double[FFT_SIZE];
     private static final double[] HANN = new double[FFT_SIZE];
-    static {
-        Runtime.getRuntime().addShutdownHook(new Thread(() -> { stopLocalPlayback(); if (smtcProc != null) try { smtcProc.destroyForcibly(); } catch (Throwable ignored) {} }, "aetheria-music-shutdown"));
-        for (int i = 0; i < FFT_SIZE; i++) HANN[i] = 0.5 * (1.0 - Math.cos(2.0 * Math.PI * i / (FFT_SIZE - 1)));
-    }
-
     // Active State
     private static volatile boolean active = false, playing = false;
     private static volatile String curTitle = "", curArtist = "", curSource = "";
@@ -73,6 +68,11 @@ public final class MusicEngine {
     private static volatile int activeTrackIdx = -1;
     private static long lastPollNs = System.nanoTime();
     private static double synthPhase = 0.0;
+
+    static {
+        Runtime.getRuntime().addShutdownHook(new Thread(() -> { stopLocalPlayback(); if (smtcProc != null) try { smtcProc.destroyForcibly(); } catch (Throwable ignored) {} }, "aetheria-music-shutdown"));
+        for (int i = 0; i < FFT_SIZE; i++) HANN[i] = 0.5 * (1.0 - Math.cos(2.0 * Math.PI * i / (FFT_SIZE - 1)));
+    }
 
     private MusicEngine() {}
 

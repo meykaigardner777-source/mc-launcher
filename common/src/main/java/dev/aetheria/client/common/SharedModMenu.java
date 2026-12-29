@@ -4214,15 +4214,6 @@ rows.add(boolRow("Clean Sans-Serif Font", "Smooth crisp non-Minecrafty font", "u
                 g.text(trimToWidth(g, lbl, menuW - 22), menuX + 11, ry + 5, sel ? accent : (hov ? 0xFFFFFFFF : ClientState.UI_TEXT_MUTED), false);
             }
             dropdownScroll.drawThumb(g, menuX + menuW - 6, listTop, 3, Math.max(10, listBot - listTop), totalH, 0x22FFFFFF, accent);
-        // Render preview meteors on top of both 360 texture & fallback
-        int metCol = ClientState.parseHexColor(cfg.getString("sky_shooting_color", "#fef08a"), 0xFFFEF08A);
-        for (float[] m : skyPrevMeteors) {
-            float mt = m[4] / m[5];
-            float alpha = (float) Math.sin(mt * Math.PI);
-            int hx = Math.round(x + m[0]), hy = Math.round(y + m[1]);
-            g.drawLine(hx - 14, hy - 5, hx, hy, 2, ClientState.scaleAlpha(metCol, alpha));
-            g.drawGlowOrb(hx, hy, 3.0F, metCol, alpha);
-        }
         } finally {
             g.disableScissor();
         }
@@ -4691,7 +4682,7 @@ rows.add(boolRow("Clean Sans-Serif Font", "Smooth crisp non-Minecrafty font", "u
         if ("pvp_low_shield_scale".equals(key)) return cfg.getDouble("pvp_low_shield_scale", 0.85);
         if ("pvp_low_shield_y".equals(key)) return cfg.getDouble("pvp_low_shield_y", -0.22);
         if ("pvp_low_shield_x".equals(key)) return cfg.getDouble("pvp_low_shield_x", 0.0);
-        if ("pvp_hit_color_alpha".equals(key) || "pvp_kill_effect_intensity".equals(key) || "pvp_kill_sound_vol".equals(key) || "pvp_hit_sound_vol".equals(key)) return cfg.getDouble("pvp_hit_color_alpha", 0.55);
+        if ("pvp_hit_color_alpha".equals(key)) return cfg.getDouble("pvp_hit_color_alpha", 0.55);
         if ("pvp_hit_sound_vol".equals(key)) return cfg.getDouble("pvp_hit_sound_vol", 0.70);
         if ("pvp_kill_sound_vol".equals(key)) return cfg.getDouble("pvp_kill_sound_vol", 0.85);
         if ("pvp_kill_effect_intensity".equals(key)) return cfg.getDouble("pvp_kill_effect_intensity", 1.50);
@@ -4870,11 +4861,16 @@ rows.add(boolRow("Clean Sans-Serif Font", "Smooth crisp non-Minecrafty font", "u
         else if ("view_bobbing".equals(id)) cfg.setOption("vis_min_bobbing", Boolean.valueOf(!cfg.getBool("vis_min_bobbing", false)));
         else if ("low_fire".equals(id)) cfg.setOption("pvp_low_fire", Boolean.valueOf(!cfg.getBool("pvp_low_fire", true)));
         else if ("low_shield".equals(id)) cfg.setOption("pvp_low_shield", Boolean.valueOf(!cfg.getBool("pvp_low_shield", false)));
-                else if ("bossbar_mod".equals(id)) {
+                        else if ("bossbar_mod".equals(id)) {
             boolean on = isModEnabled("bossbar_mod");
-            cfg.setOption("boss_hide", Boolean.valueOf(!on));
+            if (on) {
+                cfg.setOption("boss_hide", Boolean.FALSE);
+                cfg.setOption("actionbar_hide", Boolean.FALSE);
+            } else {
+                cfg.setOption("boss_hide", Boolean.TRUE);
+            }
         }
-        if ("hit_kill_fx".equals(id)) {
+        else if ("hit_kill_fx".equals(id)) {
             boolean wasOn = isModEnabled("hit_kill_fx");
             if (wasOn) {
                 cfg.setOption("pvp_hit_sound", Boolean.FALSE);
