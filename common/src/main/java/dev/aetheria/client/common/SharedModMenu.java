@@ -4147,7 +4147,7 @@ rows.add(boolRow("Clean Sans-Serif Font", "Smooth crisp non-Minecrafty font", "u
                     boolean isPct = sliderKey.contains("opacity") || sliderKey.contains("alpha") || sliderKey.contains("topac") || sliderKey.contains("opac")
                         || sliderKey.contains("mod_x:") || sliderKey.contains("mod_y:") || sliderKey.contains("tw_x:") || sliderKey.contains("tw_y:")
                         || sliderKey.contains("pw_x:") || sliderKey.contains("pw_y:")
-                        || "pvp_hurtcam_factor".equals(sliderKey) || "title_bg_dim".equals(sliderKey) || "title_bg_blur".equals(sliderKey)
+                        || "pvp_hurtcam_factor".equals(sliderKey) || "pvp_kill_sound_vol".equals(sliderKey) || "pvp_hit_sound_vol".equals(sliderKey) || "title_bg_dim".equals(sliderKey) || "title_bg_blur".equals(sliderKey)
                         || "ui_pause_bg_dim".equals(sliderKey) || "vis_bob_camera".equals(sliderKey) || "vis_bob_hand".equals(sliderKey) || "ui_menu_tint_strength".equals(sliderKey) || "ui_menu_backdrop_dim".equals(sliderKey) || "wheel_bg_opacity".equals(sliderKey) || "music_volume".equals(sliderKey)
                         || "sky_dome_grad".equals(sliderKey) || "sky_horizon_blend".equals(sliderKey) || "sky_rain_dim_override".equals(sliderKey) || "sky_aurora_height".equals(sliderKey) || "sky_sun_halo".equals(sliderKey) || "sky_moon_halo".equals(sliderKey) || "sky_star_twinkle_depth".equals(sliderKey);
                     String valStr = (("global_hud_rounding".equals(sliderKey) || "global_hud_opacity".equals(sliderKey)) && val < 0.0) ? "INDIV"
@@ -4545,7 +4545,7 @@ rows.add(boolRow("Clean Sans-Serif Font", "Smooth crisp non-Minecrafty font", "u
         if ("pvp_low_shield_scale".equals(key)) return cfg.getDouble("pvp_low_shield_scale", 0.85);
         if ("pvp_low_shield_y".equals(key)) return cfg.getDouble("pvp_low_shield_y", -0.22);
         if ("pvp_low_shield_x".equals(key)) return cfg.getDouble("pvp_low_shield_x", 0.0);
-        if ("pvp_hit_color_alpha".equals(key)) return cfg.getDouble("pvp_hit_color_alpha", 0.55);
+        if ("pvp_hit_color_alpha".equals(key) || "pvp_kill_effect_intensity".equals(key) || "pvp_kill_sound_vol".equals(key) || "pvp_hit_sound_vol".equals(key)) return cfg.getDouble("pvp_hit_color_alpha", 0.55);
         if ("pvp_hit_sound_vol".equals(key)) return cfg.getDouble("pvp_hit_sound_vol", 0.70);
         if ("pvp_kill_sound_vol".equals(key)) return cfg.getDouble("pvp_kill_sound_vol", 0.85);
         if ("pvp_kill_effect_intensity".equals(key)) return cfg.getDouble("pvp_kill_effect_intensity", 1.50);
@@ -4623,7 +4623,7 @@ rows.add(boolRow("Clean Sans-Serif Font", "Smooth crisp non-Minecrafty font", "u
         else if ("part_crit_mult".equals(key)) { optKey = "part_crit_mult"; optVal = Integer.valueOf((int) Math.round(snapped)); }
         else if ("bo_line_width".equals(key) || "bo_fill_alpha".equals(key)) { optKey = key; optVal = Double.valueOf(Math.round(snapped * 100.0) / 100.0); }
         else if ("fire_offset".equals(key)) { optKey = "pvp_low_fire_offset"; optVal = Double.valueOf(Math.round(snapped * 100.0) / 100.0); }
-        else if ("cam_fov_factor".equals(key) || "pvp_hurtcam_factor".equals(key) || key.startsWith("pvp_low_shield_") || "pvp_hit_color_alpha".equals(key) || key.startsWith("hb_") || key.startsWith("bb_") || key.startsWith("vm_") || key.startsWith("pvp_small_totem_") || key.startsWith("pvp_totem_part_") || "reach_timeout_sec".equals(key)) {
+        else if ("cam_fov_factor".equals(key) || "pvp_hurtcam_factor".equals(key) || key.startsWith("pvp_low_shield_") || "pvp_hit_color_alpha".equals(key) || "pvp_kill_effect_intensity".equals(key) || "pvp_kill_sound_vol".equals(key) || "pvp_hit_sound_vol".equals(key) || key.startsWith("hb_") || key.startsWith("bb_") || key.startsWith("vm_") || key.startsWith("pvp_small_totem_") || key.startsWith("pvp_totem_part_") || "reach_timeout_sec".equals(key)) {
             optKey = key; optVal = Double.valueOf(Math.round(snapped * 100.0) / 100.0);
         } else if (key.startsWith("mod_")) {
             ClientConfig.HudModule m = cfg.hudModules.get(key.substring(key.indexOf(':') + 1));
