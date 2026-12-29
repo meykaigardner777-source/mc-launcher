@@ -9,7 +9,6 @@ import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.world.inventory.Slot;
 import org.spongepowered.asm.mixin.Mixin;
-import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -17,16 +16,70 @@ import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
+
 @Mixin(AbstractContainerScreen.class)
 public abstract class AbstractContainerScreenMixin {
-    @Shadow protected Slot hoveredSlot;
     @Unique private boolean aetheria$invPushed = false;
+    @Unique private static boolean aetheria$hoverLookupChecked = false;
+    @Unique private static Method aetheria$getHoveredSlotMethod = null;
+    @Unique private static Field aetheria$hoveredSlotField = null;
+    @Unique private static Method aetheria$slotWidgetSlotMethod = null;
+
+    @Unique
+    private static Slot aetheria$getHoveredSlot(AbstractContainerScreen<?> scr) {
+        if (scr == null) return null;
+        try {
+            if (!aetheria$hoverLookupChecked) {
+                aetheria$hoverLookupChecked = true;
+                for (Class<?> c = AbstractContainerScreen.class; c != null; c = c.getSuperclass()) {
+                    try {
+                        Method m = c.getDeclaredMethod("getHoveredSlot");
+                        m.setAccessible(true);
+                        aetheria$getHoveredSlotMethod = m;
+                        break;
+                    } catch (NoSuchMethodException ignored) {}
+                }
+                if (aetheria$getHoveredSlotMethod == null) {
+                    for (Class<?> c = AbstractContainerScreen.class; c != null; c = c.getSuperclass()) {
+                        try {
+                            Field f = c.getDeclaredField("hoveredSlot");
+                            f.setAccessible(true);
+                            aetheria$hoveredSlotField = f;
+                            break;
+                        } catch (NoSuchFieldException ignored) {}
+                    }
+                }
+            }
+
+            Object res = null;
+            if (aetheria$getHoveredSlotMethod != null) {
+                res = aetheria$getHoveredSlotMethod.invoke(scr);
+            } else if (aetheria$hoveredSlotField != null) {
+                res = aetheria$hoveredSlotField.get(scr);
+            }
+            if (res == null) return null;
+            if (res instanceof Slot s) return s;
+
+            if (aetheria$slotWidgetSlotMethod == null) {
+                Method sm = res.getClass().getMethod("slot");
+                sm.setAccessible(true);
+                aetheria$slotWidgetSlotMethod = sm;
+            }
+            Object slotObj = aetheria$slotWidgetSlotMethod.invoke(res);
+            return (slotObj instanceof Slot s) ? s : null;
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
 
     @Inject(method = "extractTooltip(Lnet/minecraft/client/gui/GuiGraphicsExtractor;II)V", at = @At("HEAD"), cancellable = true, require = 0)
     private void aetheria$shulkerTooltipXY(GuiGraphicsExtractor g, int mouseX, int mouseY, CallbackInfo ci) {
         AbstractContainerScreen<?> scr = (AbstractContainerScreen<?>) (Object) this;
-        if (this.hoveredSlot != null && this.hoveredSlot.hasItem() && scr.getMenu().getCarried().isEmpty()) {
-            if (ShulkerTooltipHelper.renderIfApplicable(g, Minecraft.getInstance(), scr.width, scr.height, mouseX, mouseY, this.hoveredSlot.getItem())) {
+        Slot hovered = aetheria$getHoveredSlot(scr);
+        if (hovered != null && hovered.hasItem() && scr.getMenu().getCarried().isEmpty()) {
+            if (ShulkerTooltipHelper.renderIfApplicable(g, Minecraft.getInstance(), scr.width, scr.height, mouseX, mouseY, hovered.getItem())) {
                 ci.cancel();
             }
         }
@@ -35,8 +88,9 @@ public abstract class AbstractContainerScreenMixin {
     @Inject(method = "extractTooltip(Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V", at = @At("HEAD"), cancellable = true, require = 0)
     private void aetheria$shulkerTooltip(GuiGraphicsExtractor g, CallbackInfo ci) {
         AbstractContainerScreen<?> scr = (AbstractContainerScreen<?>) (Object) this;
-        if (g != null && this.hoveredSlot != null && this.hoveredSlot.hasItem() && scr.getMenu().getCarried().isEmpty()) {
-            if (ShulkerTooltipHelper.renderIfApplicable(g, Minecraft.getInstance(), scr.width, scr.height, g.mouseX(), g.mouseY(), this.hoveredSlot.getItem())) {
+        Slot hovered = aetheria$getHoveredSlot(scr);
+        if (g != null && hovered != null && hovered.hasItem() && scr.getMenu().getCarried().isEmpty()) {
+            if (ShulkerTooltipHelper.renderIfApplicable(g, Minecraft.getInstance(), scr.width, scr.height, g.mouseX(), g.mouseY(), hovered.getItem())) {
                 ci.cancel();
             }
         }
