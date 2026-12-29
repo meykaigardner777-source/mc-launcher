@@ -27,7 +27,7 @@ public class ItemInHandRendererMixin {
     @Unique private static long aetheria$lastNs = 0L;
     @Unique private static boolean aetheria$initAngles = false;
 
-@Unique
+    @Unique
     private static void aetheria$applyTransform(PoseStack ps, boolean isMain, ItemStack overrideStack) {
         ClientConfig cfg = ClientConfig.get();
         Minecraft mc = Minecraft.getInstance();
@@ -110,7 +110,6 @@ public class ItemInHandRendererMixin {
             ps.scale(totalScale, totalScale, totalScale);
             ps.translate(-pivX, -pivY, -pivZ);
         }
-    }
     }
 
     @Inject(method = "submitArmWithItem(Lnet/minecraft/client/renderer/state/level/PlayerRenderState;Lnet/minecraft/client/renderer/state/level/FirstPersonHandsAndItemsRenderState;FFLnet/minecraft/world/InteractionHand;FLnet/minecraft/client/renderer/item/ItemStackRenderState;FLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;I)V", at = @At("HEAD"), require = 0)
