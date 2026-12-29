@@ -131,7 +131,7 @@ public class SharedModMenu {
     private float sideExpandT = 0.0F, sideNotchY = -1.0F, sideNotchVel = 0.0F, pageFadeT = 1.0F;
     private int lastUmx = -1, lastUmy = -1, lastSideX1 = 0, lastSideY1 = 0, lastSideX2 = 0, lastSideY2 = 0;
     private boolean hsBgPanelOpen = false, psCfgPanelOpen = false;
-    private int maxScrollPx = 0, sliderX, sliderW, scrollTrackY = 0, scrollTrackH = 100, lastSw = 854, colorSqX, colorSqY, colorSqW, colorSqH, colorHueX, colorHueW, pxGridX, pxGridY;
+    private int maxScrollPx = 0, sliderX, sliderW, scrollTrackY = 0, scrollTrackH = 100, lastSw = 854, lastSh = 480, colorSqX, colorSqY, colorSqW, colorSqH, colorHueX, colorHueW, pxGridX, pxGridY;
     private double lastMy = 0;
     private final Map<String, Float> colorHueCache = new HashMap<String, Float>();
     private boolean pxPaintVal = true;
@@ -202,7 +202,7 @@ public class SharedModMenu {
     }
 
     public void render(UiBridge.UiDraw g, int sw, int sh, int mx, int my) {
-        ensureMods(); hoveredTooltip = null; this.uiHostBridge = g; this.lastSw = Math.max(1, sw);
+        ensureMods(); hoveredTooltip = null; this.uiHostBridge = g; this.lastSw = Math.max(1, sw); this.lastSh = Math.max(1, sh);
         long now = System.nanoTime(); frameDt = Math.min(0.05F, Math.max(0.001F, (now - lastFrameNs) / 1_000_000_000.0F)); lastFrameNs = now;
         ClientConfig cfg = ClientConfig.get(); boolean anim = cfg.getBool("ui_animations", true);
         float mult = SharedAnimationEngine.animSpeed();
@@ -253,7 +253,7 @@ public class SharedModMenu {
     public boolean mouseClicked(UiBridge.UiDraw g, int sw, int sh, double mx, double my, Actions actions) {
         if (cmdPalette.isOpen()) return cmdPalette.mouseClicked(g, sw, sh, mx, my, cmdHost());
         if (SharedChatFeatures.isShareModalOpen()) return SharedChatFeatures.mouseClickedShareModal(g, null, sw, sh, mx, my, 0);
-        this.hostActions = actions; this.uiHostBridge = g; this.lastSw = Math.max(1, sw);
+        this.hostActions = actions; this.uiHostBridge = g; this.lastSw = Math.max(1, sw); this.lastSh = Math.max(1, sh);
         double ms = Math.max(0.70, Math.min(1.45, ClientConfig.get().getDouble("ui_menu_scale", 1.0)));
         this.dragMenuScale = ms;
         int umx = (int) Math.round((mx - sw / 2.0) / ms + sw / 2.0);
@@ -266,7 +266,7 @@ public class SharedModMenu {
         if (activeSliderId == null) return false;
         double ms = Math.max(0.70, Math.min(1.45, dragMenuScale));
         int umx = (int) Math.round((mx - lastSw / 2.0) / ms + lastSw / 2.0);
-        int umy = (int) Math.round((my - 240.0) / ms + 240.0);
+        int umy = (int) Math.round((my - lastSh / 2.0) / ms + lastSh / 2.0);
         if ("sky_prev_dome".equals(activeSliderId)) {
             if (Math.hypot(umx - skyDragStartMx, my - skyDragStartMy) > 3.0) skyDragMoved = true;
             skyPrevYaw = (float) ((skyDragStartYaw + (umx - skyDragStartMx) * 0.65) % 360.0);
@@ -2210,7 +2210,7 @@ public class SharedModMenu {
         } else {
             int lblW = g.textWidth(lbl + " " + valTxt) + 10;
             trX = x + Math.max(46, lblW); trW = Math.max(18, w - (trX - x) - 8);
-            if (mx >= trX - 4 && mx <= trX + trW + 4 && my >= y && my <= y + 22) {
+            if (mx >= x && mx <= x + w && my >= y && my <= y + 22) {
                 activeSliderId = sliderId; sliderX = trX; sliderW = trW; sliderMin = min; sliderMax = max; sliderStep = step;
                 applySliderValue(sliderId, mx); return true;
             }
@@ -4139,7 +4139,7 @@ rows.add(boolRow("Clean Sans-Serif Font", "Smooth crisp non-Minecrafty font", "u
                     if (fillW > 2) g.drawRoundedRect(trackX, trackY, fillW, 4, 2, accent);
                     g.drawCircleFilled(trackX + fillW, trackY + 2, trackHov ? 5 : 4, ClientState.UI_TEXT);
                     sliderCtrl.drawValueBubble(g, trackX + fillW, trackY, valStr, bubbleT, accent, accentFg);
-                } else if (mx >= trackX - 5 && mx <= trackX + trackW + 5 && my >= trackY - 7 && my <= trackY + 11) { activeSliderId = sliderKey; sliderX = trackX; sliderW = trackW; sliderMin = min; sliderMax = max; sliderStep = step; applySliderValue(sliderKey, mx); return true; }
+                } else if (mx >= trackX - 8 && mx <= trackX + trackW + 8 && my >= y + 16 && my <= y + 44) { clearAllTextFocus(); activeSliderId = sliderKey; sliderX = trackX; sliderW = trackW; sliderMin = min; sliderMax = max; sliderStep = step; applySliderValue(sliderKey, mx); return true; }
                 return false;
             }
         };
@@ -4502,7 +4502,7 @@ rows.add(boolRow("Clean Sans-Serif Font", "Smooth crisp non-Minecrafty font", "u
         if ("pvp_low_shield_x".equals(key)) return cfg.getDouble("pvp_low_shield_x", 0.0);
         if ("pvp_hit_color_alpha".equals(key)) return cfg.getDouble("pvp_hit_color_alpha", 0.55);
         if ("pvp_hit_sound_vol".equals(key)) return cfg.getDouble("pvp_hit_sound_vol", 0.70);
-        if ("pvp_kill_sound_vol".equals(key) || "pvp_kill_effect_intensity".equals(key)) return cfg.getDouble("pvp_kill_sound_vol", 0.85);
+        if ("pvp_kill_sound_vol".equals(key)) return cfg.getDouble("pvp_kill_sound_vol", 0.85);
         if ("pvp_kill_effect_intensity".equals(key)) return cfg.getDouble("pvp_kill_effect_intensity", 1.50);
         if ("hb_line_width".equals(key)) return cfg.getDouble("hb_line_width", 2.0);
         if ("hb_max_dist".equals(key)) return cfg.getDouble("hb_max_dist", 48.0);

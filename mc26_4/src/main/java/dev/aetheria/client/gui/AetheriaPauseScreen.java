@@ -216,11 +216,11 @@ public class AetheriaPauseScreen extends Screen {
     }
 
     @Override public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) {
-        return (event.button() == InputConstants.MOUSE_BUTTON_LEFT && pauseUi.mouseDragged(event.x(), event.y())) || super.mouseDragged(event, dx, dy);
+        return pauseUi.mouseDragged(event.x(), event.y()) || super.mouseDragged(event, dx, dy);
     }
 
     @Override public boolean mouseReleased(MouseButtonEvent event) {
-        return (event.button() == InputConstants.MOUSE_BUTTON_LEFT && pauseUi.mouseReleased()) || super.mouseReleased(event);
+        return pauseUi.mouseReleased() || super.mouseReleased(event);
     }
 
     @Override public boolean mouseScrolled(double mx, double my, double sx, double sy) {

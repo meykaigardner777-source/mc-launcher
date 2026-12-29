@@ -54,8 +54,8 @@ public class AetheriaTitleScreen extends Screen {
         if (event.button() == InputConstants.MOUSE_BUTTON_LEFT && titleUi.mouseClicked(McBridge.draw(null, Minecraft.getInstance()), this.width, this.height, event.x(), event.y(), actions(Minecraft.getInstance()))) return true;
         return super.mouseClicked(event, dbl);
     }
-    @Override public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) { return (event.button() == InputConstants.MOUSE_BUTTON_LEFT && titleUi.mouseDragged(event.x(), event.y())) || super.mouseDragged(event, dx, dy); }
-    @Override public boolean mouseReleased(MouseButtonEvent event) { return (event.button() == InputConstants.MOUSE_BUTTON_LEFT && titleUi.mouseReleased()) || super.mouseReleased(event); }
+    @Override public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) { return titleUi.mouseDragged(event.x(), event.y()) || super.mouseDragged(event, dx, dy); }
+    @Override public boolean mouseReleased(MouseButtonEvent event) { return titleUi.mouseReleased() || super.mouseReleased(event); }
     @Override public boolean keyPressed(KeyEvent event) { return titleUi.keyPressedCode(event.key()) || titleUi.keyPressed(event.key() == InputConstants.KEY_BACKSPACE, event.key() == InputConstants.KEY_ESCAPE, actions(Minecraft.getInstance())) || super.keyPressed(event); }
     @Override public boolean charTyped(CharacterEvent event) { int cp = event.codepoint(); return (cp >= 32 && cp != 127 && cp <= 0xFFFF && titleUi.charTyped((char) cp)) || super.charTyped(event); }
 }
