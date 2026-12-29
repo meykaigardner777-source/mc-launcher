@@ -4381,17 +4381,27 @@ rows.add(boolRow("Clean Sans-Serif Font", "Smooth crisp non-Minecrafty font", "u
             }
         };
     }
+    private static String resolveActionBtnText(String actId) {
+        if ("wp_add".equals(actId)) return "Add";
+        if ("homescreen_cfg".equals(actId) || "pausescreen_cfg".equals(actId) || "open_worldmap".equals(actId) || "music_open_dir".equals(actId)) return "Open";
+        if ("struct_all_on".equals(actId)) return "All ON";
+        if ("struct_all_off".equals(actId)) return "All OFF";
+        if ("clear_map_cache".equals(actId)) return "Clear";
+        if ("prof_export".equals(actId) || "sky_export".equals(actId)) return "Copy";
+        if ("prof_import".equals(actId) || "sky_import".equals(actId)) return "Paste";
+        if ("music_reload_lyrics".equals(actId)) return "Sync";
+        if (actId != null && actId.startsWith("music_track:")) return "Play";
+        if (actId != null && actId.startsWith("bob_pre_")) return "Apply";
+        return "Run";
+    }
+
     private SettingRow actionRow(final String label, final String desc, final String actId) {
         return new SettingRow() {
             @Override public int height() { return 36; }
             @Override public boolean renderOrHandle(UiBridge.UiDraw g, int x, int y, int w, int mx, int my, boolean click, int accent, int accentFg, int menuRad) {
                 if (!click) { g.drawGlassCard(x, y, w, 36, menuRad, ClientState.getThemeCardBg(), ClientState.getThemeBorder()); g.text(label, x + 12, y + 8, ClientState.UI_TEXT, false); g.text(desc, x + 12, y + 20, ClientState.UI_TEXT_DIM, false); }
                 boolean prim = "wp_add".equals(actId) || "homescreen_cfg".equals(actId) || "pausescreen_cfg".equals(actId) || "open_worldmap".equals(actId) || "struct_all_on".equals(actId) || actId.startsWith("bob_pre_");
-                String bTxt = "wp_add".equals(actId) ? "Add"
-                    : (("homescreen_cfg".equals(actId) || "pausescreen_cfg".equals(actId) || "open_worldmap".equals(actId)) ? "Open"
-                    : ("struct_all_on".equals(actId) ? "All ON" : ("struct_all_off".equals(actId) ? "All OFF"
-                    : ("clear_map_cache".equals(actId) ? "Clear" : ("prof_export".equals(actId) || "sky_export".equals(actId) ? "Copy"
-                    : ("prof_import".equals(actId) || "sky_import".equals(actId) ? "Paste" : ((actId.startsWith("bob_pre_") || actId.startsWith("music_track:")) ? (actId.startsWith("music_track:") ? "Play" : "Apply") : ("music_open_dir".equals(actId) ? "Open" : ("music_reload_lyrics".equals(actId) ? "Sync" : "Run"))))))));
+                String bTxt = resolveActionBtnText(actId);
                 if (drawBtn(g, "act_" + actId, x + w - 74, y + 8, 64, 20, Math.max(2, menuRad / 2), bTxt, prim ? accent : 0xFF3B1A1E, prim ? accentFg : ClientState.UI_TEXT, prim, mx, my, click)) {
                     if ("wp_add".equals(actId)) ClientConfig.get().addWaypointAt("WP #" + (ClientConfig.get().waypoints.size() + 1), ClientState.getPlayerX(), ClientState.getPlayerY(), ClientState.getPlayerZ(), ClientState.getPlayerDim(), ClientState.getCurrentWorldKey());
                     else if ("homescreen_cfg".equals(actId)) { activeMenu = "title_screen"; clearSubEdits(); resetScroll(); }
