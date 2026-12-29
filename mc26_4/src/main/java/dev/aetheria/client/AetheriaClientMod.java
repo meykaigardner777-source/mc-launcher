@@ -223,10 +223,7 @@ public class AetheriaClientMod implements ClientModInitializer {
                 if (target == null || !target.isAlive() || (target instanceof net.minecraft.world.entity.LivingEntity le && le.isDeadOrDying())) {
                     ClientState.recordKill();
                     ClientState.clearLastAttackedEntity();
-                    KillEffectsEngine.triggerKill(mc, hasKillPos ? lastKillX : mc.player.getX(), hasKillPos ? lastKillY - 1.0 : mc.player.getY(), hasKillPos ? lastKillZ : mc.player.getZ(), cfg.getBool("pvp_kill_sound", false));;
-                        float kvol = (float) Math.max(0.05, Math.min(1.0, cfg.getDouble("pvp_kill_sound_vol", 0.85)));
-                        try { mc.getSoundManager().play(SimpleSoundInstance.forUI(ksh, "ding".equals(kst) ? 1.25F : 1.0F, kvol)); } catch (Throwable ignored) {}
-                    }
+                    KillEffectsEngine.triggerKill(mc, hasKillPos ? lastKillX : mc.player.getX(), hasKillPos ? lastKillY - 1.0 : mc.player.getY(), hasKillPos ? lastKillZ : mc.player.getZ(), cfg.getBool("pvp_kill_sound", false));
                     hasKillPos = false;
                 }
             } else {
