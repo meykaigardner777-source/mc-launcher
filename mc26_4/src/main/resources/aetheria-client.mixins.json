@@ -39,6 +39,7 @@
     "AbstractClientPlayerMixin",
     "PlayerInfoMixin",
     "ClientClockManagerMixin",
+    "ClientClockInstanceMixin",
     "LevelMixin",
     "FogRendererMixin",
     "FogEnvironmentMixin",

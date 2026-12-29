@@ -281,9 +281,9 @@ public class SharedModMenu {
         int umx = (int) Math.round((mx - lastSw / 2.0) / ms + lastSw / 2.0);
         int umy = (int) Math.round((my - lastSh / 2.0) / ms + lastSh / 2.0);
         if ("sky_prev_dome".equals(activeSliderId)) {
-            if (Math.hypot(umx - skyDragStartMx, my - skyDragStartMy) > 3.0) skyDragMoved = true;
+            if (Math.hypot(umx - skyDragStartMx, umy - skyDragStartMy) > 3.0) skyDragMoved = true;
             skyPrevYaw = (float) ((skyDragStartYaw + (umx - skyDragStartMx) * 0.65) % 360.0);
-            skyPrevPitch = (float) Math.max(-12.0, Math.min(72.0, skyDragStartPitch - (my - skyDragStartMy) * 0.45));
+            skyPrevPitch = (float) Math.max(-12.0, Math.min(72.0, skyDragStartPitch - (umy - skyDragStartMy) * 0.45));
             return true;
         }
         if ("sky_prev_time".equals(activeSliderId)) {
@@ -1241,15 +1241,7 @@ private String getCategoryIcon(String id) {
             }
         }
 
-        // Shooting Stars in preview
-        int metCol = ClientState.parseHexColor(cfg.getString("sky_shooting_color", "#fef08a"), 0xFFFEF08A);
-        for (float[] m : skyPrevMeteors) {
-            float mt = m[4] / m[5];
-            float alpha = (float) Math.sin(mt * Math.PI);
-            int hx = Math.round(x + m[0]), hy = Math.round(y + m[1]);
-            g.drawLine(hx - 14, hy - 5, hx, hy, 2, ClientState.scaleAlpha(metCol, alpha));
-            g.drawGlowOrb(hx, hy, 3.0F, metCol, alpha);
-        }
+
 
         // Terrain horizon silhouette
         int silCol = skyPrevEnd ? 0xFF282038 : ClientState.lerpColor(0xFF0A0D14, 0xFF1A281E, (float) dayT);
@@ -1259,6 +1251,15 @@ private String getCategoryIcon(String id) {
             int top = Math.min(y + domeH, Math.max(y + 20, horizonScreenY + (int) Math.round(hOff)));
             g.fill(sx0, top, sx1, y + domeH, silCol);
         }
+        }
+        // Render preview meteors on top of both 360 texture & fallback
+        int metCol = ClientState.parseHexColor(cfg.getString("sky_shooting_color", "#fef08a"), 0xFFFEF08A);
+        for (float[] m : skyPrevMeteors) {
+            float mt = m[4] / m[5];
+            float alpha = (float) Math.sin(mt * Math.PI);
+            int hx = Math.round(x + m[0]), hy = Math.round(y + m[1]);
+            g.drawLine(hx - 14, hy - 5, hx, hy, 2, ClientState.scaleAlpha(metCol, alpha));
+            g.drawGlowOrb(hx, hy, 3.0F, metCol, alpha);
         }
         } finally {
             g.disableScissor();
@@ -4213,6 +4214,15 @@ rows.add(boolRow("Clean Sans-Serif Font", "Smooth crisp non-Minecrafty font", "u
                 g.text(trimToWidth(g, lbl, menuW - 22), menuX + 11, ry + 5, sel ? accent : (hov ? 0xFFFFFFFF : ClientState.UI_TEXT_MUTED), false);
             }
             dropdownScroll.drawThumb(g, menuX + menuW - 6, listTop, 3, Math.max(10, listBot - listTop), totalH, 0x22FFFFFF, accent);
+        // Render preview meteors on top of both 360 texture & fallback
+        int metCol = ClientState.parseHexColor(cfg.getString("sky_shooting_color", "#fef08a"), 0xFFFEF08A);
+        for (float[] m : skyPrevMeteors) {
+            float mt = m[4] / m[5];
+            float alpha = (float) Math.sin(mt * Math.PI);
+            int hx = Math.round(x + m[0]), hy = Math.round(y + m[1]);
+            g.drawLine(hx - 14, hy - 5, hx, hy, 2, ClientState.scaleAlpha(metCol, alpha));
+            g.drawGlowOrb(hx, hy, 3.0F, metCol, alpha);
+        }
         } finally {
             g.disableScissor();
         }

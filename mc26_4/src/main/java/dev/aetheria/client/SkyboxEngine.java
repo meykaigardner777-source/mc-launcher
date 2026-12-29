@@ -164,551 +164,9 @@ public final class SkyboxEngine {
         if (mc == null) return;
         ensureAtlasAndPipelines(mc);
         ClientConfig cfg = ClientConfig.get();
-        if (cfg.getBool("sky_img_enabled", false)) {
-            ensureCustomImage(mc, cfg.getString("sky_img_file", ""));
-        }
-    }
-
-    private static RenderPipeline buildSkyPipeline(String name, BlendFunction blend) {
-        return RenderPipeline.builder(RenderPipelines.GLOBALS_SNIPPET)
-            .withLocation(Identifier.fromNamespaceAndPath("aetheria", "pipeline/" + name))
-            .withBindGroupLayout(BindGroupLayouts.PROJECTION)
-            .withBindGroupLayout(BindGroupLayouts.DYNAMIC_TRANSFORMS)
-            .withBindGroupLayout(BindGroupLayouts.SAMPLER0)
-            .withVertexShader(Identifier.withDefaultNamespace("core/position_tex_color"))
-            .withFragmentShader(Identifier.withDefaultNamespace("core/position_tex_color"))
-            .withColorTargetState(new ColorTargetState(blend))
-            .withDepthStencilState(new DepthStencilState(CompareOp.ALWAYS_PASS, false))
-            .withVertexBinding(0, DefaultVertexFormat.POSITION_TEX_COLOR)
-            .withPrimitiveTopology(PrimitiveTopology.QUADS)
-            .withCull(false)
-            .build();
-    }
-
-    private static synchronized void ensureAtlasAndPipelines(Minecraft mc) {
-        if (initFailed || mc == null) return;
-        try {
-            if (SKY_TRANSLUCENT == null) SKY_TRANSLUCENT = buildSkyPipeline("sky_translucent", BlendFunction.TRANSLUCENT);
-            if (SKY_ADDITIVE == null) SKY_ADDITIVE = buildSkyPipeline("sky_additive", BlendFunction.LIGHTNING);
-            if (linearSampler == null) linearSampler = AetheriaTextures.sampler(true);
-            if (atlasRes != null) return;
-
-            BufferedImage bi = new BufferedImage(ATLAS_W, ATLAS_H, BufferedImage.TYPE_INT_ARGB);
-            Graphics2D g = bi.createGraphics();
-            g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-            g.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
-
-            // Tile 0: Solid White
-            g.setColor(Color.WHITE); g.fillRect(0, 0, CELL, CELL);
-            // Tile 1: Smooth Horizon Glow Band
-            for (int y = 0; y < CELL; y++) {
-                float ny = y / (float) (CELL - 1);
-                float a = (float) Math.pow(Math.sin(ny * Math.PI), 1.35) * (1.0F - ny * 0.35F);
-                int col = (Math.max(0, Math.min(255, Math.round(a * 255.0F))) << 24) | 0x00FFFFFF;
-                for (int x = 0; x < CELL; x++) bi.setRGB(CELL + x, y, col);
-            }
-            // Tiles 2..6: Sharp High-Res Stars (256x256)
-            drawRadialGlow(bi, 2 * CELL, 0, CELL, 3.2); g.setColor(Color.WHITE); g.fillRect(2 * CELL + 94, 94, 68, 68);
-            drawRadialGlow(bi, 3 * CELL, 0, CELL, 2.9); drawDiamond(g, 3 * CELL, 0);
-            drawRadialGlow(bi, 4 * CELL, 0, CELL, 3.0); drawSparkle(g, 4 * CELL, 0);
-            drawAiryStar(bi, 5 * CELL, 0);
-            drawRadialGlow(bi, 6 * CELL, 0, CELL, 2.6); drawStarburst(g, 6 * CELL, 0);
-            // Tile 7: Tapered Directional Meteor Streak (Left tail -> Right bright head)
-            drawMeteorStreak(bi, 7 * CELL, 0);
-
-            // Tiles 8 & 9: Proper Milky Way Dust-Lane Nebula Cloud Textures
-            drawMilkyWayTile(bi, 0 * CELL, 1 * CELL, 101);
-            drawMilkyWayTile(bi, 1 * CELL, 1 * CELL, 307);
-            // Tiles 10 & 11: Vertical Ray-Striated Aurora Curtain Ribbons
-            drawAuroraCurtain(bi, 2 * CELL, 1 * CELL, 0.0);
-            drawAuroraCurtain(bi, 3 * CELL, 1 * CELL, 1.9);
-            // Tiles 12 & 13: Dedicated Sun Corona & Moon Halo
-            drawSunCorona(bi, 4 * CELL, 1 * CELL);
-            drawMoonAureole(bi, 5 * CELL, 1 * CELL);
-            // Tile 14: Milky Way Galactic Core Bulge
-            drawRadialGlow(bi, 6 * CELL, 1 * CELL, CELL, 1.65);
-
-            // Tiles 16..20: 5 High-Resolution 256x256 Planets (Row 2)
-            drawPlanetTile(bi, 0 * CELL, 2 * CELL, 0); // Ringed Gas Giant
-            drawPlanetTile(bi, 1 * CELL, 2 * CELL, 1); // Cobalt Ocean Exoplanet
-            drawPlanetTile(bi, 2 * CELL, 2 * CELL, 2); // Crimson Cratered World
-            drawPlanetTile(bi, 3 * CELL, 2 * CELL, 3); // Volcanic Magma Moon
-            drawPlanetTile(bi, 4 * CELL, 2 * CELL, 4); // Amethyst Nebula Giant
-
-            g.dispose();
-
-            NativeImage ni = new NativeImage(NativeImage.Format.RGBA, ATLAS_W, ATLAS_H, false);
-            for (int y = 0; y < ATLAS_H; y++) for (int x = 0; x < ATLAS_W; x++) ni.setPixel(x, y, bi.getRGB(x, y));
-            try (ni) { atlasRes = AetheriaTextures.replace(mc, ATLAS_ID, "aetheria_skybox_atlas_2048_hd", ni, true, atlasRes); }
-        } catch (Throwable t) {
-            initFailed = true;
-            System.err.println("[Aetheria SkyboxEngine] Init error: " + t);
-            t.printStackTrace();
-        }
-    }
-
-    private static void drawRadialGlow(BufferedImage bi, int ox, int oy, int sz, double falloff) {
-        double c = sz * 0.5;
-        for (int y = 0; y < sz; y++) {
-            for (int x = 0; x < sz; x++) {
-                double d = Math.hypot(x + 0.5 - c, y + 0.5 - c) / c;
-                if (d >= 1.0) continue;
-                double a = Math.pow(1.0 - d, falloff);
-                bi.setRGB(ox + x, oy + y, (Math.round((float) (a * 255.0)) << 24) | 0x00FFFFFF);
-            }
-        }
-    }
-
-    private static void drawAiryStar(BufferedImage bi, int ox, int oy) {
-        double c = CELL * 0.5;
-        for (int y = 0; y < CELL; y++) {
-            for (int x = 0; x < CELL; x++) {
-                double d = Math.hypot(x + 0.5 - c, y + 0.5 - c) / c;
-                if (d >= 1.0) continue;
-                double core = Math.exp(-d * d * 24.0);
-                double halo = Math.pow(1.0 - d, 3.0) * 0.42;
-                double ring = Math.exp(-Math.pow((d - 0.45) * 14.0, 2.0)) * 0.14;
-                double a = Math.min(1.0, core + halo + ring);
-                bi.setRGB(ox + x, oy + y, (Math.round((float) (a * 255.0)) << 24) | 0x00FFFFFF);
-            }
-        }
-    }
-
-    private static void drawDiamond(Graphics2D g, int ox, int oy) {
-        Path2D p = new Path2D.Double();
-        p.moveTo(ox + 128, oy + 28); p.lineTo(ox + 228, oy + 128); p.lineTo(ox + 128, oy + 228); p.lineTo(ox + 28, oy + 128); p.closePath();
-        g.setColor(new Color(255, 255, 255, 210)); g.fill(p);
-        Path2D p2 = new Path2D.Double();
-        p2.moveTo(ox + 128, oy + 60); p2.lineTo(ox + 196, oy + 128); p2.lineTo(ox + 128, oy + 196); p2.lineTo(ox + 60, oy + 128); p2.closePath();
-        g.setColor(Color.WHITE); g.fill(p2);
-    }
-
-    private static void drawSparkle(Graphics2D g, int ox, int oy) {
-        g.setColor(new Color(255, 255, 255, 225));
-        g.fillRoundRect(ox + 120, oy + 18, 16, 220, 12, 12);
-        g.fillRoundRect(ox + 18, oy + 120, 220, 16, 12, 12);
-        g.setColor(Color.WHITE);
-        g.fill(new Ellipse2D.Double(ox + 92, oy + 92, 72, 72));
-    }
-
-    private static void drawStarburst(Graphics2D g, int ox, int oy) {
-        Path2D p = new Path2D.Double();
-        p.moveTo(ox + 128, oy + 10);
-        p.quadTo(ox + 140, oy + 116, ox + 246, oy + 128);
-        p.quadTo(ox + 140, oy + 140, ox + 128, oy + 246);
-        p.quadTo(ox + 116, oy + 140, ox + 10, oy + 128);
-        p.quadTo(ox + 116, oy + 116, ox + 128, oy + 10);
-        p.closePath();
-        g.setColor(Color.WHITE); g.fill(p);
-    }
-
-    private static void drawMeteorStreak(BufferedImage bi, int ox, int oy) {
-        for (int y = 0; y < CELL; y++) {
-            double dy = Math.abs((y + 0.5 - CELL * 0.5) / (CELL * 0.5));
-            for (int x = 0; x < CELL; x++) {
-                double u = x / (double) (CELL - 1); // 0=tail, 1=head
-                double width = 0.08 + u * 0.24;
-                double vFall = Math.exp(-Math.pow(dy / width, 2.0));
-                double head = Math.exp(-Math.pow((u - 0.90) * 14.0, 2.0) - dy * dy * 28.0);
-                double tail = Math.pow(u, 1.8) * vFall;
-                double a = Math.min(1.0, tail * 0.85 + head);
-                int r = 255, g = Math.min(255, (int) (210 + 45 * u)), b = Math.min(255, (int) (140 + 115 * head));
-                bi.setRGB(ox + x, oy + y, (Math.round((float) (a * 255.0)) << 24) | (r << 16) | (g << 8) | b);
-            }
-        }
-    }
-
-    private static void drawMilkyWayTile(BufferedImage bi, int ox, int oy, int seed) {
-        for (int y = 0; y < CELL; y++) {
-            double v = (y + 0.5) / CELL - 0.5;
-            double latEnv = Math.exp(-v * v * 14.0);
-            for (int x = 0; x < CELL; x++) {
-                double u = (x + 0.5) / CELL - 0.5;
-                double edgeEnv = Math.exp(-u * u * 5.5) * latEnv;
-                double f1 = fbm2(u * 5.5 + seed, v * 6.5 - seed * 0.3, seed);
-                double f2 = fbm2(u * 12.0 - seed * 0.7, v * 14.0 + seed * 0.5, seed + 17);
-                double dustRift = 1.0 - 0.72 * Math.exp(-Math.pow((v - (f1 - 0.5) * 0.18) * 14.0, 2.0));
-                double a = Math.max(0.0, Math.min(1.0, edgeEnv * (0.45 * f1 + 0.55 * f2) * 1.45 * dustRift));
-                bi.setRGB(ox + x, oy + y, (Math.round((float) (a * 255.0)) << 24) | 0x00FFFFFF);
-            }
-        }
-    }
-
-    private static void drawAuroraCurtain(BufferedImage bi, int ox, int oy, double phase) {
-        for (int y = 0; y < CELL; y++) {
-            double ny = 1.0 - (y / (double) (CELL - 1)); // 0=bottom edge, 1=top fade
-            double vertEnv = Math.min(1.0, ny / 0.12) * Math.pow(1.0 - ny, 1.85);
-            for (int x = 0; x < CELL; x++) {
-                double nx = x / (double) (CELL - 1);
-                double horizEnv = Math.pow(Math.sin(nx * Math.PI), 0.75);
-                double rays = 0.50 + 0.50 * Math.sin(nx * 28.0 + phase + fbm2(nx * 7.0, ny * 2.0, 77) * 4.5);
-                double fine = 0.65 + 0.35 * Math.cos(nx * 64.0 - phase * 1.3);
-                double a = Math.max(0.0, Math.min(1.0, vertEnv * horizEnv * (0.38 + 0.62 * rays * fine)));
-                bi.setRGB(ox + x, oy + y, (Math.round((float) (a * 255.0)) << 24) | 0x00FFFFFF);
-            }
-        }
-    }
-
-    private static void drawSunCorona(BufferedImage bi, int ox, int oy) {
-        double c = CELL * 0.5;
-        for (int y = 0; y < CELL; y++) {
-            for (int x = 0; x < CELL; x++) {
-                double dx = (x + 0.5 - c) / c, dy = (y + 0.5 - c) / c;
-                double d = Math.hypot(dx, dy);
-                if (d >= 1.0) continue;
-                double ang = Math.atan2(dy, dx);
-                double rays = 0.68 + 0.32 * Math.pow(Math.abs(Math.cos(ang * 4.0)), 3.0);
-                double bloom = Math.pow(1.0 - d, 2.1) * rays;
-                double ring = Math.exp(-Math.pow((d - 0.36) * 12.0, 2.0)) * 0.25;
-                double a = Math.min(1.0, bloom + ring);
-                bi.setRGB(ox + x, oy + y, (Math.round((float) (a * 255.0)) << 24) | 0x00FFFFFF);
-            }
-        }
-    }
-
-    private static void drawMoonAureole(BufferedImage bi, int ox, int oy) {
-        double c = CELL * 0.5;
-        for (int y = 0; y < CELL; y++) {
-            for (int x = 0; x < CELL; x++) {
-                double d = Math.hypot(x + 0.5 - c, y + 0.5 - c) / c;
-                if (d >= 1.0) continue;
-                double inner = Math.pow(1.0 - d, 2.6) * 0.78;
-                double aureole = Math.exp(-Math.pow((d - 0.54) * 9.5, 2.0)) * 0.26;
-                double a = Math.min(1.0, inner + aureole);
-                bi.setRGB(ox + x, oy + y, (Math.round((float) (a * 255.0)) << 24) | 0x00FFFFFF);
-            }
-        }
-    }
-
-    private static void drawPlanetTile(BufferedImage bi, int ox, int oy, int kind) {
-        double c = CELL * 0.5;
-        double planetR = (kind == 0 || kind == 4) ? 0.42 : 0.72;
-        double lx = 0.62, ly = -0.45, lz = 0.64;
-        double lInv = 1.0 / Math.sqrt(lx * lx + ly * ly + lz * lz);
-        lx *= lInv; ly *= lInv; lz *= lInv;
-
-        for (int y = 0; y < CELL; y++) {
-            double ny = (y + 0.5 - c) / c;
-            for (int x = 0; x < CELL; x++) {
-                double nx = (x + 0.5 - c) / c;
-                double d = Math.hypot(nx, ny);
-                int outCol = 0;
-
-                if (d <= planetR) {
-                    double px = nx / planetR, py = ny / planetR;
-                    double pz = Math.sqrt(Math.max(0.0, 1.0 - px * px - py * py));
-                    double diff = Math.max(0.04, px * lx + py * ly + pz * lz);
-                    double rim = Math.pow(1.0 - pz, 2.6);
-                    double edgeAa = Math.min(1.0, (planetR - d) * c * 0.6);
-
-                    double r = 180, g = 180, b = 180;
-                    if (kind == 0) {
-                        double band = Math.sin(py * 16.0 + fbm2(px * 4.0, py * 6.0, 11) * 2.2) * 0.5 + 0.5;
-                        r = 188 + band * 56; g = 152 + band * 52; b = 104 + band * 38;
-                    } else if (kind == 1) {
-                        double swirl = fbm2(px * 5.0, py * 7.0, 29);
-                        r = 34 + swirl * 62; g = 128 + swirl * 88; b = 212 + swirl * 43;
-                    } else if (kind == 2) {
-                        double cr = fbm2(px * 6.5, py * 6.5, 43);
-                        boolean iceCap = Math.abs(py) > 0.78 + cr * 0.1;
-                        r = iceCap ? 235 : (152 + cr * 78); g = iceCap ? 242 : (64 + cr * 48); b = iceCap ? 252 : (42 + cr * 32);
-                    } else if (kind == 3) {
-                        double cr = fbm2(px * 7.5, py * 7.5, 61);
-                        boolean magma = cr > 0.63 && diff < 0.35;
-                        r = magma ? 255 : (52 + cr * 44); g = magma ? 115 : (44 + cr * 36); b = magma ? 24 : (50 + cr * 40);
-                        if (magma) diff = 1.0;
-                    } else {
-                        double sw = fbm2(px * 4.8 + py * 2.0, py * 6.0, 89);
-                        r = 124 + sw * 92; g = 52 + sw * 66; b = 205 + sw * 50;
-                    }
-
-                    double shade = Math.pow(diff, 0.75) * 0.96 + rim * 0.28 * Math.max(0.15, diff + 0.25);
-                    outCol = packArgb(edgeAa, r * shade, g * shade, b * shade);
-                }
-
-                // Tilted Planetary Ring for kind 0 & 4
-                if (kind == 0 || kind == 4) {
-                    double cosR = Math.cos(0.38), sinR = Math.sin(0.38);
-                    double rx = nx * cosR + ny * sinR;
-                    double ry = (-nx * sinR + ny * cosR) * 3.1;
-                    double rd = Math.hypot(rx, ry);
-                    boolean inFront = (-nx * sinR + ny * cosR) > 0.0;
-                    if (rd > 0.52 && rd < 0.96 && (d > planetR || inFront)) {
-                        double ringStripes = 0.55 + 0.45 * Math.sin(rd * 58.0);
-                        double ringFade = Math.sin(((rd - 0.52) / 0.44) * Math.PI);
-                        double ra = Math.min(0.88, ringFade * ringStripes * 0.85);
-                        int rCol = kind == 0
-                            ? packArgb(ra, 224 * ringStripes, 196 * ringStripes, 148 * ringStripes)
-                            : packArgb(ra, 192 * ringStripes, 132 * ringStripes, 252 * ringStripes);
-                        outCol = (outCol == 0) ? rCol : ClientState.lerpColor(outCol, rCol, (float) ra);
-                    }
-                }
-                if (outCol != 0) bi.setRGB(ox + x, oy + y, outCol);
-            }
-        }
-    }
-
-    private static GpuTextureView ensureCustomImage(Minecraft mc, String fileName) {
-        if (fileName == null || fileName.isEmpty()) return null;
-        if (customImgRes != null && fileName.equals(loadedImgName)) return customImgRes.textureView();
-        loadedImgName = fileName;
-        Path p = getSkyboxesDir().resolve(fileName);
-        if (!Files.exists(p)) return null;
-        try (InputStream is = Files.newInputStream(p); NativeImage ni = NativeImage.read(is)) {
-            customImgRes = AetheriaTextures.replace(mc, IMG_TEX_ID, "aetheria_sky_png", ni, true, customImgRes);
-            return customImgRes != null ? customImgRes.textureView() : null;
-        } catch (Throwable ignored) { return null; }
-    }
-
-    public static void onExtractSkyState(ClientLevel level, SkyRenderState state) {
-        ClientConfig cfg = ClientConfig.get();
-        if (!cfg.getBool("sky_enabled", false) || level == null || state == null) {
-            curHorizonBlend = 0.0F; curIsEnd = false; rawNightFactor = 0.0F;
-            return;
-        }
-
-        String dim = level.dimension().identifier().toString();
-        curIsEnd = "minecraft:the_end".equals(dim);
-        if (curIsEnd) {
-            rawNightFactor = 1.0F;
-            if (cfg.getBool("sky_end_custom", false)) {
-                int ec = ClientState.parseHexColor(cfg.getString("sky_end_tint", "#3b0764"), 0xFF3B0764);
-                curZenithRgb = ec; curHorizonRgb = ec; curHorizonBlend = 0.85F;
-                state.skyColor = argbToVec3f(ec);
-            } else curHorizonBlend = 0.0F;
-            return;
-        }
-        if (!"minecraft:overworld".equals(dim)) { curHorizonBlend = 0.0F; rawNightFactor = 0.0F; return; }
-
-        long tod = level.getOverworldClockTime() % 24000L;
-        String tm = cfg.getString("vis_time_mode", "vanilla");
-        if ("day".equalsIgnoreCase(tm)) tod = 1000L;
-        else if ("noon".equalsIgnoreCase(tm)) tod = 6000L;
-        else if ("sunset".equalsIgnoreCase(tm)) tod = 12800L;
-        else if ("night".equalsIgnoreCase(tm)) tod = 15000L;
-        else if ("midnight".equalsIgnoreCase(tm)) tod = 18000L;
-
-        double fadeCurve = Math.max(0.25, Math.min(2.5, cfg.getDouble("sky_fade_curve", 1.0)));
-        double sunRad = ((tod / 24000.0) - 0.25) * Math.PI * 2.0;
-        double elev = Math.cos(sunRad);
-        double dayT = Math.pow(clamp01((elev + 0.15) / 0.55), fadeCurve);
-        double sunsetW = Math.pow(Math.max(0.0, 1.0 - Math.abs(elev) / 0.38), fadeCurve);
-
-        int dayZen = scaleRgb(ClientState.parseHexColor(cfg.getString("sky_day_zenith", "#2563eb"), 0xFF2563EB), cfg.getDouble("sky_day_brightness", 1.0));
-        int dayHor = scaleRgb(ClientState.parseHexColor(cfg.getString("sky_day_horizon", "#93c5fd"), 0xFF93C5FD), cfg.getDouble("sky_day_brightness", 1.0));
-        int nightZen = scaleRgb(ClientState.parseHexColor(cfg.getString("sky_night_zenith", "#050816"), 0xFF050816), cfg.getDouble("sky_night_brightness", 1.0));
-        int nightHor = scaleRgb(ClientState.parseHexColor(cfg.getString("sky_night_horizon", "#172554"), 0xFF172554), cfg.getDouble("sky_night_brightness", 1.0));
-        int sunSetCol = ClientState.parseHexColor(cfg.getString("sky_sunset_color", "#fb923c"), 0xFFFB923C);
-
-        int zen = ClientState.lerpColor(nightZen, dayZen, (float) dayT);
-        int hor = ClientState.lerpColor(nightHor, dayHor, (float) dayT);
-        if (cfg.getBool("sky_sunset_show", true) && sunsetW > 0.01) {
-            float ssMix = (float) Math.min(0.88, sunsetW * 0.58 * cfg.getDouble("sky_sunset_intensity", 1.15));
-            hor = ClientState.lerpColor(hor, sunSetCol, ssMix);
-            zen = ClientState.lerpColor(zen, sunSetCol, ssMix * 0.28F);
-        }
-        if (cfg.getBool("sky_chroma", false)) {
-            int ch = ClientState.getChromaColor(cfg.getDouble("sky_chroma_speed", 0.8), 0.78, 45.0, 0.5, 0.5);
-            zen = ClientState.lerpColor(zen, ch, 0.55F);
-            hor = ClientState.lerpColor(hor, ClientState.brightenArgb(ch, 25), 0.65F);
-        }
-        if (state.rainBrightness > 0.01F) {
-            float keep = (float) Math.max(0.0, Math.min(1.0, cfg.getDouble("sky_rain_dim_override", 0.5)));
-            float rainScale = 1.0F - state.rainBrightness * 0.45F * (1.0F - keep);
-            zen = scaleRgb(zen, rainScale); hor = scaleRgb(hor, rainScale);
-        }
-
-        curZenithRgb = zen; curHorizonRgb = hor;
-        curHorizonBlend = (float) Math.max(0.0, Math.min(1.0, cfg.getDouble("sky_horizon_blend", 0.85)));
-        state.skyColor = argbToVec3f(zen);
-
-        if (!cfg.getBool("sky_sunset_show", true)) state.sunriseAndSunsetColor = new Vector4f(0.0F, 0.0F, 0.0F, 0.0F);
-        else {
-            float ssAlpha = state.sunriseAndSunsetColor != null ? state.sunriseAndSunsetColor.w() : 0.0F;
-            float outA = Math.max(0.0F, Math.min(1.0F, ssAlpha * (float) cfg.getDouble("sky_sunset_intensity", 1.15)));
-            state.sunriseAndSunsetColor = new Vector4f(((sunSetCol >> 16) & 0xFF) / 255.0F, ((sunSetCol >> 8) & 0xFF) / 255.0F, (sunSetCol & 0xFF) / 255.0F, outA);
-        }
-
-        float spd = (float) cfg.getDouble("sky_celestial_speed", 1.0);
-        if (Math.abs(spd - 1.0F) > 0.01F) { state.sunAngle *= spd; state.moonAngle *= spd; }
-        float starSpd = (float) cfg.getDouble("sky_star_spin_speed", 1.0);
-        if (Math.abs(starSpd - 1.0F) > 0.01F) state.starAngle *= starSpd;
-
-        String mp = cfg.getString("sky_moon_phase", "vanilla");
-        if (!"vanilla".equalsIgnoreCase(mp)) {
-            MoonPhase[] phases = MoonPhase.values();
-            if ("full".equalsIgnoreCase(mp)) state.moonPhase = phases[0];
-            else if ("waning".equalsIgnoreCase(mp)) state.moonPhase = phases[1];
-            else if ("quarter".equalsIgnoreCase(mp)) state.moonPhase = phases[2];
-            else if ("crescent".equalsIgnoreCase(mp)) state.moonPhase = phases[3];
-            else if ("new".equalsIgnoreCase(mp)) state.moonPhase = phases[4];
-        }
-
-        rawNightFactor = Math.max((float) (1.0 - dayT), state.starBrightness);
-        if (!cfg.getBool("sky_stars_show", true)) {
-            state.starBrightness = (cfg.getBool("sky_galaxy_enabled", true) || cfg.getBool("sky_shooting_stars", true) || cfg.getBool("sky_planets_enabled", true)) && rawNightFactor > 0.05F ? 0.02F : 0.0F;
-        } else {
-            float sb = (float) (Math.max(state.starBrightness, (1.0 - dayT) * 0.95) * cfg.getDouble("sky_star_brightness", 1.35));
-            if (cfg.getBool("sky_day_stars", false)) sb = Math.max(sb, (float) cfg.getDouble("sky_day_star_alpha", 0.35));
-            state.starBrightness = Math.max(0.0F, Math.min(2.0F, sb));
-        }
-        synchronized (METEORS) {
-            if (!METEORS.isEmpty() && state.starBrightness < 0.04F) state.starBrightness = 0.04F;
-        }
-    }
-
-    public static void applyFogColor(Vector4f fog) {
-        if (fog == null || curHorizonBlend <= 0.01F) return;
-        float hr = ((curHorizonRgb >> 16) & 0xFF) / 255.0F;
-        float hg = ((curHorizonRgb >> 8) & 0xFF) / 255.0F;
-        float hb = (curHorizonRgb & 0xFF) / 255.0F;
-        fog.x += (hr - fog.x) * curHorizonBlend;
-        fog.y += (hg - fog.y) * curHorizonBlend;
-        fog.z += (hb - fog.z) * curHorizonBlend;
-    }
-
-    public static Vector3fc currentZenithVec3fc() { return argbToVec3f(curZenithRgb); }
-    private static Vector3f argbToVec3f(int argb) { return new Vector3f(((argb >> 16) & 0xFF) / 255.0F, ((argb >> 8) & 0xFF) / 255.0F, (argb & 0xFF) / 255.0F); }
-
-    public static boolean shouldOverrideVanillaStars() {
-        ClientConfig cfg = ClientConfig.get();
-        if (!cfg.getBool("sky_enabled", false)) return false;
-        if (!cfg.getBool("sky_stars_show", true)) return true;
-        return !"vanilla".equalsIgnoreCase(cfg.getString("sky_star_shape", "diamond"))
-            || cfg.getBool("sky_galaxy_enabled", true)
-            || cfg.getBool("sky_planets_enabled", true)
-            || cfg.getBool("sky_shooting_stars", true)
-            || cfg.getBool("sky_day_stars", false)
-            || !METEORS.isEmpty();
-    }
-
-    private static void ensureStarField(ClientConfig cfg) {
-        double dens = Math.max(0.2, Math.min(4.0, cfg.getDouble("sky_star_density", 1.6)));
-        String shape = cfg.getString("sky_star_shape", "diamond").toLowerCase();
-        String colMode = cfg.getString("sky_star_color_mode", "realistic").toLowerCase();
-        String customHex = cfg.getString("sky_star_color", "#e0f2fe");
-        if (starField.length > 0 && Math.abs(dens - cachedDensity) < 0.01 && shape.equals(cachedShape) && colMode.equals(cachedColorMode) && customHex.equals(cachedStarCol)) {
-            return;
-        }
-        cachedDensity = dens; cachedShape = shape; cachedColorMode = colMode; cachedStarCol = customHex;
-        int count = Math.max(220, Math.min(5200, (int) Math.round(1450 * dens)));
-        starField = new StarPoint[count];
-        Random rng = new Random(133742L);
-        int customRgb = ClientState.parseHexColor(customHex, 0xFFE0F2FE);
-        int fixedTile = tileForShape(shape);
-        for (int i = 0; i < count; i++) {
-            double rx = rng.nextDouble() * 2.0 - 1.0, ry = rng.nextDouble() * 2.0 - 1.0, rz = rng.nextDouble() * 2.0 - 1.0;
-            double len = Math.sqrt(rx * rx + ry * ry + rz * rz);
-            if (len < 0.01 || len > 1.0) { i--; continue; }
-            double inv = 95.0 / len;
-            boolean hero = (i % 18 == 0);
-            float mag = (float) Math.pow(rng.nextDouble(), 2.2); // Astronomical power-law magnitude
-            float sz = hero ? (0.70F + mag * 0.55F) : (0.24F + mag * 0.52F);
-            float ph = rng.nextFloat() * 6.283F;
-            int tile = fixedTile >= 0 ? (hero && fixedTile != TILE_STAR_CROSS ? TILE_STAR_BURST : fixedTile) : (2 + rng.nextInt(5));
-            int col = 0xFFFFFFFF;
-            if ("custom".equals(colMode)) col = customRgb;
-            else if ("realistic".equals(colMode)) {
-                double rPick = rng.nextDouble();
-                col = rPick < 0.24 ? 0xFF7DD3FC : (rPick < 0.44 ? 0xFFFDE047 : (rPick < 0.58 ? 0xFFFDBA74 : (rPick < 0.68 ? 0xFFE9D5FF : 0xFFFFFFFF)));
-            }
-            starField[i] = new StarPoint((float) (rx * inv), (float) (ry * inv), (float) (rz * inv), sz, ph, tile, col, hero);
-        }
-    }
-
-    private static void ensureGalaxyAndPlanets(ClientConfig cfg) {
-        double tiltDeg = cfg.getDouble("sky_galaxy_tilt", 38.0);
-        if (GALAXY_BAND[0] != null && Math.abs(tiltDeg - cachedGalaxyTilt) < 0.05) return;
-        cachedGalaxyTilt = tiltDeg;
-        double tilt = Math.toRadians(tiltDeg);
-        float cosT = (float) Math.cos(tilt), sinT = (float) Math.sin(tilt);
-        Random rng = new Random(90125L);
-        for (int i = 0; i < GALAXY_BAND.length; i++) {
-            double ang = (i / (double) GALAXY_BAND.length) * Math.PI * 2.0;
-            float lx = (float) Math.cos(ang) * 96.0F, lz = (float) Math.sin(ang) * 96.0F;
-            float bulge = (float) Math.exp(-Math.pow((ang - 1.2) * 1.4, 2.0));
-            GALAXY_BAND[i] = new StarPoint(lx, lz * sinT, lz * cosT, 18.0F + bulge * 8.0F, (float) Math.max(0.0, Math.min(1.0, 0.35 + bulge * 0.65)), (i % 2 == 0) ? TILE_MW_DUST_A : TILE_MW_DUST_B, 0xFFFFFFFF, bulge > 0.55F);
-        }
-        for (int i = 0; i < GALAXY_STARS.length; i++) {
-            double ang = rng.nextDouble() * Math.PI * 2.0;
-            double spread = (rng.nextGaussian() * 0.14);
-            double lx = Math.cos(ang) * 94.5;
-            double ly = spread * 94.5;
-            double lz = Math.sin(ang) * 94.5;
-            double ry = ly * cosT + lz * sinT;
-            double rz = -ly * sinT + lz * cosT;
-            double len = Math.sqrt(lx * lx + ry * ry + rz * rz);
-            double inv = 94.5 / Math.max(0.1, len);
-            int col = rng.nextDouble() < 0.3 ? 0xFFE0F2FE : (rng.nextDouble() < 0.5 ? 0xFFFDE68A : 0xFFE9D5FF);
-            GALAXY_STARS[i] = new StarPoint((float) (lx * inv), (float) (ry * inv), (float) (rz * inv), 0.22F + rng.nextFloat() * 0.25F, rng.nextFloat() * 6.28F, TILE_STAR_AIRY, col, false);
-        }
-        // 3 Dramatic Sky Planets positioned cleanly across the dome
-        PLANETS[0] = makeSpherePoint(42.0, 34.0, 91.0F, 9.5F, TILE_PLANET_0);  // Ringed Gas Giant
-        PLANETS[1] = makeSpherePoint(210.0, 26.0, 91.0F, 6.4F, TILE_PLANET_1); // Cobalt Ocean World
-        PLANETS[2] = makeSpherePoint(312.0, 44.0, 91.0F, 5.2F, TILE_PLANET_2); // Crimson Cratered / Magma World
-    }
-
-    private static StarPoint makeSpherePoint(double azDeg, double elDeg, float radius, float size, int tile) {
-        double az = Math.toRadians(azDeg), el = Math.toRadians(elDeg);
-        float x = (float) (Math.cos(az) * Math.cos(el) * radius);
-        float y = (float) (Math.sin(el) * radius);
-        float z = (float) (Math.sin(az) * Math.cos(el) * radius);
-        return new StarPoint(x, y, z, size, 0.0F, tile, 0xFFFFFFFF, false);
-    }
-
-    private static int tileForShape(String shape) {
-        if ("square".equals(shape)) return TILE_STAR_SQ;
-        if ("diamond".equals(shape)) return TILE_STAR_DIA;
-        if ("cross".equals(shape)) return TILE_STAR_CROSS;
-        if ("circle".equals(shape)) return TILE_STAR_AIRY;
-        if ("starburst".equals(shape)) return TILE_STAR_BURST;
-        return -1;
-    }
-
-    private static float u0(int tile) { return (tile % COLS) / (float) COLS; }
-    private static float u1(int tile) { return ((tile % COLS) + 1) / (float) COLS; }
-    private static float v0(int tile) { return (tile / COLS) / (float) ROWS; }
-    private static float v1(int tile) { return ((tile / COLS) + 1) / (float) ROWS; }
-
-    public static void renderHorizonLayers(RenderPass pass, boolean isEnd) { renderHorizonLayers(pass, null, isEnd); }
-    public static void renderHorizonLayers(RenderPass pass, PoseStack poseStack, boolean isEnd) {
-        Minecraft mc = Minecraft.getInstance();
-        if (mc == null || mc.level == null) return;
-        ClientConfig cfg = ClientConfig.get();
-        if (!cfg.getBool("sky_enabled", false)) return;
-        if (pass == null || initFailed || atlasRes == null || SKY_TRANSLUCENT == null) return;
-
-        Matrix4f worldCamMat = new Matrix4f(RenderSystem.getModelViewMatrixCopy());
-        if (poseStack != null) worldCamMat.mul(poseStack.last().pose());
-
-        if (cfg.getBool("sky_img_enabled", false)) {
-            GpuTextureView imgView = customImgRes != null && cfg.getString("sky_img_file", "").equals(loadedImgName) ? customImgRes.textureView() : null;
-            if (imgView != null) {
-                Matrix4f imgMat = new Matrix4f(worldCamMat);
-                float rotDeg = (float) ((System.currentTimeMillis() / 1000.0) * cfg.getDouble("sky_img_speed", 0.25) * 4.0);
-                imgMat.rotateY((float) Math.toRadians(rotDeg));
-                imgMat.rotateX((float) Math.toRadians(cfg.getDouble("sky_img_tilt", 0.0)));
-                int tint = ClientState.scaleAlpha(ClientState.parseHexColor(cfg.getString("sky_img_tint", "#ffffff"), 0xFFFFFFFF), cfg.getDouble("sky_img_alpha", 0.85));
-                try (ByteBufferBuilder imgAlloc = new ByteBufferBuilder(16384)) {
-                    BufferBuilder bb = new BufferBuilder(imgAlloc, PrimitiveTopology.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
-                    int segs = 24;
-                    float r = 98.0F, h = 76.0F;
-                    for (int s = 0; s < segs; s++) {
-                        float su0 = s / (float) segs, su1 = (s + 1) / (float) segs;
-                        double a0 = su0 * Math.PI * 2.0, a1 = su1 * Math.PI * 2.0;
-                        float x0 = (float) Math.cos(a0) * r, z0 = (float) Math.sin(a0) * r;
-                        float x1 = (float) Math.cos(a1) * r, z1 = (float) Math.sin(a1) * r;
-                        addSkyQuadDouble(bb, x0, -h, z0, x1, -h, z1, x1, h, z1, x0, h, z0, su0, 1.0F, su1, 0.0F, tint);
-                    }
-                    drawMesh(pass, imgMat, bb.build(), imgView, SKY_TRANSLUCENT);
-                }
-            }
-        }
-
         try (ByteBufferBuilder alloc = new ByteBufferBuilder(128 * 1024)) {
             BufferBuilder bb = new BufferBuilder(alloc, PrimitiveTopology.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
             boolean any = false;
-            double nowSec = System.currentTimeMillis() / 1000.0;
 
             if (!isEnd) {
                 int zCol = 0xFF000000 | (curZenithRgb & 0x00FFFFFF);
@@ -762,6 +220,30 @@ public final class SkyboxEngine {
             }
 
             if (any) drawMesh(pass, worldCamMat, bb.build(), atlasRes.textureView(), SKY_TRANSLUCENT);
+        }
+
+        if (cfg.getBool("sky_img_enabled", false)) {
+            GpuTextureView imgView = ensureCustomImage(mc, cfg.getString("sky_img_file", ""));
+            if (imgView != null) {
+                Matrix4f imgMat = new Matrix4f(worldCamMat);
+                float rotDeg = (float) ((System.currentTimeMillis() / 1000.0) * cfg.getDouble("sky_img_speed", 0.25) * 4.0);
+                imgMat.rotateY((float) Math.toRadians(rotDeg));
+                imgMat.rotateX((float) Math.toRadians(cfg.getDouble("sky_img_tilt", 0.0)));
+                int tint = ClientState.scaleAlpha(ClientState.parseHexColor(cfg.getString("sky_img_tint", "#ffffff"), 0xFFFFFFFF), cfg.getDouble("sky_img_alpha", 0.85));
+                try (ByteBufferBuilder imgAlloc = new ByteBufferBuilder(16384)) {
+                    BufferBuilder bb = new BufferBuilder(imgAlloc, PrimitiveTopology.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
+                    int segs = 28;
+                    float r = 95.5F, h = 110.0F;
+                    for (int s = 0; s < segs; s++) {
+                        float su0 = s / (float) segs, su1 = (s + 1) / (float) segs;
+                        double a0 = su0 * Math.PI * 2.0, a1 = su1 * Math.PI * 2.0;
+                        float x0 = (float) Math.cos(a0) * r, z0 = (float) Math.sin(a0) * r;
+                        float x1 = (float) Math.cos(a1) * r, z1 = (float) Math.sin(a1) * r;
+                        addSkyQuadDouble(bb, x0, -h, z0, x1, -h, z1, x1, h, z1, x0, h, z0, su0, 1.0F, su1, 0.0F, tint);
+                    }
+                    drawMesh(pass, imgMat, bb.build(), imgView, SKY_TRANSLUCENT);
+                }
+            }
         }
 
         // Render Ray-Striated Aurora Curtains in Additive Pass
@@ -824,7 +306,7 @@ public final class SkyboxEngine {
         float alpha = (float) Math.max(0.0, Math.min(1.0, haloAmt * (1.0F - rainBrightness * 0.65F)));
         int outerCol = ClientState.scaleAlpha(col, alpha * 0.78);
         int coreCol = ClientState.scaleAlpha(ClientState.lerpColor(col, 0xFFFFFFFF, 0.45F), alpha);
-        float y = isSun ? 99.6F : -99.6F;
+        float y = 99.6F;
         float rOuter = isSun ? 66.0F : 46.0F, rCore = isSun ? 32.0F : 22.0F;
         int tile = isSun ? TILE_SUN_CORONA : TILE_MOON_HALO;
 
@@ -889,7 +371,8 @@ public final class SkyboxEngine {
             if (showGalaxy) {
                 int gCol1 = ClientState.parseHexColor(cfg.getString("sky_galaxy_col1", "#7c3aed"), 0xFF7C3AED);
                 int gCol2 = ClientState.parseHexColor(cfg.getString("sky_galaxy_col2", "#22d3ee"), 0xFF22D3EE);
-                double gAlpha = Math.min(1.0, cfg.getDouble("sky_galaxy_alpha", 0.42) * 1.35 * Math.min(1.0, Math.max(0.35, effStarBri)));
+                double gVis = curIsEnd ? 1.0 : Math.min(1.0, Math.max(dayStars ? 0.45 : 0.0, Math.max(rawNightFactor * 1.3, effStarBri)));
+                double gAlpha = Math.min(1.0, cfg.getDouble("sky_galaxy_alpha", 0.42) * 1.35 * gVis);
                 for (int i = 0; i < GALAXY_BAND.length; i++) {
                     StarPoint sp = GALAXY_BAND[i];
                     int c = ClientState.scaleAlpha(ClientState.lerpColor(gCol1, gCol2, sp.phase), gAlpha * 0.85);
@@ -1110,6 +593,11 @@ public final class SkyboxEngine {
 
             double p0x = Math.cos(Math.toRadians(42)) * Math.cos(Math.toRadians(34)), p0y = Math.sin(Math.toRadians(34)), p0z = Math.sin(Math.toRadians(42)) * Math.cos(Math.toRadians(34));
             double p1x = Math.cos(Math.toRadians(210)) * Math.cos(Math.toRadians(26)), p1y = Math.sin(Math.toRadians(26)), p1z = Math.sin(Math.toRadians(210)) * Math.cos(Math.toRadians(26));
+            double p2x = Math.cos(Math.toRadians(312)) * Math.cos(Math.toRadians(44)), p2y = Math.sin(Math.toRadians(44)), p2z = Math.sin(Math.toRadians(312)) * Math.cos(Math.toRadians(44));
+            double starBri = Math.min(1.5, cfg.getDouble("sky_star_brightness", 1.35));
+            double twSpd = cfg.getDouble("sky_star_twinkle_speed", 1.2);
+            double twDep = cfg.getDouble("sky_star_twinkle_depth", 0.55);
+            double aurH = Math.max(0.2, Math.min(1.0, cfg.getDouble("sky_aurora_height", 0.45)));
 
             for (int py = 0; py < ph; py++) {
                 double vy = (1.0 - 2.0 * ((py + 0.5) / ph)) * tanHalf;
@@ -1145,9 +633,9 @@ public final class SkyboxEngine {
                     }
 
                     if (doAur && dy > 0.08 && dy < 0.75) {
-                        double wave = 0.28 + Math.sin(az * 4.5 + nowSec * aurSpd) * 0.08;
+                        double wave = 0.22 + aurH * 0.22 + Math.sin(az * 4.5 + nowSec * aurSpd) * 0.08;
                         double rays = 0.55 + 0.45 * Math.sin(az * 38.0 + nowSec * 1.4);
-                        double band = Math.exp(-Math.pow((dy - wave) * 7.0, 2.0)) * rays;
+                        double band = Math.exp(-Math.pow((dy - wave) * (9.5 - aurH * 4.5), 2.0)) * rays;
                         int ac = ClientState.lerpColor(ac1, ac2, (float) (0.5 + 0.5 * Math.sin(az * 3.0 + nowSec * 0.5)));
                         col = ClientState.lerpColor(col, ac, (float) Math.min(0.85, band * aurA));
                     }
@@ -1159,9 +647,9 @@ public final class SkyboxEngine {
                         hv = (hv ^ (hv >>> 13)) * 1274126177;
                         double rVal = ((hv ^ (hv >>> 16)) & 0x7FFFFFFF) / (double) 0x7FFFFFFF;
                         if (rVal > starThresh) {
-                            double tw = 0.5 + 0.5 * Math.sin(nowSec * 2.6 + (hv & 255));
+                            double tw = 1.0 - twDep * (0.5 + 0.5 * Math.sin(nowSec * twSpd * 2.5 + (hv & 255)));
                             int sc = "custom".equals(sMode) ? starCust : ("chroma".equals(sMode) ? ClientState.getChromaColor(1.0, 0.9, 45.0, px / (double) pw, py / (double) ph) : ((hv & 3) == 0 ? 0xFF7DD3FC : 0xFFFFFFFF));
-                            col = ClientState.lerpColor(col, sc, (float) Math.min(1.0, starVis * tw));
+                            col = ClientState.lerpColor(col, sc, (float) Math.min(1.0, starVis * tw * starBri));
                         }
                     }
 
@@ -1180,6 +668,11 @@ public final class SkyboxEngine {
                         double r1 = 0.048 * plScale;
                         if (dot1 > 0.95 && Math.acos(Math.min(1.0, dot1)) < r1) {
                             col = ClientState.lerpColor(col, 0xFF38BDF8, (float) plAlpha);
+                        }
+                        double dot2 = dx * p2x + dy * p2y + dz * p2z;
+                        double r2 = 0.040 * plScale;
+                        if (dot2 > 0.95 && Math.acos(Math.min(1.0, dot2)) < r2) {
+                            col = ClientState.lerpColor(col, 0xFFF87171, (float) plAlpha);
                         }
                     }
 

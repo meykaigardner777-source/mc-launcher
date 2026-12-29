@@ -796,8 +796,27 @@ public class ClientConfig {
         options.put("sky_sunset_show", new JsonPrimitive(Boolean.TRUE));
         options.put("sky_day_stars", new JsonPrimitive(Boolean.FALSE));
         options.put("sky_aurora_enabled", new JsonPrimitive(Boolean.FALSE));
+        options.put("sky_aurora_always", new JsonPrimitive(Boolean.FALSE));
+        options.put("sky_aurora_col1", new JsonPrimitive("#10b981"));
+        options.put("sky_aurora_col2", new JsonPrimitive("#a855f7"));
+        options.put("sky_aurora_alpha", new JsonPrimitive(Double.valueOf(0.55)));
         options.put("sky_galaxy_enabled", new JsonPrimitive(Boolean.FALSE));
+        options.put("sky_galaxy_col1", new JsonPrimitive("#7c3aed"));
+        options.put("sky_galaxy_col2", new JsonPrimitive("#22d3ee"));
+        options.put("sky_galaxy_alpha", new JsonPrimitive(Double.valueOf(0.42)));
         options.put("sky_shooting_stars", new JsonPrimitive(Boolean.FALSE));
+        options.put("sky_shooting_freq", new JsonPrimitive(Double.valueOf(1.0)));
+        options.put("sky_day_star_alpha", new JsonPrimitive(Double.valueOf(0.35)));
+        options.put("sky_star_size", new JsonPrimitive(Double.valueOf(1.15)));
+        options.put("sky_star_brightness", new JsonPrimitive(Double.valueOf(1.35)));
+        options.put("sky_sunset_intensity", new JsonPrimitive(Double.valueOf(1.15)));
+        options.put("sky_sun_scale", new JsonPrimitive(Double.valueOf(1.15)));
+        options.put("sky_sun_color", new JsonPrimitive("#fffbeb"));
+        options.put("sky_sun_halo", new JsonPrimitive(Double.valueOf(0.55)));
+        options.put("sky_moon_scale", new JsonPrimitive(Double.valueOf(1.20)));
+        options.put("sky_moon_color", new JsonPrimitive("#e2e8f0"));
+        options.put("sky_moon_halo", new JsonPrimitive(Double.valueOf(0.45)));
+        options.put("sky_moon_phase", new JsonPrimitive("vanilla"));
 
         if ("vanilla_plus".equals(name)) {
             setSkyCols("#3b82f6", "#93c5fd", "#fb923c", "#070b18", "#172554");
