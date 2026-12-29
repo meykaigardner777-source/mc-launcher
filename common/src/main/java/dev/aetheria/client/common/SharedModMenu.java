@@ -123,6 +123,11 @@ public class SharedModMenu {
     private final Set<String> foldedAccordions = new HashSet<String>();
     private final SharedScrollPhysics scrollPhys = new SharedScrollPhysics();
     private final SharedScrollPhysics sideScrollPhys = new SharedScrollPhysics();
+    private final SharedScrollPhysics dropdownScroll = new SharedScrollPhysics();
+    private String openDropdownKey = null, openDropdownCurrent = "", openDropdownTargetKind = "", openDropdownTargetId = "", openDropdownField = "";
+    private String[] openDropdownValues = null, openDropdownLabels = null;
+    private int openDropdownX = 0, openDropdownY = 0, openDropdownW = 140, openDropdownH = 20;
+    private float dropdownOpenT = 0.0F;
     private float sideExpandT = 0.0F, sideNotchY = -1.0F, sideNotchVel = 0.0F, pageFadeT = 1.0F;
     private int lastUmx = -1, lastUmy = -1, lastSideX1 = 0, lastSideY1 = 0, lastSideX2 = 0, lastSideY2 = 0;
     private boolean hsBgPanelOpen = false, psCfgPanelOpen = false;
@@ -202,6 +207,12 @@ public class SharedModMenu {
         float mult = SharedAnimationEngine.animSpeed();
         scrollPhys.step(frameDt * Math.max(0.65F, mult * 0.85F), anim && cfg.cachedScrollPhysics);
         sideScrollPhys.step(frameDt * Math.max(0.65F, mult * 0.85F), anim && cfg.cachedScrollPhysics);
+        dropdownScroll.step(frameDt * Math.max(0.65F, mult * 0.85F), anim && cfg.cachedScrollPhysics);
+        if (openDropdownKey != null) {
+            dropdownOpenT = anim ? Math.min(1.0F, dropdownOpenT + frameDt * 18.0F * mult) : 1.0F;
+        } else {
+            dropdownOpenT = 0.0F;
+        }
         if (anim && pageFadeT < 1.0F) pageFadeT = Math.min(1.0F, pageFadeT + frameDt * 7.0F * mult); else if (!anim) pageFadeT = 1.0F;
 
         toggleCtrl.stepAll(frameDt);
@@ -545,6 +556,7 @@ public class SharedModMenu {
     public boolean handleEscape() {
         if (cmdPalette.isOpen()) { cmdPalette.close(); return true; }
         if (SharedChatFeatures.isShareModalOpen()) { SharedChatFeatures.closeShareModal(); return true; }
+        if (openDropdownKey != null) { openDropdownKey = null; return true; }
         if (listeningKeyOptId != null) { listeningKeyOptId = null; return true; }
         if (!editingWpField.isEmpty()) { editingWpField = ""; wpEditBuf = ""; return true; }
         if (modTextInputFocused) { modTextInputFocused = false; return true; }
@@ -576,7 +588,7 @@ public class SharedModMenu {
     }
 
     private void clearSubEdits() {
-        editingModId = null; editingWaypointId = null; editingWpField = ""; wpEditBuf = "";
+        openDropdownKey = null; editingModId = null; editingWaypointId = null; editingWpField = ""; wpEditBuf = "";
         editingTitleWidgetId = null; editingPauseWidgetId = null; editingAccountId = null; skinInputFocused = false; titleTextFocused = false; modTextInputFocused = false; modTextFieldKey = ""; seedInputFocused = false;
         listeningKeyOptId = null; searchFocused = false; accountInputFocused = false; msaInputFocused = false; waypointInputFocused = false;
         cardExpand.snapClosed();
@@ -607,7 +619,13 @@ public class SharedModMenu {
         if (!click) g.drawSoftShadow(px, py, panelW, panelH, menuRad);
         g.drawGlassCard(px, py, panelW, panelH, menuRad, panelBg, ClientState.getThemeBorder());
 
+        if (click && openDropdownKey != null) {
+            if (renderOpenDropdownOverlay(g, px, py, panelW, panelH, mx, my, true, accent, accentFg, menuRad)) return true;
+        }
         boolean handled = renderAetheriaFrame(g, px, py, panelW, panelH, mx, my, click, actions, accent, accentFg, menuRad);
+        if (!click && openDropdownKey != null) {
+            renderOpenDropdownOverlay(g, px, py, panelW, panelH, mx, my, false, accent, accentFg, menuRad);
+        }
         if (click && !handled) clearAllTextFocus();
         return handled;
     }
@@ -1562,9 +1580,8 @@ public class SharedModMenu {
                     g2.text("Waypoint Type / Style", x + 12, y + 8, ClientState.UI_TEXT, false);
                     g2.text("Global, Pill Card, 3D Block, Dot, or Beacon", x + 12, y + 20, ClientState.UI_TEXT_DIM, false);
                 }
-                if (drawBtn(g2, "wps_type_" + wp.id, x + w - 104, y + 8, 94, 20, Math.max(2, mr / 2), cur.toUpperCase(), 0xFF1E1E28, ClientState.UI_TEXT, false, mx2, my2, ck)) {
-                    int nx = 0; for (int i = 0; i < WP_EDIT_STYLES.length; i++) if (WP_EDIT_STYLES[i].equalsIgnoreCase(cur)) nx = (i + 1) % WP_EDIT_STYLES.length;
-                    wp.style = WP_EDIT_STYLES[nx]; ClientConfig.get().save(); return true;
+                if (drawDropdownTrigger(g2, "wps_type_" + wp.id, x + w - 114, y + 8, 104, 20, cur, formatDropdownLabel(cur), WP_EDIT_STYLES, null, "wp_style", wp.id, "", ac, mx2, my2, ck)) {
+                    return true;
                 }
                 return false;
             }
@@ -2024,18 +2041,14 @@ public class SharedModMenu {
         int ddY = cy + 63, ddW = Math.min(205, cw / 2 - 14);
 
         if (hsBgPanelOpen) {
-            int pBtnW = 20, lblW = ddW - pBtnW * 2 - 4;
-            if (drawBtn(g, "hs_bg_prev", cx, ddY, pBtnW, 20, 4, "<", 0xFF1A1D2B, ClientState.UI_TEXT_MUTED, false, mx, my, click)) {
-                int nx = (curBgIdx - 1 + SharedTitleScreen.BG_PRESETS.length) % SharedTitleScreen.BG_PRESETS.length;
-                cfg.setOption("title_bg_style", SharedTitleScreen.BG_PRESETS[nx][0]); return true;
+            String[] bgVals = new String[SharedTitleScreen.BG_PRESETS.length];
+            String[] bgLbls = new String[SharedTitleScreen.BG_PRESETS.length];
+            for (int i = 0; i < SharedTitleScreen.BG_PRESETS.length; i++) {
+                bgVals[i] = SharedTitleScreen.BG_PRESETS[i][0];
+                bgLbls[i] = SharedTitleScreen.BG_PRESETS[i][1];
             }
-            if (drawBtn(g, "hs_bg_dd", cx + pBtnW + 2, ddY, lblW, 20, 4, trimToWidth(g, curBgLabel, lblW - 10), 0xFF1E2232, accent, false, mx, my, click)) {
-                int nx = (curBgIdx + 1) % SharedTitleScreen.BG_PRESETS.length;
-                cfg.setOption("title_bg_style", SharedTitleScreen.BG_PRESETS[nx][0]); return true;
-            }
-            if (drawBtn(g, "hs_bg_next", cx + pBtnW + lblW + 4, ddY, pBtnW, 20, 4, ">", 0xFF1A1D2B, ClientState.UI_TEXT_MUTED, false, mx, my, click)) {
-                int nx = (curBgIdx + 1) % SharedTitleScreen.BG_PRESETS.length;
-                cfg.setOption("title_bg_style", SharedTitleScreen.BG_PRESETS[nx][0]); return true;
+            if (drawDropdownTrigger(g, "hs_bg_dd", cx, ddY, ddW, 20, curBgId, curBgLabel, bgVals, bgLbls, "hs_bg", "title_bg_style", "", accent, mx, my, click)) {
+                return true;
             }
 
             int ctxX = cx + ddW + 6, ctxW = Math.max(96, cw - ddW - 76);
@@ -3453,14 +3466,173 @@ rows.add(boolRow("Clean Sans-Serif Font", "Smooth crisp non-Minecrafty font", "u
             }
         };
     }
-    private int drawInlineCycleControl(UiBridge.UiDraw g, String key, int rightX, int y, int maxW, String cur, String[] values, int accent, int accentFg, int mx, int my, boolean click) {
+    private static String formatDropdownLabel(String raw) {
+        if (raw == null || raw.isEmpty()) return "";
+        if (raw.contains(" ") || raw.contains(".")) return raw;
+        String[] parts = raw.replace('-', '_').split("_");
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < parts.length; i++) {
+            String p = parts[i];
+            if (p.isEmpty()) continue;
+            if (sb.length() > 0) sb.append(' ');
+            if (p.length() <= 3 && (p.equalsIgnoreCase("pvp") || p.equalsIgnoreCase("smp") || p.equalsIgnoreCase("mc") || p.equalsIgnoreCase("bps") || p.equalsIgnoreCase("kmh") || p.equalsIgnoreCase("mph"))) {
+                sb.append(p.toUpperCase());
+            } else {
+                sb.append(Character.toUpperCase(p.charAt(0))).append(p.substring(1).toLowerCase());
+            }
+        }
+        return sb.length() > 0 ? sb.toString() : raw;
+    }
+
+    private void applyDropdownValue(String kind, String targetId, String field, String chosen) {
+        if (chosen == null) return;
+        ClientConfig cfg = ClientConfig.get();
+        if ("opt".equals(kind) || "hs_bg".equals(kind)) {
+            cfg.setOption(targetId, chosen);
+        } else if ("mod".equals(kind)) {
+            ClientConfig.HudModule m = cfg.hudModules.get(targetId);
+            if (m != null) {
+                if ("anchor".equals(field)) m.anchor = chosen;
+                else if ("borderStyle".equals(field)) m.borderStyle = chosen;
+                else if ("bracketStyle".equals(field)) m.bracketStyle = chosen;
+                else m.fontWeight = chosen;
+                cfg.save();
+            }
+        } else if ("wp_style".equals(kind)) {
+            ClientConfig.Waypoint wp = findWaypoint(targetId);
+            if (wp != null) { wp.style = chosen; cfg.save(); }
+        }
+    }
+
+    private boolean drawDropdownTrigger(UiBridge.UiDraw g, String key, int x, int y, int w, int h, String curVal, String displayLabel, String[] values, String[] labels, String targetKind, String targetId, String targetField, int accent, int mx, int my, boolean click) {
+        boolean isOpen = key.equals(openDropdownKey);
+        boolean hov = mx >= x && mx <= x + w && my >= y && my <= y + h;
+        if (isOpen && !click) {
+            openDropdownX = x; openDropdownY = y; openDropdownW = w; openDropdownH = h;
+            openDropdownCurrent = curVal;
+        }
+        if (!click) {
+            float sc = hoverScale.scaleFor("dd_" + key, hov && !isOpen, frameDt, 1.03F);
+            boolean p = SharedAnimationEngine.HoverScaleHelper.push(g, x + w * 0.5F, y + h * 0.5F, sc);
+            try {
+                int bg = isOpen ? 0xFF1E2232 : (hov ? 0xFF1C202E : 0xFF141722);
+                int brd = isOpen ? accent : (hov ? ClientState.UI_BORDER_HOV : ClientState.UI_BORDER);
+                g.drawGlassCard(x, y, w, h, 5, bg, brd);
+                g.text(trimToWidth(g, displayLabel, Math.max(24, w - 22)), x + 8, y + (h - 7) / 2, isOpen ? accent : ClientState.UI_TEXT, false);
+                SharedAnimationEngine.drawChevron(g, x + w - 10, y + h * 0.5F, 2.5F, isOpen ? 2 : 0, isOpen ? accent : ClientState.UI_TEXT_MUTED);
+            } finally {
+                SharedAnimationEngine.HoverScaleHelper.pop(g, p);
+            }
+            return false;
+        }
+        if (hov) {
+            clearAllTextFocus();
+            g.playClickSound();
+            if (isOpen) {
+                openDropdownKey = null;
+            } else {
+                openDropdownKey = key;
+                openDropdownValues = values;
+                openDropdownLabels = labels;
+                openDropdownCurrent = curVal;
+                openDropdownTargetKind = targetKind;
+                openDropdownTargetId = targetId;
+                openDropdownField = targetField;
+                openDropdownX = x; openDropdownY = y; openDropdownW = w; openDropdownH = h;
+                dropdownScroll.reset();
+                dropdownOpenT = 0.05F;
+            }
+            return true;
+        }
+        return false;
+    }
+
+    private boolean renderOpenDropdownOverlay(UiBridge.UiDraw g, int px, int py, int panelW, int panelH, int mx, int my, boolean click, int accent, int accentFg, int menuRad) {
+        if (openDropdownKey == null || openDropdownValues == null || openDropdownValues.length == 0) return false;
+        int n = openDropdownValues.length;
+        int rowH = 18, gap = 2, pad = 4;
+        int maxRows = Math.min(n, 7);
+        int menuW = Math.max(openDropdownW, 136);
+        int menuH = maxRows * rowH + (maxRows - 1) * gap + pad * 2;
+        int menuX = Math.max(px + 6, Math.min(px + panelW - menuW - 6, openDropdownX + openDropdownW - menuW));
+
+        int spaceBelow = (py + panelH - 6) - (openDropdownY + openDropdownH + 4);
+        int spaceAbove = (openDropdownY - 4) - (py + 40);
+        boolean openUp = (spaceBelow < menuH && spaceAbove > spaceBelow);
+        int menuY = openUp ? Math.max(py + 40, openDropdownY - menuH - 4) : Math.min(py + panelH - menuH - 6, openDropdownY + openDropdownH + 4);
+
+        int totalH = n * rowH + Math.max(0, n - 1) * gap;
+        int innerH = menuH - pad * 2;
+        dropdownScroll.setMaxScroll(Math.max(0, totalH - innerH));
+        int curS = dropdownScroll.posInt();
+
+        if (click) {
+            // Clicked back on trigger -> close
+            if (mx >= openDropdownX && mx <= openDropdownX + openDropdownW && my >= openDropdownY && my <= openDropdownY + openDropdownH) {
+                g.playClickSound();
+                openDropdownKey = null;
+                return true;
+            }
+            // Clicked inside popup menu
+            if (mx >= menuX && mx <= menuX + menuW && my >= menuY && my <= menuY + menuH) {
+                int listTop = menuY + pad;
+                for (int i = 0; i < n; i++) {
+                    int ry = listTop + i * (rowH + gap) - curS;
+                    if (ry + rowH >= listTop && ry <= listTop + innerH && my >= Math.max(listTop, ry) && my <= Math.min(listTop + innerH, ry + rowH)) {
+                        g.playClickSound();
+                        String chosen = openDropdownValues[i];
+                        applyDropdownValue(openDropdownTargetKind, openDropdownTargetId, openDropdownField, chosen);
+                        openDropdownKey = null;
+                        return true;
+                    }
+                }
+                return true;
+            }
+            // Clicked outside -> dismiss dropdown cleanly
+            openDropdownKey = null;
+            return true;
+        }
+
+        float ease = SharedAnimationEngine.animsEnabled() ? SharedAnimationEngine.easeOutCubic(Math.max(0.15F, dropdownOpenT)) : 1.0F;
+        int animH = Math.max(16, Math.round(menuH * ease));
+        int drawY = openUp ? (menuY + menuH - animH) : menuY;
+
+        g.drawSoftShadow(menuX, drawY, menuW, animH, 6);
+        g.drawGlassCard(menuX, drawY, menuW, animH, 6, 0xF511141E, accent);
+        if (animH < 24) return false;
+
+        int listTop = drawY + pad;
+        int listBot = drawY + animH - pad;
+        g.enableScissor(menuX + 2, listTop, menuX + menuW - 2, listBot);
+        try {
+            for (int i = 0; i < n; i++) {
+                int ry = listTop + i * (rowH + gap) - curS;
+                if (ry + rowH < listTop || ry > listBot) continue;
+                String val = openDropdownValues[i];
+                String lbl = (openDropdownLabels != null && i < openDropdownLabels.length && openDropdownLabels[i] != null) ? openDropdownLabels[i] : formatDropdownLabel(val);
+                boolean sel = val.equalsIgnoreCase(openDropdownCurrent);
+                boolean hov = mx >= menuX + 4 && mx <= menuX + menuW - 6 && my >= Math.max(listTop, ry) && my <= Math.min(listBot, ry + rowH);
+                if (sel || hov) {
+                    g.drawRoundedRect(menuX + 4, ry, menuW - (dropdownScroll.maxScroll() > 0 ? 12 : 8), rowH, 4, sel ? ClientState.withAlpha(accent, 45) : 0x22FFFFFF);
+                }
+                if (sel) g.drawRoundedRect(menuX + 5, ry + 4, 2, rowH - 8, 1, accent);
+                g.text(trimToWidth(g, lbl, menuW - 22), menuX + 11, ry + 5, sel ? accent : (hov ? 0xFFFFFFFF : ClientState.UI_TEXT_MUTED), false);
+            }
+            dropdownScroll.drawThumb(g, menuX + menuW - 6, listTop, 3, Math.max(10, listBot - listTop), totalH, 0x22FFFFFF, accent);
+        } finally {
+            g.disableScissor();
+        }
+        return false;
+    }
+
+    private boolean drawInlineCycleControl(UiBridge.UiDraw g, String key, int rightX, int y, int maxW, String cur, String[] values, String targetKind, String targetId, String targetField, int accent, int accentFg, int mx, int my, boolean click) {
         int curIdx = 0;
         for (int i = 0; i < values.length; i++) if (values[i].equalsIgnoreCase(cur)) { curIdx = i; break; }
-        if (values.length <= 3) {
+        if (values.length <= 2) {
             int gap = 3, totalW = 0;
             int[] bws = new int[values.length];
             for (int i = 0; i < values.length; i++) {
-                bws[i] = Math.max(36, g.textWidth(values[i].toUpperCase()) + 12);
+                bws[i] = Math.max(40, g.textWidth(formatDropdownLabel(values[i])) + 14);
                 totalW += bws[i] + (i > 0 ? gap : 0);
             }
             if (totalW <= maxW) {
@@ -3469,26 +3641,17 @@ rows.add(boolRow("Clean Sans-Serif Font", "Smooth crisp non-Minecrafty font", "u
                 int cx0 = bx;
                 for (int i = 0; i < values.length; i++) {
                     boolean sel = (i == curIdx);
-                    if (drawBtn(g, key + "_seg_" + i, cx0, y + 8, bws[i], 20, 4, values[i].toUpperCase(), sel ? accent : 0xFF1A1D2B, sel ? accentFg : ClientState.UI_TEXT_MUTED, sel, mx, my, click)) {
-                        return i;
+                    if (drawBtn(g, key + "_seg_" + i, cx0, y + 8, bws[i], 20, 4, formatDropdownLabel(values[i]), sel ? accent : 0xFF1A1D2B, sel ? accentFg : ClientState.UI_TEXT_MUTED, sel, mx, my, click)) {
+                        applyDropdownValue(targetKind, targetId, targetField, values[i]);
+                        return true;
                     }
                     cx0 += bws[i] + gap;
                 }
-                return -1;
+                return false;
             }
         }
-        int stepW = Math.min(maxW, 146), bx = rightX - stepW;
-        int prevW = 20, nextW = 20, valW = stepW - prevW - nextW - 4;
-        if (drawBtn(g, key + "_prev", bx, y + 8, prevW, 20, 4, "<", 0xFF1A1D2B, ClientState.UI_TEXT_MUTED, false, mx, my, click)) {
-            return (curIdx - 1 + values.length) % values.length;
-        }
-        if (drawBtn(g, key + "_val", bx + prevW + 2, y + 8, valW, 20, 4, trimToWidth(g, cur.toUpperCase(), valW - 8), 0xFF1E2232, accent, false, mx, my, click)) {
-            return (curIdx + 1) % values.length;
-        }
-        if (drawBtn(g, key + "_next", bx + prevW + valW + 4, y + 8, nextW, 20, 4, ">", 0xFF1A1D2B, ClientState.UI_TEXT_MUTED, false, mx, my, click)) {
-            return (curIdx + 1) % values.length;
-        }
-        return -1;
+        int stepW = Math.min(maxW, 152), bx = rightX - stepW;
+        return drawDropdownTrigger(g, key, bx, y + 8, stepW, 20, cur, formatDropdownLabel(cur), values, null, targetKind, targetId, targetField, accent, mx, my, click);
     }
 
     private SettingRow modCycleRow(final String label, final String desc, final String modId, final String field, final String[] vals) {
@@ -3498,17 +3661,7 @@ rows.add(boolRow("Clean Sans-Serif Font", "Smooth crisp non-Minecrafty font", "u
                 ClientConfig.HudModule m = ClientConfig.get().hudModules.get(modId); if (m == null) return false;
                 String cur = "anchor".equals(field) ? m.anchor : "borderStyle".equals(field) ? m.borderStyle : "bracketStyle".equals(field) ? m.bracketStyle : m.fontWeight;
                 if (!click) { g.drawGlassCard(x, y, w, 36, menuRad, ClientState.getThemeCardBg(), ClientState.getThemeBorder()); g.text(label, x + 12, y + 8, ClientState.UI_TEXT, false); g.text(trimToWidth(g, desc, Math.max(80, w - 180)), x + 12, y + 20, ClientState.UI_TEXT_DIM, false); }
-                int picked = drawInlineCycleControl(g, "mc_" + modId + "_" + field, x + w - 10, y, Math.min(200, w / 2), cur, vals, accent, accentFg, mx, my, click);
-                if (picked >= 0) {
-                    String chosen = vals[picked];
-                    if ("anchor".equals(field)) m.anchor = chosen;
-                    else if ("borderStyle".equals(field)) m.borderStyle = chosen;
-                    else if ("bracketStyle".equals(field)) m.bracketStyle = chosen;
-                    else m.fontWeight = chosen;
-                    ClientConfig.get().save();
-                    return true;
-                }
-                return false;
+                return drawInlineCycleControl(g, "mc_" + modId + "_" + field, x + w - 10, y, Math.min(200, w / 2), cur, vals, "mod", modId, field, accent, accentFg, mx, my, click);
             }
         };
     }
@@ -3520,12 +3673,7 @@ rows.add(boolRow("Clean Sans-Serif Font", "Smooth crisp non-Minecrafty font", "u
                 String cur = ClientConfig.get().getString(optId, values[0]);
                 if ("smart_mix".equalsIgnoreCase(cur)) cur = values[0];
                 if (!click) { if (mx >= x && mx <= x + w && my >= y && my <= y + 36) hoveredTooltip = desc; g.drawGlassCard(x, y, w, 36, menuRad, ClientState.getThemeCardBg(), ClientState.getThemeBorder()); g.text(label, x + 12, y + 8, ClientState.UI_TEXT, false); g.text(trimToWidth(g, desc, Math.max(80, w - 180)), x + 12, y + 20, ClientState.UI_TEXT_DIM, false); }
-                int picked = drawInlineCycleControl(g, "cyc_" + optId, x + w - 10, y, Math.min(210, w / 2), cur, values, accent, accentFg, mx, my, click);
-                if (picked >= 0) {
-                    ClientConfig.get().setOption(optId, values[picked]);
-                    return true;
-                }
-                return false;
+                return drawInlineCycleControl(g, "cyc_" + optId, x + w - 10, y, Math.min(210, w / 2), cur, values, "opt", optId, "", accent, accentFg, mx, my, click);
             }
         };
     }
