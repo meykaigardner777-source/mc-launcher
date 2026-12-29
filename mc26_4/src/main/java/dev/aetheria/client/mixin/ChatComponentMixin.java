@@ -40,12 +40,12 @@ public abstract class ChatComponentMixin {
         aetheria$chatPushed = false;
         ClientConfig.HudModule cb = ClientConfig.get().hudModules.get("chat_box");
         if (cb == null || !cb.enabled || g == null) return;
-        if (Math.abs(cb.x - 0.008) <= 0.003 && Math.abs(cb.y - 0.915) <= 0.003 && Math.abs(cb.scale - 1.0) <= 0.01) return;
+        if (Math.abs(cb.x - 0.003) <= 0.003 && Math.abs(cb.y - 0.780) <= 0.003 && Math.abs(cb.scale - 1.0) <= 0.01) return;
         Minecraft mc = Minecraft.getInstance();
         int sw = mc.getWindow().getGuiScaledWidth(), sh = mc.getWindow().getGuiScaledHeight();
         float sc = (float) Math.max(0.40, Math.min(2.0, cb.scale));
-        float defAnchorX = 0.008F * sw;
-        float defAnchorY = 0.915F * sh;
+        float defAnchorX = 0.003F * sw;
+        float defAnchorY = 0.780F * sh;
         float targetX = (float) (cb.x * sw);
         float targetY = (float) (cb.y * sh);
         g.pose().pushMatrix();

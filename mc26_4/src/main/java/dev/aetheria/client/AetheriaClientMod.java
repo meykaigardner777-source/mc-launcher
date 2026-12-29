@@ -75,7 +75,7 @@ public class AetheriaClientMod implements ClientModInitializer {
 
     private static boolean isKeyHeld(Minecraft mc, String optName, int fallback) {
         int code = ClientState.nameToGlfwKey(optName, fallback);
-        return code > 0 && InputConstants.isKeyDown(code);
+        return code > 0 && code < 512 && InputConstants.isKeyDown(code);
     }
 
     public static void onClientTick(Minecraft mc) {
@@ -94,7 +94,7 @@ public class AetheriaClientMod implements ClientModInitializer {
         prevWpDown = wpDown;
 
         int wheelCode = ClientState.nameToGlfwKey(cfg.getString("ctl_wheel_key", "V"), InputConstants.KEY_V);
-        boolean wheelDown = mc.isWindowActive() && cfg.getBool("wheel_enabled", true) && wheelCode > 0 && InputConstants.isKeyDown(wheelCode);
+        boolean wheelDown = mc.isWindowActive() && cfg.getBool("wheel_enabled", true) && wheelCode > 0 && wheelCode < 512 && InputConstants.isKeyDown(wheelCode);
         if (wheelDown && !prevWheelDown && mc.gui.screen() == null && mc.player != null) mc.gui.setScreen(new QuickWheelScreen(wheelCode));
         prevWheelDown = wheelDown;
 
@@ -317,6 +317,10 @@ public class AetheriaClientMod implements ClientModInitializer {
                         ClientState.triggerToast("Profile: " + savedProf);
                     }
                 }
+            }
+            if ((clientTickCount % 5 == 0) && mc.player.getHealth() > 0.0F) {
+                var hd = McBridge.data(mc);
+                ClientState.updateDeathRecap(hd.armorStatus(), hd.targetName(), hd.x(), hd.y(), hd.z(), hd.dimensionId());
             }
             if (cfg.getBool("sky_enabled", false)) SkyboxEngine.preload(mc);
             MapEngine.tick(mc);

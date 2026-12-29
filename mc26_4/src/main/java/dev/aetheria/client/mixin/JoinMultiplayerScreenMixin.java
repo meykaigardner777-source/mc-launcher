@@ -57,7 +57,7 @@ public class JoinMultiplayerScreenMixin {
 
     // Prevent 1-frame vanilla flicker during handoff
     @Inject(method = "extractRenderState", at = @At("HEAD"), cancellable = true, require = 0)
-    private void aetheria$suppressFlicker(GuiGraphicsExtractor g, int mx, int my, float pt, CallbackInfo ci) {
+    private void aetheria$suppressFlicker(GuiGraphicsExtractor g, CallbackInfo ci) {
         if (aetheria$redirecting && ClientConfig.get().getBool("ui_custom_servers", true)) {
             if (g != null) g.fill(0, 0, ((Screen) (Object) this).width, ((Screen) (Object) this).height, 0xFF07080D);
             ci.cancel();

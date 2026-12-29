@@ -27,12 +27,9 @@ public class ItemInHandRendererMixin {
     @Unique private static float aetheria$swayX = 0.0F, aetheria$swayY = 0.0F;
     @Unique private static long aetheria$lastNs = 0L;
     @Unique private static boolean aetheria$initAngles = false;
-    @Unique private static float aetheria$pendingScale = 1.0F;
-    @Unique private static boolean aetheria$redirectActive = false;
 
-    @Unique
+@Unique
     private static void aetheria$applyTransform(PoseStack ps, boolean isMain, ItemStack overrideStack) {
-        aetheria$pendingScale = 1.0F;
         ClientConfig cfg = ClientConfig.get();
         Minecraft mc = Minecraft.getInstance();
 
@@ -108,8 +105,7 @@ public class ItemInHandRendererMixin {
             }
         }
 
-        aetheria$pendingScale = totalScale;
-        if (!aetheria$redirectActive && Math.abs(totalScale - 1.0F) > 0.005F) {
+        if (Math.abs(totalScale - 1.0F) > 0.005F) {
             float pivX = side * 0.56F, pivY = -0.52F, pivZ = -0.72F;
             ps.translate(pivX, pivY, pivZ);
             ps.scale(totalScale, totalScale, totalScale);
@@ -144,7 +140,6 @@ public class ItemInHandRendererMixin {
 
     @Inject(method = "submitArmWithItem(Lnet/minecraft/client/renderer/state/level/PlayerRenderState;Lnet/minecraft/client/renderer/state/level/FirstPersonHandsAndItemsRenderState;FFLnet/minecraft/world/InteractionHand;FLnet/minecraft/client/renderer/item/ItemStackRenderState;FLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;I)V", at = @At("RETURN"), require = 0)
     private void aetheria$armStatePost(PlayerRenderState playerState, FirstPersonHandsAndItemsRenderState state, float partialTicks, float xRot, InteractionHand hand, float swingProgress, ItemStackRenderState itemState, float equipProgress, PoseStack ps, SubmitNodeCollector collector, int light, CallbackInfo ci) {
-        aetheria$pendingScale = 1.0F;
         ps.popPose();
     }
 
@@ -156,7 +151,6 @@ public class ItemInHandRendererMixin {
 
     @Inject(method = "submitArmWithItem(Lnet/minecraft/client/renderer/state/level/PlayerRenderState;Lnet/minecraft/client/renderer/state/level/FirstPersonHandsAndItemsRenderState;FFLnet/minecraft/world/InteractionHand;FLnet/minecraft/world/item/ItemStack;FLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;I)V", at = @At("RETURN"), require = 0)
     private void aetheria$armStackPost(PlayerRenderState playerState, FirstPersonHandsAndItemsRenderState state, float partialTicks, float xRot, InteractionHand hand, float swingProgress, ItemStack stack, float equipProgress, PoseStack ps, SubmitNodeCollector collector, int light, CallbackInfo ci) {
-        aetheria$pendingScale = 1.0F;
         ps.popPose();
     }
 }

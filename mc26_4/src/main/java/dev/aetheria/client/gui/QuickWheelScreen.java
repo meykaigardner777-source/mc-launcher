@@ -137,7 +137,7 @@ public class QuickWheelScreen extends Screen {
             return;
         }
         boolean toggleMode = ClientConfig.get().getBool("wheel_toggle_mode", false);
-        if (!toggleMode && !executed && wheelKeyCode > 0 && !InputConstants.isKeyDown(wheelKeyCode)) {
+        if (!toggleMode && !executed && wheelKeyCode > 0 && wheelKeyCode < 512 && !InputConstants.isKeyDown(wheelKeyCode)) {
             executed = true;
             McBridge.draw(null, mc).playClickSound();
             wheel.executeHovered(actions(mc));

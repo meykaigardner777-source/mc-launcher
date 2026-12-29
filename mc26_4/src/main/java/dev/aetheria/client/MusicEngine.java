@@ -37,6 +37,7 @@ public final class MusicEngine {
     private static final double[] FFT_IM = new double[FFT_SIZE];
     private static final double[] HANN = new double[FFT_SIZE];
     static {
+        Runtime.getRuntime().addShutdownHook(new Thread(() -> { stopLocalPlayback(); if (smtcProc != null) try { smtcProc.destroyForcibly(); } catch (Throwable ignored) {} }, "aetheria-music-shutdown"));
         for (int i = 0; i < FFT_SIZE; i++) HANN[i] = 0.5 * (1.0 - Math.cos(2.0 * Math.PI * i / (FFT_SIZE - 1)));
     }
 

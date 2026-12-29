@@ -1099,6 +1099,7 @@ int minY = settings.noiseSettings().minY();
             Class<?> t = pt[i];
             String n = t.getName();
             if (HolderGetter.class.isAssignableFrom(t)) args[i] = noiseParams;
+            else if (HolderLookup.Provider.class.isAssignableFrom(t)) args[i] = getVanillaLookup();
             else if (t == long.class || t == Long.class) args[i] = Long.valueOf(seed);
             else if (t == NoiseGeneratorSettings.class) args[i] = settings;
             else if (t == Holder.class) args[i] = Holder.direct(settings);
