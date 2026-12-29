@@ -584,7 +584,14 @@ public final class MusicEngine {
                     if (rawLrc != null && !rawLrc.isEmpty()) {
                         found = parseLrc(rawLrc);
                         if (!found.isEmpty()) {
-                            try { Files.write(diskCache, rawLrc.getBytes(StandardCharsets.UTF_8)); } catch (Throwable ignored) {}
+                            try {
+            Files.write(diskCache, rawLrc.getBytes(StandardCharsets.UTF_8));
+            File[] cachedFiles = getLyricsCacheDir().toFile().listFiles((d, n) -> n.endsWith(".lrc"));
+            if (cachedFiles != null && cachedFiles.length > 100) {
+                Arrays.sort(cachedFiles, Comparator.comparingLong(File::lastModified));
+                for (int i = 0; i < cachedFiles.length - 100; i++) cachedFiles[i].delete();
+            }
+        } catch (Throwable ignored) {}
                         }
                     }
                 }

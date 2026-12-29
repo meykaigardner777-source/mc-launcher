@@ -158,9 +158,7 @@ public class SharedPauseScreen {
         int umx = (int) Math.round((mx - sw / 2.0) / ps + sw / 2.0);
         int umy = (int) Math.round((my - sh / 2.0) / ps + sh / 2.0);
 
-
-
-        if (editorMode) {
+if (editorMode) {
             if (drawEditorToolbar(g, sw, umx, umy, true, actions, accent, accentFg)) return true;
             if (catalogOpen) {
                 if (renderCatalogPopup(g, sw, sh, umx, umy, true, accent, accentFg)) return true;

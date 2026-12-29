@@ -644,8 +644,7 @@ public class SharedModMenu {
         return handled;
     }
 
-
-    private String getCategoryIcon(String id) {
+private String getCategoryIcon(String id) {
         if ("all".equals(id)) return "all";
         if ("favorites".equals(id)) return "favorites";
         if ("pvp".equals(id)) return "cps";
@@ -3093,22 +3092,159 @@ rows.add(boolRow("Clean Sans-Serif Font", "Smooth crisp non-Minecrafty font", "u
         rows.add(actionRow("Preset: Large (1.15x)", "Set inventory scale to 1.15x", "inv_pre_115"));
     }
 
+    private SettingRow wheelLivePreviewRow() {
+        return new SettingRow() {
+            @Override public int height() { return 148; }
+            @Override public boolean renderOrHandle(UiBridge.UiDraw g, int x, int y, int w, int mx, int my, boolean click, int accent, int accentFg, int menuRad) {
+                if (click) return false;
+                g.drawGlassCard(x, y, w, 148, menuRad, 0xFF14141B, ClientState.UI_BORDER);
+                g.text("LIVE WHEEL PREVIEW (" + SharedQuickWheel.getSliceCount() + " SLICES)", x + 12, y + 7, ClientState.UI_TEXT_MUTED, false);
+                int px = x + 12, py = y + 20, pw = w - 24, ph = 120;
+                g.enableScissor(px, py, px + pw, py + ph);
+                try {
+                    g.drawRoundedRect(px, py, pw, ph, 6, 0xFF0A0C12);
+                    wheelPreviewInst.renderPreview(g, px + pw / 2, py + ph / 2, mx, my, 0.42F);
+                    g.drawBorder(px, py, pw, ph, ClientState.UI_BORDER);
+                } finally {
+                    g.disableScissor();
+                }
+                return false;
+            }
+        };
+    }
+
     private void buildQuickWheelRows(List<SettingRow> rows) {
-        rows.add(accordionRow("qw_main", "MENU WHEEL & KEYBIND"));
+        rows.add(wheelLivePreviewRow());
+        rows.add(accordionRow("qw_main", "MENU WHEEL LAYOUT & KEYBIND"));
         if (!foldedAccordions.contains("qw_main")) {
             rows.add(boolRow("Enable Menu Wheel", "Enable the radial quick-action wheel in-game", "wheel_enabled", true));
             rows.add(keybindRow("Menu Wheel Keybind", "Click and press ANY key to open the Menu Wheel", "ctl_wheel_key", "V"));
             rows.add(boolRow("Tap-to-Toggle Mode", "OFF = Hold key & release on slice | ON = Tap key & click slice", "wheel_toggle_mode", false));
+            rows.add(cycleRow("Slice Count", "Choose 4, 6, 8, 10, or 12 radial slots", "wheel_slice_count", WHEEL_SLICE_COUNTS));
+            rows.add(cycleRow("Wheel Visual Style", "Glass Pills, Radial Ring, Compact Icons, or Neon Hex", "wheel_style", WHEEL_STYLES));
             rows.add(sliderRow("Wheel Scale", "Overall size of the radial wheel (0.70x - 1.40x)", "wheel_scale", 0.70, 1.40, 0.05, false));
             rows.add(sliderRow("Ring Radius", "Distance of slices from center (70px - 150px)", "wheel_radius", 70, 150, 4, true));
+            rows.add(sliderRow("Center Deadzone", "Minimum cursor distance before selecting a slice (10 - 45px)", "wheel_deadzone", 10, 45, 2, true));
+            rows.add(sliderRow("Open Animation Speed", "Pop-open animation speed (0.5x - 2.5x)", "wheel_anim_speed", 0.50, 2.50, 0.10, false));
             rows.add(sliderRow("Backdrop Dim", "Background darkness while wheel is open (0% - 85%)", "wheel_dim", 0.0, 0.85, 0.05, false));
-            rows.add(boolRow("Show Status Dots", "Show green/gray ON/OFF dot on toggle slices", "wheel_show_toggles", true));
         }
-        rows.add(accordionRow("qw_slots", "CUSTOMIZE 8 WHEEL SLICES"));
+        rows.add(accordionRow("qw_style", "COLORS, ROUNDING & INDICATORS"));
+        if (!foldedAccordions.contains("qw_style")) {
+            rows.add(boolRow("Use Global Accent Color", "Match your client theme accent automatically", "wheel_use_accent", true));
+            if (!ClientConfig.get().getBool("wheel_use_accent", true)) rows.add(colorRow("Custom Wheel Color", "opt:wheel_color"));
+            rows.add(boolRow("Chroma RGB Wheel", "Animate rainbow hues around wheel slices", "wheel_chroma", false));
+            rows.add(sliderRow("Slice Background Opacity", "Opacity of radial ring & cards (20% - 100%)", "wheel_bg_opacity", 0.20, 1.00, 0.05, false));
+            rows.add(sliderRow("Slice Corner Rounding", "Card corner radius (0 - 16px)", "wheel_rounding", 0, 16, 1, true));
+            rows.add(boolRow("Show Status Dots", "Show green/gray ON/OFF dot on toggle slices", "wheel_show_toggles", true));
+            rows.add(boolRow("Show Key Numbers (1-12)", "Show hotkey numbers on slices", "wheel_show_numbers", true));
+            rows.add(boolRow("Show Slice Icons", "Show vector icons inside slices", "wheel_show_icons", true));
+        }
+        int cnt = SharedQuickWheel.getSliceCount();
+        rows.add(accordionRow("qw_slots", "CUSTOMIZE " + cnt + " WHEEL SLICES"));
         if (!foldedAccordions.contains("qw_slots")) {
-            String[] slotDirs = {"Slot 1 (Top)", "Slot 2 (Top-Right)", "Slot 3 (Right)", "Slot 4 (Bot-Right)", "Slot 5 (Bottom)", "Slot 6 (Bot-Left)", "Slot 7 (Left)", "Slot 8 (Top-Left)"};
-            for (int i = 0; i < 8; i++) {
-                rows.add(cycleRow(slotDirs[i], "Action bound to " + slotDirs[i], "wheel_slot_" + i, WHEEL_ACTIONS));
+            for (int i = 0; i < cnt; i++) {
+                String kTag = i < 9 ? String.valueOf(i + 1) : (i == 9 ? "0" : (i == 10 ? "-" : "="));
+                rows.add(cycleRow("Slice #" + (i + 1) + " [Key " + kTag + "]", "Action bound to Wheel Slice #" + (i + 1), "wheel_slot_" + i, WHEEL_ACTIONS));
+            }
+        }
+        rows.add(accordionRow("qw_macros", "CUSTOM COMMAND / CHAT MACROS"));
+        if (!foldedAccordions.contains("qw_macros")) {
+            for (int m = 1; m <= 3; m++) {
+                rows.add(modTextInputRow("Macro #" + m + " Label", "Wheel label when Macro #" + m + " is bound", "opt:wheel_macro" + m + "_label", "Macro " + m));
+                rows.add(modTextInputRow("Macro #" + m + " Command", "Chat or /command executed on wheel click", "opt:wheel_macro" + m + "_cmd", "/home"));
+            }
+        }
+    }
+
+    private void buildShulkerRows(List<SettingRow> rows) {
+        rows.add(boolRow("Enable Shulker Tooltips", "Show visual container item preview when hovering Shulker Boxes", "shulker_enabled", true));
+        rows.add(cycleRow("Display Mode", "Smart (Compact, hold Shift for 9x3 Grid), Full 9x3 Grid, or Compact", "shulker_mode", SHULKER_MODES));
+        rows.add(boolRow("Require Shift Key", "Only show visual Shulker preview while holding Shift", "shulker_require_shift", false));
+        rows.add(boolRow("Tint by Shulker Dye Color", "Match tooltip border & glass tint to the Shulker Box color", "shulker_dye_color", true));
+        rows.add(boolRow("Compact Identical Stacks", "Combine identical items into total counts in Smart/Compact mode", "shulker_compact_counts", true));
+        rows.add(boolRow("Show Empty Shulker Card", "Display sleek 'Empty Container' card for empty boxes", "shulker_show_empty", true));
+        rows.add(boolRow("Hide Vanilla Text List", "Suppress vanilla item list lines when visual preview is shown", "shulker_hide_vanilla_list", true));
+        rows.add(boolRow("All Container Items", "Also preview Chests, Barrels & Bundles with stored NBT items", "shulker_all_containers", false));
+    }
+
+    private void buildDamageNumbersRows(List<SettingRow> rows) {
+        rows.add(boolRow("Enable Floating Damage Numbers", "Show animated 3D world-space popups on hits & heals", "dmg_enabled", true));
+        rows.add(cycleRow("Number Style", "Bold Pop, Clean Pill, or Arcade", "dmg_style", DMG_STYLES));
+        rows.add(sliderRow("Popup Scale", "Resize floating damage numbers (0.60x - 2.00x)", "dmg_scale", 0.60, 2.00, 0.05, false));
+        rows.add(sliderRow("Duration (Seconds)", "How long damage popups remain visible (0.6s - 2.5s)", "dmg_duration", 0.60, 2.50, 0.10, false));
+        rows.add(sliderRow("Max Distance (Blocks)", "Only track entities within range (12 - 64 blocks)", "dmg_max_dist", 12, 64, 4, true));
+        rows.add(boolRow("Gravity Physics Arc", "Pop numbers upward and arc down with gravity", "dmg_gravity", true));
+        rows.add(boolRow("Show Healing Numbers (+HP)", "Display green +HP popups when entities regenerate or heal", "dmg_show_healing", true));
+        rows.add(boolRow("Show Self Damage", "Show floating numbers when you take damage or heal", "dmg_show_self", false));
+        rows.add(boolRow("Display in Hearts", "Show damage in Hearts (1.0\u2764 = 2 HP) instead of raw HP", "dmg_show_hearts", false));
+        rows.add(boolRow("Crit '!' Badge", "Append '!' and highlight color on critical hits", "dmg_crit_badge", true));
+        rows.add(colorRow("Normal Damage Color", "opt:dmg_color"));
+        rows.add(colorRow("Critical Hit Color", "opt:dmg_crit_color"));
+        rows.add(colorRow("Healing Color", "opt:dmg_heal_color"));
+    }
+
+    private void buildLyricsOnlyRows(List<SettingRow> rows) {
+        rows.add(accordionRow("lyr_main", "SHOW LYRICS ANIMATION & STYLE"));
+        if (!foldedAccordions.contains("lyr_main")) {
+            rows.add(boolRow("Enable In-Game Lyrics", "Show synced song lyrics in-game (LRCLIB + local .lrc)", "lyrics_enabled", true));
+            rows.add(cycleRow("Lyric Animation", "Karaoke Sweep, Vertical Glide, Typewriter, Pop, or Fade", "lyrics_anim", LYRIC_ANIMS));
+            rows.add(cycleRow("Visible Lyric Lines", "1 Active Line, 3 Lines (Prev/Cur/Next), or 5 Lines", "lyrics_lines", LYRIC_LINES));
+            rows.add(cycleRow("Text Alignment", "Center, Left, or Right aligned inside HUD box", "lyrics_align", LYRIC_ALIGNS));
+            rows.add(boolRow("Auto-Fetch Online Lyrics", "Automatically look up synced lyrics via LRCLIB for Spotify/Local", "lyrics_online_fetch", true));
+            rows.add(boolRow("Show Song Title Header", "Display Track - Artist above lyrics", "lyrics_show_title", true));
+            rows.add(boolRow("Active Line Glow Pill", "Soft accent highlight behind the current sung line", "lyrics_glow", true));
+            rows.add(boolRow("Dim Surrounding Lines", "Soften previous/upcoming lines for readability", "lyrics_dim_inactive", true));
+            rows.add(boolRow("Chroma RGB Lyrics", "Animate active lyric text with RGB spectrum", "lyrics_chroma", false));
+            rows.add(boolRow("Auto-Hide Without Lyrics", "Hide Lyrics HUD when no synced lyrics are available", "lyrics_auto_hide", true));
+            rows.add(sliderRow("Sync Timing Offset (s)", "Nudge lyrics earlier or later (-3.0s to +3.0s)", "lyrics_time_offset", -3.0, 3.0, 0.1, false));
+            rows.add(colorRow("Active Lyric Color", "opt:lyrics_active_color"));
+            rows.add(colorRow("Inactive Lyric Color", "opt:lyrics_inactive_color"));
+            rows.add(actionRow("Reload Synced Lyrics", "Clear cache & re-fetch lyrics for current song", "music_reload_lyrics"));
+        }
+    }
+
+    private void buildMusicModRows(List<SettingRow> rows) {
+        rows.add(new SettingRow() {
+            @Override public int height() { return 50; }
+            @Override public boolean renderOrHandle(UiBridge.UiDraw g, int x, int y, int w, int mx, int my, boolean click, int accent, int accentFg, int menuRad) {
+                boolean act = g.musicActive();
+                boolean pl = g.musicPlaying();
+                String ttl = act ? g.musicTitle() : "Nothing Playing";
+                String sub = act ? ((g.musicArtist().isEmpty() ? g.musicSourceLabel() : (g.musicArtist() + " \u2022 " + g.musicSourceLabel())) + " | " + g.musicLyricsStatus())
+                    : "Play Spotify/Browser or drop .wav/.mp3 into config/aetheria/music/";
+                if (!click) {
+                    g.drawGlassCard(x, y, w, 50, menuRad, ClientState.getThemeCardBg(), act ? accent : ClientState.getThemeBorder());
+                    g.text(trimToWidth(g, ttl, w - 150), x + 12, y + 10, ClientState.UI_TEXT, false);
+                    g.text(trimToWidth(g, sub, w - 150), x + 12, y + 25, ClientState.UI_TEXT_DIM, false);
+                }
+                if (drawBtn(g, "mus_prev", x + w - 134, y + 14, 34, 22, 4, "<<", 0xFF1E2232, ClientState.UI_TEXT, false, mx, my, click)) { g.musicPrevTrack(); return true; }
+                if (drawBtn(g, "mus_pp", x + w - 96, y + 14, 52, 22, 4, pl ? "Pause" : "Play", accent, accentFg, true, mx, my, click)) { g.musicTogglePlayPause(); return true; }
+                if (drawBtn(g, "mus_next", x + w - 40, y + 14, 32, 22, 4, ">>", 0xFF1E2232, ClientState.UI_TEXT, false, mx, my, click)) { g.musicNextTrack(); return true; }
+                return false;
+            }
+        });
+        rows.add(accordionRow("mus_cfg", "MUSIC PLAYER & SPECTRUM VISUALIZER"));
+        if (!foldedAccordions.contains("mus_cfg")) {
+            rows.add(boolRow("Enable Music Engine", "Enable Spotify/System Media sync & local audio player", "music_enabled", true));
+            rows.add(boolRow("Show Player HUD", "Display Now Playing & Audio Visualizer HUD on screen", "hud_music_player", true));
+            rows.add(cycleRow("Audio Source", "Auto (Local priority + Spotify/System), System Media Only, or Local Only", "music_source", MUSIC_SOURCES));
+            rows.add(sliderRow("Local Player Volume", "Volume for local .wav/.mp3 tracks (0% - 100%)", "music_volume", 0.0, 1.0, 0.05, false));
+            rows.add(cycleRow("Visualizer Style", "Bars (Peak Caps), Mirror, Wave, Dots, or Off", "music_viz_style", MUSIC_VIZ_STYLES));
+            rows.add(sliderRow("Spectrum Bar Count", "Number of frequency bands (8 - 32)", "music_viz_bars", 8, 32, 2, true));
+            rows.add(boolRow("Chroma RGB Visualizer", "Rainbow gradient across spectrum bars", "music_viz_chroma", false));
+            rows.add(boolRow("Show Progress & Time", "Display seek progress bar & mm:ss timestamps", "music_show_progress", true));
+            rows.add(boolRow("Compact Player Mode", "Smaller slim player without timestamp bar", "music_compact", false));
+            rows.add(boolRow("Auto-Hide When Idle", "Hide Music Player HUD when nothing is playing", "music_auto_hide", true));
+            rows.add(actionRow("Open Local Music Folder", "Drop .wav / .mp3 + optional .lrc files into config/aetheria/music", "music_open_dir"));
+        }
+        buildLyricsOnlyRows(rows);
+        String[] tracks = uiHostBridge != null ? uiHostBridge.musicListTracks() : new String[0];
+        if (tracks.length > 0) {
+            rows.add(accordionRow("mus_tracks", "LOCAL MUSIC LIBRARY (" + tracks.length + ")"));
+            if (!foldedAccordions.contains("mus_tracks")) {
+                for (int i = 0; i < tracks.length; i++) {
+                    rows.add(actionRow(tracks[i], "Click to play local audio track", "music_track:" + tracks[i]));
+                }
             }
         }
     }
@@ -4775,8 +4911,7 @@ rows.add(boolRow("Clean Sans-Serif Font", "Smooth crisp non-Minecrafty font", "u
         scrollPhys.drawThumb(g, x, y, 4, viewH, totalH, ClientState.UI_BORDER, accent);
     }
 
-
-    private boolean drawBtn(UiBridge.UiDraw g, String id, int x, int y, int w, int h, int rad, String txt, int bg, int fg, boolean solidAccent, int mx, int my, boolean click) {
+private boolean drawBtn(UiBridge.UiDraw g, String id, int x, int y, int w, int h, int rad, String txt, int bg, int fg, boolean solidAccent, int mx, int my, boolean click) {
         boolean hov = mx >= x && mx <= x + w && my >= y && my <= y + h;
         if (!click) {
             float sc = hoverScale.scaleFor("btn_" + id, hov, frameDt, 1.05F);

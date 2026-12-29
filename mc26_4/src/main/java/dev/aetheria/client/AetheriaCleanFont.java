@@ -37,9 +37,7 @@ public final class AetheriaCleanFont {
 
     private AetheriaCleanFont() {}
 
-    
-
-    private static synchronized void ensureInit(Minecraft mc) {
+private static synchronized void ensureInit(Minecraft mc) {
         if (init || failed || mc == null) return;
         init = true;
         try {
@@ -59,9 +57,7 @@ public final class AetheriaCleanFont {
             emojiFm = atlasG2.getFontMetrics(emojiFont);
             cellTopPad = 6;
 
-
-
-            for (int c = 32; c <= 126; c++) bakeCodePoint(c, false);
+for (int c = 32; c <= 126; c++) bakeCodePoint(c, false);
             bakeCodePoint('\u00b0', false);
             bakeCodePoint('\u2022', false);
             uploadFull();

@@ -71,8 +71,7 @@ public final class TitleBgEngine {
         transFovOffset = Math.max(-18.0F, Math.min(18.0F, transFovOffset + fovImpulse));
     }
 
-
-    private static boolean isCubemapStyle(String st) {
+private static boolean isCubemapStyle(String st) {
         return "mc_panorama".equals(st) || "3d_overworld".equals(st) || "3d_nether".equals(st)
             || "3d_end".equals(st) || "3d_sky_islands".equals(st) || "3d_aurora_peaks".equals(st);
     }

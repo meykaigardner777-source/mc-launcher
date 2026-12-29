@@ -5,6 +5,7 @@ import dev.aetheria.client.common.ClientConfig;
 import dev.aetheria.client.common.ClientState;
 import dev.aetheria.client.common.UiBridge;
 import net.minecraft.client.Minecraft;
+import net.minecraft.core.NonNullList;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -38,7 +39,7 @@ public final class ShulkerTooltipHelper {
         boolean shiftHeld = InputConstants.isKeyDown(InputConstants.KEY_LSHIFT) || InputConstants.isKeyDown(InputConstants.KEY_RSHIFT);
         if (cfg.getBool("shulker_require_shift", false) && !shiftHeld) return false;
 
-        List<ItemStack> rawItems = new ArrayList<ItemStack>(Collections.nCopies(27, ItemStack.EMPTY));
+        NonNullList<ItemStack> rawItems = NonNullList.withSize(27, ItemStack.EMPTY);
         if (container != null) {
             try { container.copyInto(rawItems); } catch (Throwable ignored) {}
         }

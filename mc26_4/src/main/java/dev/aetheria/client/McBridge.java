@@ -66,8 +66,7 @@ public final class McBridge {
     private static String cachedFirePackId = "";
     private static volatile long lastFrameGizmoNs = 0L;
 
-
-        private static boolean paperdollChecked = false;
+private static boolean paperdollChecked = false;
     private static Method paperdollMethod = null;
     private static int paperdollParamCount = 0;
 

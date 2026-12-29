@@ -12,7 +12,7 @@ import java.awt.image.BufferedImage;
 
 public final class AetheriaIcons {
     private static final Identifier ATLAS_TEX = Identifier.fromNamespaceAndPath("aetheria", "mod_icons_128_v2");
-    private static final int CELL = 128, COLS = 8, ROWS = 4;
+    private static final int CELL = 64, COLS = 8, ROWS = 4;
     private static final int ATLAS_W = CELL * COLS, ATLAS_H = CELL * ROWS;
 
     private static final int ICON_CROSSHAIR   = 0;
@@ -67,6 +67,7 @@ public final class AetheriaIcons {
                 int ox = (idx % COLS) * CELL;
                 int oy = (idx / COLS) * CELL;
                 Graphics2D ig = (Graphics2D) g.create(ox, oy, CELL, CELL);
+                ig.scale(0.5, 0.5);
                 ig.setColor(Color.WHITE);
                 drawVectorIcon(ig, idx);
                 ig.dispose();

@@ -413,13 +413,13 @@ public final class MapEngine {
         miniTerrainDirty = true;
         worldTerrainDirty = true;
         DioramaEngine.markDirty();
-        if (CHUNK_PIXELS.size() > 10000) {
+        if (CHUNK_PIXELS.size() > 4096) {
             Iterator<Long> it = CHUNK_PIXELS.keySet().iterator();
             for (int k = 0; k < 800 && it.hasNext(); k++) {
                 Long rm = it.next(); it.remove(); CHUNK_HEIGHTS.remove(rm);
             }
         }
-        if (CHUNK_3D_CACHE.size() > 14000) {
+        if (CHUNK_3D_CACHE.size() > 4096) {
             Iterator<Long> it = CHUNK_3D_CACHE.keySet().iterator();
             for (int k = 0; k < 600 && it.hasNext(); k++) { it.next(); it.remove(); }
         }
@@ -777,9 +777,19 @@ public final class MapEngine {
                 return Long.valueOf(s);
             } catch (Throwable ignored) {}
             try {
-                long s = mc.getSingleplayerServer().getWorldData().worldGenOptions().seed();
-                ClientState.setActiveSeedMode("Auto Seed (SP)");
-                return Long.valueOf(s);
+                Object wd = mc.getSingleplayerServer().getWorldData();
+                for (String mn : new String[]{"worldGenOptions", "getWorldGenOptions", "worldGenSettings"}) {
+                    try {
+                        Object wgo = wd.getClass().getMethod(mn).invoke(wd);
+                        if (wgo != null) {
+                            Object sv = wgo.getClass().getMethod("seed").invoke(wgo);
+                            if (sv instanceof Number n) {
+                                ClientState.setActiveSeedMode("Auto Seed (SP)");
+                                return Long.valueOf(n.longValue());
+                            }
+                        }
+                    } catch (Throwable ignored2) {}
+                }
             } catch (Throwable ignored) {}
         }
         ClientState.setActiveSeedMode("No Seed (Scanned)");
@@ -1015,11 +1025,8 @@ public final class MapEngine {
     }
 
     private static RandomState createRandomStateCompat(HolderGetter<NormalNoise> noiseParams, long seed, NoiseGeneratorSettings settings, BiomeSource biomeSource) {
-        try {
-            return RandomState.create(noiseParams, seed, settings);
-        } catch (Throwable ignored) {}
 
-        int minY = settings.noiseSettings().minY();
+int minY = settings.noiseSettings().minY();
         int height = settings.noiseSettings().height();
         int seaLevel = settings.seaLevel();
         Object heightAccessor = createHeightAccessorCompat(minY, height);
@@ -1212,7 +1219,7 @@ public final class MapEngine {
                     }
                     miniTerrainDirty = true;
                     worldTerrainDirty = true;
-                    if (SEED_BIOME_CHUNKS.size() > 14000) SEED_BIOME_CHUNKS.clear();
+                    if (SEED_BIOME_CHUNKS.size() > 6144) SEED_BIOME_CHUNKS.clear();
                 }
             } catch (Throwable ignored) {}
         });
