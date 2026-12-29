@@ -44,25 +44,25 @@ public class SharedModMenu {
         ALL_MODS.add(new ModEntry("quick_wheel", "Menu Wheel", "utility", "Radial quick-action wheel, keybind & 8 customizable slots"));
         ALL_MODS.add(new ModEntry("nametags", "Nametags & Privacy", "visuals", "Clean nametag styling, fake nick, hidden tags & skin hider"));
         ALL_MODS.add(new ModEntry("inv_scale", "Inventory Scale", "utility", "Resize inventory, chest & crafting GUIs (0.60x - 1.40x)"));
-        ALL_MODS.add(new ModEntry("totem_mod", "Totem Tweaks", "pvp", "Small in-hand totem & custom totem pop particles"));
-                ALL_MODS.add(new ModEntry("hit_kill_fx", "Hit & Kill FX", "pvp", "Custom hit sounds, combo pitch, kill particles & kill sounds"));
+        ALL_MODS.add(new ModEntry("totem_mod", "Totem Display", "pvp", "Small in-hand totem & custom totem pop particles"));
+                ALL_MODS.add(new ModEntry("hit_kill_fx", "Combat Effects", "pvp", "Melee hit audio, elimination effects & screen flash"));
         ALL_MODS.add(new ModEntry("bossbar_mod", "Bossbar & Actionbar", "visuals", "Hide, scale & reposition vanilla Bossbar and Actionbar"));
         ALL_MODS.add(new ModEntry("crosshair", "Crosshair", "utility", "Dynamic shapes, pixel editor & attack indicator"));
         ALL_MODS.add(new ModEntry("zoom", "Optical Zoom", "utility", "Scroll-wheel zoom, easing & Any-Key bind"));
         ALL_MODS.add(new ModEntry("freelook", "FreeLook 360", "utility", "Detached 360-degree camera & Any-Key bind"));
         ALL_MODS.add(new ModEntry("fullbright", "Fullbright", "utility", "Clean max brightness + quick toggle keybind"));
         ALL_MODS.add(new ModEntry("fov_mod", "FOV Modifier", "utility", "Disable dynamic FOV, sprint/bow zoom & intensity"));
-        ALL_MODS.add(new ModEntry("hurtcam", "No Hurt Cam", "utility", "Disable or reduce damage camera shake"));
+        ALL_MODS.add(new ModEntry("hurtcam", "Damage Shake", "utility", "Disable or reduce damage camera shake"));
         ALL_MODS.add(new ModEntry("view_bobbing", "Minimal View Bobbing", "visuals", "Reduce/disable screen shake while keeping hand sway"));
         ALL_MODS.add(new ModEntry("low_fire", "Low Fire", "utility", "Lower first-person flame height with POV preview"));
         ALL_MODS.add(new ModEntry("low_shield", "Low Shield", "pvp", "Shrink or lower first-person shield with preview"));
         ALL_MODS.add(new ModEntry("viewmodel", "Hand / Viewmodel", "visuals", "Adjust hand & item positions + Small Totem"));
-        ALL_MODS.add(new ModEntry("hit_color", "Hit Colorizer", "pvp", "Custom damage tint & chroma flash on hit targets"));
-        ALL_MODS.add(new ModEntry("hitboxes", "Custom Hitboxes", "pvp", "Customizable 3D hitboxes, eye line & live preview"));
+        ALL_MODS.add(new ModEntry("hit_color", "Damage Tint", "pvp", "Custom damage tint & chroma flash on hit targets"));
+        ALL_MODS.add(new ModEntry("hitboxes", "Entity Bounds", "pvp", "Customizable 3D hitboxes, eye line & live preview"));
         ALL_MODS.add(new ModEntry("block_break", "Block Break FX", "visuals", "5 custom 3D block breaking animations + preview"));
         ALL_MODS.add(new ModEntry("block_outline", "Block Outline", "visuals", "Custom wireframe & fill on targeted block"));
         ALL_MODS.add(new ModEntry("skybox", "Sky Studio", "visuals", "Custom day/sunset/night sky, aurora, End sky & 360 preview"));
-        ALL_MODS.add(new ModEntry("ambient_fx", "Ambient Effects", "visuals", "Falling leaves, wind rain & splashes, boat waves, fireflies & birds"));
+        ALL_MODS.add(new ModEntry("ambient_fx", "World Ambience", "visuals", "Falling leaves, wind rain & splashes, boat waves, fireflies & birds"));
         ALL_MODS.add(new ModEntry("world_env", "Time & Weather", "visuals", "Client sky time, weather, fog & overlay cleaners"));
         ALL_MODS.add(new ModEntry("particles", "Particles", "pvp", "Crit hit multiplier & clutter particle filters"));
         ALL_MODS.add(new ModEntry("chat_mod", "Chat & Coords", "utility", "Compact dupes, timestamps, mentions & WP picker"));
@@ -154,6 +154,7 @@ public class SharedModMenu {
     private float skyDragStartYaw, skyDragStartPitch;
     private boolean skyDragMoved = false;
     private boolean hbPrevHover = false, hbPrevHit = false;
+    private long killPrevTriggerMs = System.currentTimeMillis();
     private final List<float[]> skyPrevMeteors = new ArrayList<float[]>();
 
     // Unified Minimal / Smooth Animation Controllers
@@ -1433,13 +1434,13 @@ public class SharedModMenu {
             rows.add(actionRow("Import Skybox Code", "Apply AETHSKY1:... code from clipboard", "sky_import"));
             rows.add(skyPresetCardRow("midnight_nebula", "Midnight Nebula", "Deep indigo sky, Milky Way core, mixed spectral stars & shooting stars"));
             rows.add(skyPresetCardRow("northern_aurora", "Northern Aurora", "Crisp arctic night with shimmering emerald-violet Aurora Borealis"));
-            rows.add(skyPresetCardRow("synthwave", "Synthwave Horizon", "Violet-magenta twilight, giant neon sun & retro starbursts"));
-            rows.add(skyPresetCardRow("blood_moon", "Blood Moon Eclipse", "Crimson horizon, giant blood-red full moon & daytime stars"));
+            rows.add(skyPresetCardRow("synthwave", "Violet Horizon", "Magenta-violet twilight gradient with solar bloom & flare stars"));
+            rows.add(skyPresetCardRow("blood_moon", "Crimson Eclipse", "Deep crimson horizon, enlarged lunar disc & daytime starfield"));
             rows.add(skyPresetCardRow("golden_celestial", "Golden Celestial", "Rich golden-amber sunset glow, warm sun halo & shooting stars"));
             rows.add(skyPresetCardRow("cherry_dusk", "Cherry Blossom Dusk", "Pastel lavender & rose twilight with soft pink aurora"));
-            rows.add(skyPresetCardRow("supernova", "Cosmic Supernova", "3.6x dense spectral starfield, bright Milky Way & meteor shower"));
+            rows.add(skyPresetCardRow("supernova", "Deep Starfield", "3.6x high-density spectral starfield, galactic dust & meteors"));
             rows.add(skyPresetCardRow("solar_flare", "Solar Flare", "Blazing 2.8x sun with vivid orange-gold atmospheric scatter"));
-            rows.add(skyPresetCardRow("cyber_void", "Cyber Void (PvP)", "High-contrast obsidian void with sharp cyan diamond stars"));
+            rows.add(skyPresetCardRow("cyber_void", "Monochrome Void", "High-contrast obsidian sky dome with crisp cyan stars"));
             rows.add(skyPresetCardRow("vanilla_plus", "Vanilla+", "Enhanced clean Minecraft sky with diamond stars & subtle shooting stars"));
         }
         return renderScrollableRows(g, rows, cx, listTop, cw - 10, (cy + ch) - listTop, cw, mx, my, click, accent, accentFg, menuRad);
@@ -2724,6 +2725,7 @@ public class SharedModMenu {
                 rows.add(boolRow("Smart Particle Frustum Cull", "Skip spawning invisible clutter particles behind camera", "perf_cull_particles", true));
             }
             rows.add(accordionRow("set_anim", "ANIMATIONS & AUDIO"));
+            if (!foldedAccordions.contains("set_anim")) rows.add(uiAnimPreviewRow());
             if (!foldedAccordions.contains("set_anim")) {
                 rows.add(boolRow("UI Animations", "Master toggle for all menu, transition & HUD animations", "ui_animations", true));
                 rows.add(cycleRow("Animation Preset", "Minimal (fast performance) vs Smooth (spring, pill, card expand & morph)", "ui_anim_preset", SharedAnimationEngine.ANIM_PRESETS));
@@ -2882,6 +2884,7 @@ rows.add(boolRow("Clean Sans-Serif Font", "Smooth crisp non-Minecrafty font", "u
     private void buildFovRows(List<SettingRow> rows) { rows.add(boolRow("Dynamic FOV", "Shift FOV on sprint/bow", "cam_fov_dynamic", true)); rows.add(sliderRow("FOV Effect Intensity", "0.0x static to 1.5x", "cam_fov_factor", 0.0, 1.5, 0.05, false)); rows.add(boolRow("Sprint FOV Shift", "Zoom out when sprinting", "cam_fov_sprint", true)); rows.add(boolRow("Bow Drawing FOV Zoom", "Zoom in when drawing bow", "cam_fov_bow", true)); }
     private void buildHurtCamRows(List<SettingRow> rows) { rows.add(boolRow("No Hurt Cam", "Disable damage screen shake", "pvp_no_hurtcam", false)); rows.add(sliderRow("Hurt Cam Shake Strength", "0% none to 100% vanilla", "pvp_hurtcam_factor", 0.0, 1.0, 0.05, false)); }
     private void buildViewBobbingRows(List<SettingRow> rows) {
+        rows.add(viewBobbingPreviewRow());
         rows.add(boolRow("Enable Minimal View Bobbing", "Customize camera screen shake & held-item bobbing separately", "vis_min_bobbing", false));
         rows.add(sliderRow("Camera Bobbing %", "World screen bobbing (0% = zero shake, 100% = vanilla)", "vis_bob_camera", 0.0, 1.0, 0.05, false));
         rows.add(sliderRow("Hand / Item Bobbing %", "First-person hand sway (0% = static, 50% = subtle)", "vis_bob_hand", 0.0, 1.0, 0.05, false));
@@ -2891,6 +2894,7 @@ rows.add(boolRow("Clean Sans-Serif Font", "Smooth crisp non-Minecrafty font", "u
     }
     private void buildLowFireRows(List<SettingRow> rows) { rows.add(lowFirePreviewRow()); rows.add(boolRow("Low Fire Overlay", "Lower first-person flame overlay", "pvp_low_fire", true)); rows.add(boolRow("Override Resource Pack", "Apply Low Fire even if a resource pack modifies fire", "pvp_low_fire_override_rp", true)); rows.add(sliderRow("Fire Vertical Offset", "Shift flame downward", "fire_offset", -0.70, 0.0, 0.02, false)); }
         private void buildTotemRows(List<SettingRow> rows) {
+        rows.add(totemPreviewRow());
         rows.add(accordionRow("tot_hand", "IN-HAND TOTEM"));
         if (!foldedAccordions.contains("tot_hand")) {
             rows.add(boolRow("Small Totem in Hand", "Shrink Totem of Undying in first-person hand", "pvp_small_totem", false));
@@ -2920,23 +2924,24 @@ rows.add(boolRow("Clean Sans-Serif Font", "Smooth crisp non-Minecrafty font", "u
     }
 
     private void buildHitKillFxRows(List<SettingRow> rows) {
-        rows.add(accordionRow("hk_kill", "KILL EFFECTS & KILL SOUNDS"));
+        rows.add(killEffectPreviewRow());
+        rows.add(accordionRow("hk_kill", "ELIMINATION EFFECTS & AUDIO"));
         if (!foldedAccordions.contains("hk_kill")) {
-            rows.add(cycleRow("Kill Effect Style", "Lightning, Sculk Sonic Boom, Blood Shatter, Nova Blast, Void Implosion, Inferno, Frost, or Supernova", "pvp_kill_effect", KILL_EFFECT_TYPES));
+            rows.add(cycleRow("Elimination Effect", "3D shockwave, particle & lighting burst on elimination", "pvp_kill_effect", KILL_EFFECT_TYPES));
             rows.add(sliderRow("Kill Effect Intensity", "Scale size, particle count & shockwaves (0.50x - 2.50x)", "pvp_kill_effect_intensity", 0.50, 2.50, 0.10, false));
             rows.add(boolRow("Kill Screen Edge Flash", "Flash screen borders in effect color on kill", "pvp_kill_flash", true));
             rows.add(boolRow("Kill Sound Effect", "Play a sound chime when you eliminate a target", "pvp_kill_sound", false));
             rows.add(cycleRow("Kill Sound Type", "Ding, Orb, Level Up, Anvil, Bell, or Amethyst", "pvp_kill_sound_type", KILL_SOUND_TYPES));
             rows.add(sliderRow("Kill Sound Volume", "Volume of kill sound effect (10% - 100%)", "pvp_kill_sound_vol", 0.10, 1.00, 0.05, false));
-            rows.add(actionRow("Test Kill Effect & Sound", "Preview kill particles & kill sound", "test_kill_fx"));
+            rows.add(actionRow("Replay Elimination Preview", "Trigger animation & audio preview", "test_kill_fx"));
         }
-        rows.add(accordionRow("hk_hit", "MELEE HIT SOUNDS"));
+        rows.add(accordionRow("hk_hit", "COMBAT HIT AUDIO"));
         if (!foldedAccordions.contains("hk_hit")) {
             rows.add(boolRow("Custom Hit Sound", "Play a custom sound on every melee hit", "pvp_hit_sound", false));
             rows.add(cycleRow("Hit Sound Type", "Orb, Anvil, Bell, Amethyst, or Click", "pvp_hit_sound_type", HIT_SOUND_TYPES));
             rows.add(boolRow("Combo Pitch Scaling", "Increase pitch with consecutive hits & criticals", "pvp_hit_sound_pitch_combo", true));
             rows.add(sliderRow("Hit Sound Volume", "Volume of melee hit sound (10% - 100%)", "pvp_hit_sound_vol", 0.10, 1.00, 0.05, false));
-            rows.add(actionRow("Test Hit Sound", "Preview the active melee hit sound", "test_hit_sound"));
+            rows.add(actionRow("Preview Hit Sound", "Play the selected melee hit sound", "test_hit_sound"));
         }
     }
 
@@ -2949,7 +2954,8 @@ rows.add(boolRow("Clean Sans-Serif Font", "Smooth crisp non-Minecrafty font", "u
         rows.add(accordionRow("vm_off", "OFF-HAND POSITION"));
         if (!foldedAccordions.contains("vm_off")) { rows.add(sliderRow("Off-Hand X", "Left/Right (-0.50 to 0.50)", "vm_off_x", -0.50, 0.50, 0.02, false)); rows.add(sliderRow("Off-Hand Y", "Down/Up (-0.50 to 0.50)", "vm_off_y", -0.50, 0.50, 0.02, false)); rows.add(sliderRow("Off-Hand Z", "Forward/Back (-0.50 to 0.50)", "vm_off_z", -0.50, 0.50, 0.02, false)); rows.add(sliderRow("Off-Hand Scale", "Individual off-hand scale (0.25x - 1.80x)", "vm_off_scale", 0.25, 1.80, 0.05, false)); }
     }
-    private void buildHitColorRows(List<SettingRow> rows) { rows.add(boolRow("Enable Hit Colorizer", "Replace vanilla red damage flash", "pvp_hit_color", false)); rows.add(boolRow("Chroma RGB Hit Flash", "Cycle rainbow colors on damage", "pvp_hit_color_chroma", false)); rows.add(sliderRow("Tint Intensity", "Blend strength (10% - 100%)", "pvp_hit_color_alpha", 0.10, 1.00, 0.05, false)); rows.add(colorRow("Hit Flash Color", "opt:pvp_hit_color_hex")); }
+    private void buildHitColorRows(List<SettingRow> rows) {
+        rows.add(hitColorPreviewRow()); rows.add(boolRow("Enable Hit Colorizer", "Replace vanilla red damage flash", "pvp_hit_color", false)); rows.add(boolRow("Chroma RGB Hit Flash", "Cycle rainbow colors on damage", "pvp_hit_color_chroma", false)); rows.add(sliderRow("Tint Intensity", "Blend strength (10% - 100%)", "pvp_hit_color_alpha", 0.10, 1.00, 0.05, false)); rows.add(colorRow("Hit Flash Color", "opt:pvp_hit_color_hex")); }
     private void buildHitboxRows(List<SettingRow> rows) {
         rows.add(hitboxPreviewRow()); rows.add(accordionRow("hb_style", "STYLE & COLOR"));
         if (!foldedAccordions.contains("hb_style")) { rows.add(boolRow("Enable Custom Hitboxes", "Render customized 3D entity hitboxes", "hb_enabled", false)); rows.add(boolRow("Only When F3+B Active", "Show custom hitboxes only when vanilla F3+B is on", "hb_only_f3b", false)); rows.add(boolRow("Chroma RGB Hitboxes", "Rainbow animated hitbox outlines", "hb_chroma", false)); rows.add(colorRow("Hitbox Color", "opt:hb_color")); rows.add(sliderRow("Line Width", "Stroke thickness (1.0 - 4.0)", "hb_line_width", 1.0, 4.0, 0.5, false)); rows.add(sliderRow("Fill Opacity", "Translucent inner box fill (0% - 50%)", "hb_fill_alpha", 0.0, 0.50, 0.02, false)); }
@@ -2957,6 +2963,7 @@ rows.add(boolRow("Clean Sans-Serif Font", "Smooth crisp non-Minecrafty font", "u
         if (!foldedAccordions.contains("hb_targets")) { rows.add(boolRow("Show Eye-Height Line", "Red eye-level bounding ring", "hb_eye_line", true)); rows.add(boolRow("Show Look Vector", "Blue facing sightline", "hb_look_vec", true)); rows.add(boolRow("Players", "Show on other players", "hb_players", true)); rows.add(boolRow("Mobs / Living", "Show on mobs & animals", "hb_mobs", true)); rows.add(boolRow("Projectiles", "Show on arrows, pearls & fireballs", "hb_projectiles", true)); rows.add(boolRow("Dropped Items", "Show on item drops", "hb_items", false)); rows.add(boolRow("Hide Self (3rd Person)", "Hide your own hitbox", "hb_hide_self", true)); }
     }
     private void buildBlockOutlineRows(List<SettingRow> rows) {
+        rows.add(blockOutlinePreviewRow());
         rows.add(boolRow("Enable Block Outline", "Custom wireframe & translucent fill on targeted block", "bo_enabled", false));
         rows.add(boolRow("Hide Vanilla Wireframe", "Disable default black outline when enabled", "bo_hide_vanilla", true));
         rows.add(boolRow("Exact VoxelShape Fit", "Outline stairs, slabs, fences & chests accurately instead of a full cube", "bo_exact_shape", true));
@@ -3098,6 +3105,7 @@ rows.add(boolRow("Clean Sans-Serif Font", "Smooth crisp non-Minecrafty font", "u
     }
 
     private void buildAmbientFxRows(List<SettingRow> rows) {
+        rows.add(ambientPreviewRow());
         rows.add(ambientTabsRow());
         if ("clouds".equals(ambientSubTab)) {
             buildCloudsRows(rows);
@@ -3257,6 +3265,400 @@ rows.add(boolRow("Clean Sans-Serif Font", "Smooth crisp non-Minecrafty font", "u
             }
         };
     }
+    private SettingRow killEffectPreviewRow() {
+        return new SettingRow() {
+            @Override public int height() { return 104; }
+            @Override public boolean renderOrHandle(UiBridge.UiDraw g, int x, int y, int w, int mx, int my, boolean click, int accent, int accentFg, int menuRad) {
+                int px = x + 12, py = y + 22, pw = w - 24, ph = 74;
+                if (drawBtn(g, "kfx_replay", x + w - 76, y + 4, 64, 15, 4, "Replay", accent, accentFg, true, mx, my, click)) {
+                    killPrevTriggerMs = System.currentTimeMillis();
+                    if (uiHostBridge != null) uiHostBridge.playKillFxPreview();
+                    return true;
+                }
+                if (click) {
+                    if (mx >= px && mx <= px + pw && my >= py && my <= py + ph) {
+                        g.playClickSound();
+                        killPrevTriggerMs = System.currentTimeMillis();
+                        return true;
+                    }
+                    return false;
+                }
+
+                ClientConfig cfg = ClientConfig.get();
+                String kfx = cfg.getString("pvp_kill_effect", "none").toLowerCase();
+                float inten = (float) Math.max(0.5, Math.min(2.5, cfg.getDouble("pvp_kill_effect_intensity", 1.5)));
+                boolean doFlash = cfg.getBool("pvp_kill_flash", true);
+                long cycleMs = 1500L;
+                long elapsed = (System.currentTimeMillis() - killPrevTriggerMs) % cycleMs;
+                float t = elapsed / (float) cycleMs;
+
+                g.drawGlassCard(x, y, w, 104, menuRad, 0xFF14141B, ClientState.UI_BORDER);
+                g.text("LIVE PREVIEW: " + formatDropdownLabel(kfx).toUpperCase(), x + 12, y + 7, ClientState.UI_TEXT_MUTED, false);
+
+                g.enableScissor(px, py, px + pw, py + ph);
+                try {
+                    g.drawRoundedRect(px, py, pw, ph, 6, 0xFF0A0C12);
+                    g.fill(px, py + ph - 14, px + pw, py + ph, 0xFF121622);
+                    int cx = px + pw / 2, gy = py + ph - 14;
+
+                    // Target silhouette collapsing on t=0.1
+                    float tgtAlpha = Math.max(0.0F, 1.0F - Math.min(1.0F, t * 5.0F));
+                    if (tgtAlpha > 0.03F) {
+                        int tc = ClientState.scaleAlpha(0xFFA1A1AA, tgtAlpha);
+                        g.drawRoundedRect(cx - 5, gy - 26, 10, 10, 2, tc);
+                        g.drawRoundedRect(cx - 6, gy - 15, 12, 14, 2, tc);
+                    }
+
+                    if (!"none".equals(kfx)) {
+                        float et = Math.min(1.0F, t * 1.25F);
+                        float fade = 1.0F - et;
+                        int effCol = "lightning".equals(kfx) ? 0xFF38BDF8
+                            : ("sculk".equals(kfx) ? 0xFF06B6D4
+                            : ("blood".equals(kfx) ? 0xFFEF4444
+                            : ("explosion".equals(kfx) ? 0xFFF97316
+                            : ("void_implosion".equals(kfx) ? 0xFFA855F7
+                            : ("inferno".equals(kfx) ? 0xFFFB923C
+                            : ("frost_shatter".equals(kfx) ? 0xFF7DD3FC : 0xFFFACC15))))));
+
+                        if ("lightning".equals(kfx)) {
+                            int lx = cx, ly = py;
+                            for (int s = 0; s < 6; s++) {
+                                int nx = cx + ((s == 5) ? 0 : (((s * 37) % 15) - 7));
+                                int ny = py + ((s + 1) * (gy - py)) / 6;
+                                g.drawLine(lx, ly, nx, ny, Math.max(2, Math.round(3 * inten)), ClientState.scaleAlpha(0xFF38BDF8, fade * 0.55));
+                                g.drawLine(lx, ly, nx, ny, 1, ClientState.scaleAlpha(0xFFFFFFFF, fade));
+                                lx = nx; ly = ny;
+                            }
+                            g.drawCircle(cx, gy, Math.round((8 + et * 32) * Math.min(1.4F, inten)), 2, ClientState.scaleAlpha(0xFF38BDF8, fade));
+                            for (int i = 0; i < 12; i++) {
+                                double a = (i / 12.0) * Math.PI * 2.0;
+                                int sx = cx + (int) Math.round(Math.cos(a) * et * 28 * inten);
+                                int sy = gy - 8 + (int) Math.round(Math.sin(a) * et * 18 * inten - et * 10);
+                                g.fill(sx, sy, sx + 2, sy + 2, ClientState.scaleAlpha(0xFFBAE6FD, fade));
+                            }
+                        } else if ("sculk".equals(kfx)) {
+                            for (int r = 0; r < 3; r++) {
+                                float rt = Math.max(0.0F, et - r * 0.14F);
+                                if (rt > 0.0F) g.drawCircle(cx, gy - r * 4, Math.round((6 + rt * 34) * Math.min(1.4F, inten)), 2, ClientState.scaleAlpha(r == 1 ? 0xFFFFFFFF : 0xFF22D3EE, fade));
+                            }
+                            int pw0 = Math.max(2, Math.round(8 * fade * inten));
+                            g.fill(cx - pw0 / 2, Math.max(py, gy - Math.round((16 + et * 42) * inten)), cx + pw0 / 2, gy, ClientState.scaleAlpha(0xFF06B6D4, fade * 0.65));
+                        } else if ("blood".equals(kfx)) {
+                            g.drawCircle(cx, gy, Math.round((6 + et * 28) * Math.min(1.4F, inten)), 2, ClientState.scaleAlpha(0xFFEF4444, fade));
+                            for (int k = 0; k < 16; k++) {
+                                double a = (k / 16.0) * Math.PI * 2.0;
+                                double sp = (18 + (k % 3) * 10) * inten;
+                                int sx = cx + (int) Math.round(Math.cos(a) * et * sp);
+                                int sy = Math.min(gy, gy - 12 - (int) Math.round((24 * inten * et) - 34 * et * et));
+                                g.drawRoundedRect(sx - 1, sy - 1, 3, 3, 1, ClientState.scaleAlpha(k % 2 == 0 ? 0xFFEF4444 : 0xFF991B1B, fade));
+                            }
+                        } else if ("explosion".equals(kfx)) {
+                            g.drawGlowOrb(cx, gy - 12, (10 + et * 22) * Math.min(1.4F, inten), 0xFFF97316, fade * 0.85F);
+                            g.drawCircle(cx, gy - 4, Math.round((6 + et * 36) * Math.min(1.4F, inten)), 2, ClientState.scaleAlpha(0xFFFEF08A, fade));
+                            for (int k = 0; k < 18; k++) {
+                                double a = (k / 18.0) * Math.PI * 2.0;
+                                int sx = cx + (int) Math.round(Math.cos(a) * et * 34 * inten);
+                                int sy = gy - 10 + (int) Math.round(Math.sin(a) * et * 24 * inten);
+                                g.fill(sx - 1, sy - 1, sx + 2, sy + 2, ClientState.scaleAlpha(k % 2 == 0 ? 0xFFFB923C : 0xFFFACC15, fade));
+                            }
+                        } else if ("void_implosion".equals(kfx)) {
+                            float vr = et < 0.45F ? (28.0F * (1.0F - et / 0.45F)) : ((et - 0.45F) * 58.0F);
+                            g.drawCircle(cx, gy - 16, Math.max(3, Math.round(vr * Math.min(1.3F, inten))), 2, ClientState.scaleAlpha(0xFFA855F7, fade));
+                            for (int k = 0; k < 12; k++) {
+                                double ang = (k / 12.0) * Math.PI * 2.0 + et * 10.0;
+                                int sx = cx + (int) Math.round(Math.cos(ang) * vr);
+                                int sy = gy - 16 + (int) Math.round(Math.sin(ang) * vr * 0.55);
+                                g.fill(sx - 1, sy - 1, sx + 2, sy + 2, ClientState.scaleAlpha(k % 2 == 0 ? 0xFFD946EF : 0xFF7C3AED, fade));
+                            }
+                        } else if ("inferno".equals(kfx)) {
+                            g.drawCircle(cx, gy, Math.round((6 + et * 26) * Math.min(1.4F, inten)), 2, ClientState.scaleAlpha(0xFFEA580C, fade));
+                            for (int h = 0; h < 10; h++) {
+                                double ang = et * 12.0 + h * 0.7;
+                                int sx = cx + (int) Math.round(Math.cos(ang) * (6 + h * 1.4) * Math.min(1.3F, inten));
+                                int sy = gy - 4 - Math.round((h * 5 + et * 16) * Math.min(1.3F, inten));
+                                g.drawRoundedRect(sx - 2, sy - 2, 4, 4, 1, ClientState.scaleAlpha(h % 2 == 0 ? 0xFFF97316 : 0xFFFACC15, fade));
+                            }
+                        } else if ("frost_shatter".equals(kfx)) {
+                            g.drawCircle(cx, gy, Math.round((6 + et * 30) * Math.min(1.4F, inten)), 2, ClientState.scaleAlpha(0xFF7DD3FC, fade));
+                            for (int k = 0; k < 8; k++) {
+                                double a = (k / 8.0) * Math.PI * 2.0;
+                                int tx = cx + (int) Math.round(Math.cos(a) * (10 + et * 22) * Math.min(1.3F, inten));
+                                int ty = gy - Math.round((24 - et * 8) * Math.min(1.3F, inten));
+                                g.drawLine(cx, gy, tx, ty, 2, ClientState.scaleAlpha(0xFFBAE6FD, fade));
+                            }
+                        } else {
+                            g.drawCircle(cx, gy - 10, Math.round((6 + et * 34) * Math.min(1.4F, inten)), 2, ClientState.scaleAlpha(0xFFFACC15, fade));
+                            for (int k = 0; k < 20; k++) {
+                                double a = (k / 20.0) * Math.PI * 2.0;
+                                int sx = cx + (int) Math.round(Math.cos(a) * et * 34 * inten);
+                                int sy = gy - 12 + (int) Math.round(Math.sin(a) * et * 24 * inten - et * 8);
+                                g.fill(sx - 1, sy - 1, sx + 1, sy + 1, ClientState.scaleAlpha(k % 2 == 0 ? 0xFFFACC15 : 0xFF38BDF8, fade));
+                            }
+                        }
+
+                        if (doFlash && t < 0.25F) {
+                            float fa = 1.0F - (t / 0.25F);
+                            g.drawBorder(px, py, pw, ph, ClientState.scaleAlpha(effCol, fa * 0.85));
+                            g.drawBorder(px + 1, py + 1, pw - 2, ph - 2, ClientState.scaleAlpha(effCol, fa * 0.45));
+                        }
+                    }
+                    g.drawBorder(px, py, pw, ph, ClientState.UI_BORDER);
+                } finally {
+                    g.disableScissor();
+                }
+                return false;
+            }
+        };
+    }
+
+    private SettingRow totemPreviewRow() {
+        return new SettingRow() {
+            @Override public int height() { return 96; }
+            @Override public boolean renderOrHandle(UiBridge.UiDraw g, int x, int y, int w, int mx, int my, boolean click, int accent, int accentFg, int menuRad) {
+                if (click) return false;
+                ClientConfig cfg = ClientConfig.get();
+                boolean sm = cfg.getBool("pvp_small_totem", false);
+                double tScale = sm ? cfg.getDouble("pvp_small_totem_scale", 0.60) : 1.0;
+                double tY = sm ? cfg.getDouble("pvp_small_totem_y", -0.12) : 0.0;
+                boolean hidePart = cfg.getBool("pvp_totem_part_hide", false);
+                double pScale = cfg.getDouble("pvp_totem_part_scale", 1.0);
+                double pAmt = cfg.getDouble("pvp_totem_part_amount", 1.0);
+
+                g.drawGlassCard(x, y, w, 96, menuRad, 0xFF14141B, ClientState.UI_BORDER);
+                g.text("LIVE PREVIEW: IN-HAND TOTEM & POP PARTICLES", x + 12, y + 7, ClientState.UI_TEXT_MUTED, false);
+                int px = x + 12, py = y + 20, pw = w - 24, ph = 68;
+                g.enableScissor(px, py, px + pw, py + ph);
+                try {
+                    g.drawRoundedRect(px, py, pw, ph, 6, 0xFF0A0C12);
+                    int hw = (pw - 8) / 2;
+                    // Left: In-hand Totem scale & Y offset
+                    int tsz = Math.max(10, (int) Math.round(28 * tScale));
+                    int tx = px + hw / 2 - tsz / 2;
+                    int ty = py + ph - tsz - 6 - (int) Math.round(tY * 38.0);
+                    g.drawGlassCard(tx, ty, tsz, tsz, 3, 0xFFFACC15, 0xFFCA8A04);
+                    g.fill(tx + tsz / 4, ty + tsz / 4, tx + (tsz * 3) / 4, ty + (tsz * 3) / 4, 0xFF10B981);
+                    g.text("Hand: " + Math.round(tScale * 100) + "%", px + 8, py + 8, ClientState.UI_TEXT_DIM, false);
+
+                    // Right: Pop particle burst
+                    int pcx = px + hw + 8 + hw / 2, pcy = py + ph / 2;
+                    g.fill(px + hw + 4, py + 8, px + hw + 5, py + ph - 8, 0x22FFFFFF);
+                    if (hidePart) {
+                        g.text("Particles Hidden", pcx - g.textWidth("Particles Hidden") / 2, pcy - 4, ClientState.UI_TEXT_DIM, false);
+                    } else {
+                        float t = (System.currentTimeMillis() % 1300L) / 1300.0F;
+                        float fade = 1.0F - t;
+                        int count = Math.max(2, Math.min(26, (int) Math.round(24 * pAmt)));
+                        int pSz = Math.max(2, (int) Math.round(4 * pScale));
+                        for (int i = 0; i < count; i++) {
+                            double a = (i / (double) count) * Math.PI * 2.0 + i * 0.3;
+                            int bx = pcx + (int) Math.round(Math.cos(a) * t * 34);
+                            int by = pcy + (int) Math.round(Math.sin(a) * t * 22 + t * t * 10);
+                            int col = (i % 2 == 0) ? 0xFF22C55E : 0xFFFACC15;
+                            g.fill(bx, by, bx + pSz, by + pSz, ClientState.scaleAlpha(col, fade));
+                        }
+                    }
+                    g.drawBorder(px, py, pw, ph, ClientState.UI_BORDER);
+                } finally {
+                    g.disableScissor();
+                }
+                return false;
+            }
+        };
+    }
+
+    private SettingRow hitColorPreviewRow() {
+        return new SettingRow() {
+            @Override public int height() { return 90; }
+            @Override public boolean renderOrHandle(UiBridge.UiDraw g, int x, int y, int w, int mx, int my, boolean click, int accent, int accentFg, int menuRad) {
+                if (click) return false;
+                ClientConfig cfg = ClientConfig.get();
+                boolean en = cfg.getBool("pvp_hit_color", false);
+                boolean ch = cfg.getBool("pvp_hit_color_chroma", false);
+                float alpha = (float) Math.max(0.05, Math.min(1.0, cfg.getDouble("pvp_hit_color_alpha", 0.55)));
+                int tint = ch ? ClientState.getChromaColor(2.0, 0.85, 45.0, 0.5, 0.5)
+                    : ClientState.parseHexColor(cfg.getString("pvp_hit_color_hex", "#22d3ee"), 0xFF22D3EE);
+                float t = (System.currentTimeMillis() % 1100L) / 1100.0F;
+                boolean hitFlash = t < 0.45F;
+                int activeCol = en ? tint : 0xFFEF4444;
+                float flashStrength = hitFlash ? (1.0F - t / 0.45F) * alpha : 0.0F;
+
+                g.drawGlassCard(x, y, w, 90, menuRad, 0xFF14141B, ClientState.UI_BORDER);
+                g.text("LIVE PREVIEW: DAMAGE TINT" + (en ? (ch ? " (CHROMA)" : "") : " (VANILLA RED)"), x + 12, y + 7, ClientState.UI_TEXT_MUTED, false);
+                int px = x + 12, py = y + 20, pw = w - 24, ph = 62;
+                g.drawRoundedRect(px, py, pw, ph, 6, 0xFF0A0C12);
+                int cx = px + pw / 2, cy = py + 12;
+                int headCol = ClientState.lerpColor(0xFFD9A679, activeCol, flashStrength);
+                int bodyCol = ClientState.lerpColor(0xFF00A8A8, activeCol, flashStrength);
+                int legCol = ClientState.lerpColor(0xFF3A4499, activeCol, flashStrength);
+                g.drawRoundedRect(cx - 7, cy, 14, 14, 2, headCol);
+                g.drawRoundedRect(cx - 8, cy + 15, 16, 18, 2, bodyCol);
+                g.drawRoundedRect(cx - 8, cy + 34, 7, 13, 1, legCol);
+                g.drawRoundedRect(cx + 1, cy + 34, 7, 13, 1, legCol);
+                g.drawBorder(px, py, pw, ph, ClientState.UI_BORDER);
+                return false;
+            }
+        };
+    }
+
+    private SettingRow blockOutlinePreviewRow() {
+        return new SettingRow() {
+            @Override public int height() { return 94; }
+            @Override public boolean renderOrHandle(UiBridge.UiDraw g, int x, int y, int w, int mx, int my, boolean click, int accent, int accentFg, int menuRad) {
+                if (click) return false;
+                ClientConfig cfg = ClientConfig.get();
+                boolean en = cfg.getBool("bo_enabled", false);
+                boolean ch = cfg.getBool("bo_chroma", false);
+                boolean pulse = cfg.getBool("bo_pulse", false);
+                boolean exact = cfg.getBool("bo_exact_shape", true);
+                int lw = Math.max(1, Math.min(4, (int) Math.round(cfg.getDouble("bo_line_width", 2.0))));
+                double fa = cfg.getDouble("bo_fill_alpha", 0.12);
+                int col = !en ? 0xFF000000 : (ch ? ClientState.getChromaColor(1.5, 0.85, 45.0, 0.5, 0.5) : ClientState.parseHexColor(cfg.getString("bo_color", "#22d3ee"), 0xFF22D3EE));
+                if (en && pulse) {
+                    float p = 0.55F + 0.45F * (float) Math.sin(System.currentTimeMillis() / 260.0);
+                    col = ClientState.scaleAlpha(col, 0.55 + 0.45 * p);
+                    fa *= (0.45 + 0.75 * p);
+                }
+
+                g.drawGlassCard(x, y, w, 94, menuRad, 0xFF14141B, ClientState.UI_BORDER);
+                g.text("LIVE PREVIEW: " + (en ? (exact ? "EXACT VOXEL OUTLINE" : "FULL CUBE OUTLINE") : "VANILLA WIREFRAME"), x + 12, y + 7, ClientState.UI_TEXT_MUTED, false);
+                int px = x + 12, py = y + 20, pw = w - 24, ph = 66;
+                g.drawRoundedRect(px, py, pw, ph, 6, 0xFF0A0C12);
+                int bx = px + pw / 2 - 22, by = py + 12, sz = 44, ox = 10, oy = -5;
+                g.fill(bx, by, bx + sz, by + sz, 0xFF52525B);
+                if (exact) g.fill(bx, by, bx + sz / 2, by + sz / 2, 0xFF0A0C12);
+                int fillCol = en ? ClientState.scaleAlpha(col, fa) : 0;
+                if ((fillCol >>> 24) > 2) g.fill(bx, by, bx + sz, by + sz, fillCol);
+                if (exact) {
+                    g.drawLine(bx, by + sz / 2, bx + sz / 2, by + sz / 2, lw, col);
+                    g.drawLine(bx + sz / 2, by, bx + sz / 2, by + sz / 2, lw, col);
+                    g.drawLine(bx + sz / 2, by, bx + sz, by, lw, col);
+                    g.drawLine(bx + sz, by, bx + sz, by + sz, lw, col);
+                    g.drawLine(bx, by + sz / 2, bx, by + sz, lw, col);
+                    g.drawLine(bx, by + sz, bx + sz, by + sz, lw, col);
+                } else {
+                    g.drawRoundedOutline(bx, by, sz, sz, 0, lw, "solid", col, col);
+                    g.drawBorder(bx + ox, by + oy, sz, sz, ClientState.scaleAlpha(col, 0.55));
+                }
+                g.drawBorder(px, py, pw, ph, ClientState.UI_BORDER);
+                return false;
+            }
+        };
+    }
+
+    private SettingRow ambientPreviewRow() {
+        return new SettingRow() {
+            @Override public int height() { return 96; }
+            @Override public boolean renderOrHandle(UiBridge.UiDraw g, int x, int y, int w, int mx, int my, boolean click, int accent, int accentFg, int menuRad) {
+                if (click) return false;
+                ClientConfig cfg = ClientConfig.get();
+                boolean en = cfg.getBool("amb_enabled", true);
+                double inten = cfg.getDouble("amb_intensity", 1.0);
+                double wind = cfg.getDouble("amb_wind_strength", 1.0);
+                double t = System.currentTimeMillis() / 1000.0;
+
+                g.drawGlassCard(x, y, w, 96, menuRad, 0xFF14141B, ClientState.UI_BORDER);
+                g.text("LIVE AMBIENCE PREVIEW" + (en ? "" : " (DISABLED)"), x + 12, y + 7, ClientState.UI_TEXT_MUTED, false);
+                int px = x + 12, py = y + 20, pw = w - 24, ph = 68;
+                g.enableScissor(px, py, px + pw, py + ph);
+                try {
+                    g.fill(px, py, px + pw, py + ph - 14, 0xFF0E172A);
+                    g.fill(px, py + ph - 14, px + pw, py + ph, 0xFF1B3324);
+                    if (en) {
+                        if (cfg.getBool("amb_clouds_enabled", true)) {
+                            double spd = cfg.getDouble("amb_cloud_speed", 1.0);
+                            int cCol = ClientState.scaleAlpha(0xFFE2E8F0, cfg.getDouble("amb_cloud_opacity", 0.78));
+                            for (int c = 0; c < 4; c++) {
+                                int cx = px + (int) (((c * 95 + t * 18 * spd) % (pw + 60)) - 40);
+                                int cy = py + 7 + (c % 2) * 8;
+                                g.drawRoundedRect(cx, cy, 46, 9, 3, cCol);
+                            }
+                        }
+                        if (cfg.getBool("amb_birds", true)) {
+                            for (int b = 0; b < 3; b++) {
+                                int bx = px + (int) (((b * 110 + t * 26) % (pw + 20)) - 10);
+                                int by = py + 18 + b * 6 + (int) Math.round(Math.sin(t * 4.0 + b) * 2.0);
+                                g.drawLine(bx - 4, by - 2, bx, by, 1, 0xFFCBD5E1);
+                                g.drawLine(bx, by, bx + 4, by - 2, 1, 0xFFCBD5E1);
+                            }
+                        }
+                        if (cfg.getBool("amb_leaves", true)) {
+                            int leaves = Math.min(18, Math.max(4, (int) Math.round(8 * cfg.getDouble("amb_leaf_density", 1.2) * inten)));
+                            for (int i = 0; i < leaves; i++) {
+                                double prog = ((t * 0.45 + i * 0.17) % 1.0);
+                                int lx = px + (int) (((i * 47 + prog * 35 * wind + Math.sin(t * 3 + i) * 6) % pw + pw) % pw);
+                                int ly = py + 12 + (int) (prog * (ph - 24));
+                                g.fill(lx, ly, lx + 3, ly + 2, i % 3 == 0 ? 0xFF84CC16 : 0xFF4ADE80);
+                            }
+                        }
+                        if (cfg.getBool("amb_fireflies", true)) {
+                            int ff = Math.min(12, Math.max(3, (int) Math.round(6 * cfg.getDouble("amb_firefly_density", 1.0))));
+                            for (int i = 0; i < ff; i++) {
+                                int fx = px + 18 + ((i * 53 + (int) Math.round(Math.sin(t * 1.6 + i) * 14)) % Math.max(20, pw - 36));
+                                int fy = py + ph - 22 - ((i * 19) % 24) + (int) Math.round(Math.cos(t * 2.2 + i) * 5);
+                                g.drawGlowOrb(fx, fy, 3.0F, 0xFFFEF08A, (float) (0.4 + 0.5 * Math.sin(t * 4.5 + i)));
+                            }
+                        }
+                    }
+                    g.drawBorder(px, py, pw, ph, ClientState.UI_BORDER);
+                } finally {
+                    g.disableScissor();
+                }
+                return false;
+            }
+        };
+    }
+
+    private SettingRow viewBobbingPreviewRow() {
+        return new SettingRow() {
+            @Override public int height() { return 90; }
+            @Override public boolean renderOrHandle(UiBridge.UiDraw g, int x, int y, int w, int mx, int my, boolean click, int accent, int accentFg, int menuRad) {
+                if (click) return false;
+                ClientConfig cfg = ClientConfig.get();
+                boolean en = cfg.getBool("vis_min_bobbing", false);
+                double camPct = en ? cfg.getDouble("vis_bob_camera", 0.0) : 1.0;
+                double handPct = en ? cfg.getDouble("vis_bob_hand", 0.50) : 1.0;
+                double t = System.currentTimeMillis() / 135.0;
+                int camBobY = (int) Math.round(Math.abs(Math.sin(t)) * 8.0 * camPct);
+                int handBobX = (int) Math.round(Math.cos(t) * 8.0 * handPct);
+                int handBobY = (int) Math.round(Math.abs(Math.sin(t)) * 9.0 * handPct);
+
+                g.drawGlassCard(x, y, w, 90, menuRad, 0xFF14141B, ClientState.UI_BORDER);
+                g.text("LIVE BOBBING PREVIEW: CAM " + Math.round(camPct * 100) + "% | HAND " + Math.round(handPct * 100) + "%", x + 12, y + 7, ClientState.UI_TEXT_MUTED, false);
+                int px = x + 12, py = y + 20, pw = w - 24, ph = 62;
+                g.enableScissor(px, py, px + pw, py + ph);
+                try {
+                    g.fill(px, py, px + pw, py + ph / 2 + camBobY, 0xFF1D4ED8);
+                    g.fill(px, py + ph / 2 + camBobY, px + pw, py + ph, 0xFF1E3A2A);
+                    g.fill(px + pw / 2 - 3, py + ph / 2, px + pw / 2 + 4, py + ph / 2 + 1, 0xAAFFFFFF);
+                    g.fill(px + pw / 2, py + ph / 2 - 3, px + pw / 2 + 1, py + ph / 2 + 4, 0xAAFFFFFF);
+                    g.drawGlassCard(px + pw - 34 + handBobX, py + ph - 22 + handBobY, 16, 22, 3, 0xFF22D3EE, 0xFF0891B2);
+                    g.drawBorder(px, py, pw, ph, ClientState.UI_BORDER);
+                } finally {
+                    g.disableScissor();
+                }
+                return false;
+            }
+        };
+    }
+
+    private SettingRow uiAnimPreviewRow() {
+        return new SettingRow() {
+            @Override public int height() { return 54; }
+            @Override public boolean renderOrHandle(UiBridge.UiDraw g, int x, int y, int w, int mx, int my, boolean click, int accent, int accentFg, int menuRad) {
+                if (click) return false;
+                boolean demoOn = ((System.currentTimeMillis() / 1300L) % 2L) == 0L;
+                g.drawGlassCard(x, y, w, 54, menuRad, ClientState.getThemeCardBg(), ClientState.getThemeBorder());
+                g.text("Live Animation Preview", x + 12, y + 10, ClientState.UI_TEXT, false);
+                String desc = SharedAnimationEngine.animsEnabled()
+                    ? (formatDropdownLabel(ClientConfig.get().cachedAnimPreset) + " • " + formatDropdownLabel(ClientConfig.get().cachedToggleAnim) + " (" + String.format("%.1fx", Float.valueOf(SharedAnimationEngine.animSpeed())) + ")")
+                    : "Animations Disabled";
+                g.text(desc, x + 12, y + 24, ClientState.UI_TEXT_DIM, false);
+                toggleCtrl.drawToggleSwitch(g, "anim_demo_sw", x + w - 54, y + 18, 40, 18, demoOn, accent, accentFg, false, 1.0F, frameDt);
+                return false;
+            }
+        };
+    }
+
     private SettingRow hitboxPreviewRow() {
         return new SettingRow() {
             @Override public int height() { return 102; }
@@ -3468,6 +3870,40 @@ rows.add(boolRow("Clean Sans-Serif Font", "Smooth crisp non-Minecrafty font", "u
     }
     private static String formatDropdownLabel(String raw) {
         if (raw == null || raw.isEmpty()) return "";
+        switch (raw.toLowerCase()) {
+            case "none": return "Disabled";
+            case "lightning": return "Arc Discharge";
+            case "sculk": return "Sonic Pulse";
+            case "blood": return "Crimson Burst";
+            case "explosion": return "Blast Wave";
+            case "void_implosion": return "Astral Collapse";
+            case "inferno": return "Ember Vortex";
+            case "frost_shatter": return "Glacial Shatter";
+            case "sparkle": return "Solar Flare";
+            case "ding": return "Sharp Chime";
+            case "orb": return "Crystal Tone";
+            case "levelup": return "Ascending Triad";
+            case "anvil": return "Heavy Strike";
+            case "bell": return "Resonant Bell";
+            case "amethyst": return "Harmonic Chime";
+            case "click": return "Tactile Click";
+            case "shrink": return "Contract";
+            case "expand": return "Expand";
+            case "rise": return "Ascend";
+            case "slide_down": return "Descend";
+            case "realistic": return "Natural";
+            case "warm_gold": return "Amber Dusk";
+            case "cyber_aurora": return "Aurora Teal";
+            case "cotton_candy": return "Pastel Dawn";
+            case "t_shape": return "T-Reticle";
+            case "x_cross": return "Diagonal Cross";
+            case "arrows": return "Chevrons";
+            case "hotbar_slots": return "Hotbar Slots";
+            case "durability_bar": return "Durability Bar";
+            case "vanilla_timer": return "Icon & Timer";
+            case "starburst": return "8-Point Flare";
+            case "mixed": return "Multi-Type";
+        }
         if (raw.contains(" ") || raw.contains(".")) return raw;
         String[] parts = raw.replace('-', '_').split("_");
         StringBuilder sb = new StringBuilder();
@@ -3951,7 +4387,7 @@ rows.add(boolRow("Clean Sans-Serif Font", "Smooth crisp non-Minecrafty font", "u
                     else if ("inv_pre_100".equals(actId)) { ClientConfig.get().setOption("ui_inv_scale_enabled", Boolean.TRUE); ClientConfig.get().setOption("ui_inventory_scale", Double.valueOf(1.00)); }
                     else if ("inv_pre_115".equals(actId)) { ClientConfig.get().setOption("ui_inv_scale_enabled", Boolean.TRUE); ClientConfig.get().setOption("ui_inventory_scale", Double.valueOf(1.15)); }
                     else if ("test_hit_sound".equals(actId)) { if (uiHostBridge != null) uiHostBridge.playHitSoundPreview(); }
-                    else if ("test_kill_fx".equals(actId)) { if (uiHostBridge != null) uiHostBridge.playKillFxPreview(); }
+                    else if ("test_kill_fx".equals(actId)) { killPrevTriggerMs = System.currentTimeMillis(); if (uiHostBridge != null) uiHostBridge.playKillFxPreview(); }
                     else if ("kd_reset".equals(actId)) ClientState.resetKd();
                     else if ("reset_layout".equals(actId)) ClientConfig.get().resetLayout();
                     else if ("reset_title".equals(actId)) { ClientConfig.get().resetTitleLayout(); ClientConfig.get().save(); }
