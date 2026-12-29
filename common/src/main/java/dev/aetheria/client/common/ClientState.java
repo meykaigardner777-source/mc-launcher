@@ -353,6 +353,12 @@ public final class ClientState {
     public static void setThirdPersonDist(float d) { thirdPersonDist = Math.max(2.0f, Math.min(12.0f, d)); }
     public static void triggerLowDurabilityAlert(String text) { lowDurabilityBanner = text; lowDurabilityUntilMs = System.currentTimeMillis() + 3600L; }
     public static String getLowDurabilityBanner() { return System.currentTimeMillis() <= lowDurabilityUntilMs ? lowDurabilityBanner : ""; }
+    private static long killFlashUntilMs = 0L;
+    private static int killFlashRgb = 0x22D3EE;
+    public static void triggerKillFlash(int rgb) { killFlashRgb = rgb & 0x00FFFFFF; killFlashUntilMs = System.currentTimeMillis() + 260L; }
+    public static float getKillFlashAlpha() { long rem = killFlashUntilMs - System.currentTimeMillis(); return rem <= 0L ? 0.0F : Math.min(1.0F, rem / 260.0F); }
+    public static int getKillFlashColor() { return killFlashRgb; }
+
     public static void triggerToast(String text) { toastBanner = text == null ? "" : text; toastUntilMs = System.currentTimeMillis() + 2600L; }
     public static String getToastBanner() { return System.currentTimeMillis() <= toastUntilMs ? toastBanner : ""; }
     public static void beginFreeLookReturn() { freeLookReturning = true; }

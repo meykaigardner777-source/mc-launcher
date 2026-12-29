@@ -30,7 +30,7 @@ public class SharedModMenu {
     ));
 
     private static final Set<String> TWEAK_IDS = new HashSet<String>(Arrays.asList(
-        "ambient_fx", "custom_clouds", "quick_wheel", "nametags", "inv_scale", "block_break", "block_outline", "hitboxes", "hit_color", "totem_mod", "hit_kill_fx", "bossbar_mod",
+        "ambient_fx", "quick_wheel", "nametags", "inv_scale", "block_break", "block_outline", "hitboxes", "hit_color", "totem_mod", "hit_kill_fx", "bossbar_mod",
         "low_fire", "low_shield", "viewmodel", "particles", "world_env", "view_bobbing",
         "hurtcam", "fov_mod", "fullbright", "zoom", "freelook", "crosshair", "chat_mod", "low_hp_vignette"
     ));
@@ -44,7 +44,7 @@ public class SharedModMenu {
         ALL_MODS.add(new ModEntry("quick_wheel", "Menu Wheel", "utility", "Radial quick-action wheel, keybind & 8 customizable slots"));
         ALL_MODS.add(new ModEntry("nametags", "Nametags & Privacy", "visuals", "Clean nametag styling, fake nick, hidden tags & skin hider"));
         ALL_MODS.add(new ModEntry("inv_scale", "Inventory Scale", "utility", "Resize inventory, chest & crafting GUIs (0.60x - 1.40x)"));
-        ALL_MODS.add(new ModEntry("custom_clouds", "3D Clouds", "visuals", "Multi-layered drifting 3D cumulus & cirrus cloud decks"));
+        ALL_MODS.add(new ModEntry("3D Clouds", "visuals", "Multi-layered drifting 3D cumulus & cirrus cloud decks"));
         ALL_MODS.add(new ModEntry("totem_mod", "Totem Tweaks", "pvp", "Small in-hand totem & custom totem pop particles"));
                 ALL_MODS.add(new ModEntry("hit_kill_fx", "Hit & Kill FX", "pvp", "Custom hit sounds, combo pitch, kill particles & kill sounds"));
         ALL_MODS.add(new ModEntry("bossbar_mod", "Bossbar & Actionbar", "visuals", "Hide, scale & reposition vanilla Bossbar and Actionbar"));
@@ -80,7 +80,7 @@ public class SharedModMenu {
     private static final String[] SKY_MOON_PHASES = {"vanilla", "full", "waning", "quarter", "crescent", "new"};
     private static final String[] CLOUD_STYLES = {"realistic", "warm_gold", "cyber_aurora", "cotton_candy"};
     private static final String[] HIT_SOUND_TYPES = {"orb", "anvil", "bell", "amethyst", "click"};
-    private static final String[] KILL_EFFECT_TYPES = {"none", "sculk", "blood", "sparkle", "explosion", "flame", "enchant"};
+    private static final String[] KILL_EFFECT_TYPES = {"none", "lightning", "sculk", "blood", "explosion", "void_implosion", "inferno", "frost_shatter", "sparkle"};
     private static final String[] KILL_SOUND_TYPES = {"ding", "orb", "levelup", "anvil", "bell", "amethyst"};
     private static final String[] WHEEL_ACTIONS = {"fullbright", "quick_wp", "worldmap", "cycle_prof", "light_overlay", "chunk_borders", "meteor", "mod_menu", "hud_editor", "waypoints", "skybox", "clouds", "togglesprint", "freelook", "hitboxes", "block_outline", "none"};
     private static final String[] WP_EDIT_STYLES = {"global", "lunar", "block", "dot", "beacon"};
@@ -661,7 +661,7 @@ public class SharedModMenu {
 
     private boolean renderAetheriaFrame(UiBridge.UiDraw g, int px, int py, int panelW, int panelH, int mx, int my, boolean click, Actions actions, int accent, int accentFg, int menuRad) {
         String[][] modCats = {{"all","All HUDs","all"},{"favorites","Favorites","favorites"},{"pvp","PvP HUDs","cps"},{"visuals","Visual HUDs","fullbright"},{"world","World HUDs","coords"},{"system","System & Perf","fps"},{"server","Server HUDs","ping"}};
-        String[][] fxCats = {{"tweaks","Effects & Tweaks","block_break"},{"ambient_fx","Ambient Effects","particles"},{"skybox","Sky Studio","skybox"}};
+        String[][] fxCats = {{"tweaks","Effects & Tweaks","block_break"},{"skybox","Sky Studio","skybox"}};
         String[][] pers = {{"title_screen","Homescreen","home"},{"pause_screen","Pause Screen","pause"},{"waypoints","Waypoints","waypoints"},{"profiles","HUD Profiles","scoreboard"}};
         String[][] sets = {{"themes","Themes & UI","themes"},{"general","General & Perf","settings"},{"controls","Keybinds","keystrokes"}};
 
@@ -1304,7 +1304,7 @@ public class SharedModMenu {
 
         if (renderInteractiveSkyPreview(g, cx, cy + 34, cw, mx, my, click, accent, accentFg, menuRad)) return true;
 
-        String[][] tabs = {{"presets","Presets"},{"colors","Sky & Fade"},{"stars","Stars & Galaxy"},{"celestial","Sun, Moon & Aurora"},{"image","Image PNG"}};
+        String[][] tabs = {{"presets","Presets"},{"colors","Sky & Fade"},{"stars","Stars, Galaxy & Planets"},{"celestial","Sun, Moon & Aurora"},{"image","Image PNG"}};
         int tabY = cy + 151;
         if (drawAnimatedTabStrip(g, "sky_tabs", tabs, skySubTab, cx, tabY, cw, mx, my, click, accent, menuRad)) return true;
 
@@ -1353,6 +1353,12 @@ public class SharedModMenu {
                 rows.add(cycleRow("Star Color Mode", "White, Realistic Spectral, Custom Color, or Chroma", "sky_star_color_mode", SKY_STAR_COL_MODES));
                 rows.add(colorRow("Custom Star Color", "opt:sky_star_color"));
                 rows.add(sliderRow("Star Rotation Speed", "Celestial sphere spin multiplier (0.0x - 4.0x)", "sky_star_spin_speed", 0.0, 4.0, 0.1, false));
+            }
+            rows.add(accordionRow("sky_planets", "CELESTIAL PLANETS"));
+            if (!foldedAccordions.contains("sky_planets")) {
+                rows.add(boolRow("Show Celestial Planets", "Render high-res ringed gas giants & exoplanets in the sky", "sky_planets_enabled", true));
+                rows.add(sliderRow("Planet Size", "Scale planets across the sky dome (0.5x - 2.5x)", "sky_planet_scale", 0.50, 2.50, 0.05, false));
+                rows.add(sliderRow("Planet Opacity", "Blend intensity of sky planets (20% - 100%)", "sky_planet_alpha", 0.20, 1.00, 0.05, false));
             }
             rows.add(accordionRow("sky_gal", "MILKY WAY GALAXY & SHOOTING STARS"));
             if (!foldedAccordions.contains("sky_gal")) {
@@ -2503,7 +2509,6 @@ public class SharedModMenu {
         else if ("quick_wheel".equals(editingModId)) buildQuickWheelRows(rows);
         else if ("nametags".equals(editingModId)) buildNametagsRows(rows);
         else if ("inv_scale".equals(editingModId)) buildInvScaleRows(rows);
-        else if ("custom_clouds".equals(editingModId)) buildCloudsRows(rows);
         else if ("ambient_fx".equals(editingModId)) buildAmbientFxRows(rows);
         else if ("world_env".equals(editingModId)) buildWorldEnvRows(rows);
         else if ("particles".equals(editingModId)) buildParticlesRows(rows);
@@ -2905,7 +2910,9 @@ rows.add(boolRow("Clean Sans-Serif Font", "Smooth crisp non-Minecrafty font", "u
     private void buildHitKillFxRows(List<SettingRow> rows) {
         rows.add(accordionRow("hk_kill", "KILL EFFECTS & KILL SOUNDS"));
         if (!foldedAccordions.contains("hk_kill")) {
-            rows.add(cycleRow("Kill Particle Effect", "Particle burst spawned when you eliminate a target", "pvp_kill_effect", KILL_EFFECT_TYPES));
+            rows.add(cycleRow("Kill Effect Style", "Lightning, Sculk Sonic Boom, Blood Shatter, Nova Blast, Void Implosion, Inferno, Frost, or Supernova", "pvp_kill_effect", KILL_EFFECT_TYPES));
+            rows.add(sliderRow("Kill Effect Intensity", "Scale size, particle count & shockwaves (0.50x - 2.50x)", "pvp_kill_effect_intensity", 0.50, 2.50, 0.10, false));
+            rows.add(boolRow("Kill Screen Edge Flash", "Flash screen borders in effect color on kill", "pvp_kill_flash", true));
             rows.add(boolRow("Kill Sound Effect", "Play a sound chime when you eliminate a target", "pvp_kill_sound", false));
             rows.add(cycleRow("Kill Sound Type", "Ding, Orb, Level Up, Anvil, Bell, or Amethyst", "pvp_kill_sound_type", KILL_SOUND_TYPES));
             rows.add(sliderRow("Kill Sound Volume", "Volume of kill sound effect (10% - 100%)", "pvp_kill_sound_vol", 0.10, 1.00, 0.05, false));
@@ -3873,6 +3880,8 @@ rows.add(boolRow("Clean Sans-Serif Font", "Smooth crisp non-Minecrafty font", "u
             else if ("sky_rain_dim_override".equals(key)) def = 0.50;
             else if ("sky_chroma_speed".equals(key)) def = 0.80;
             else if ("sky_galaxy_alpha".equals(key)) def = 0.42;
+            else if ("sky_planet_scale".equals(key)) def = 1.15;
+            else if ("sky_planet_alpha".equals(key)) def = 0.92;
             else if ("sky_galaxy_tilt".equals(key)) def = 38.0;
             else if ("sky_shooting_len".equals(key)) def = 1.20;
             else if ("sky_sun_scale".equals(key)) def = 1.15;
@@ -3910,7 +3919,8 @@ rows.add(boolRow("Clean Sans-Serif Font", "Smooth crisp non-Minecrafty font", "u
         if ("pvp_low_shield_x".equals(key)) return cfg.getDouble("pvp_low_shield_x", 0.0);
         if ("pvp_hit_color_alpha".equals(key)) return cfg.getDouble("pvp_hit_color_alpha", 0.55);
         if ("pvp_hit_sound_vol".equals(key)) return cfg.getDouble("pvp_hit_sound_vol", 0.70);
-        if ("pvp_kill_sound_vol".equals(key)) return cfg.getDouble("pvp_kill_sound_vol", 0.85);
+        if ("pvp_kill_sound_vol".equals(key) || "pvp_kill_effect_intensity".equals(key)) return cfg.getDouble("pvp_kill_sound_vol", 0.85);
+        if ("pvp_kill_effect_intensity".equals(key)) return cfg.getDouble("pvp_kill_effect_intensity", 1.50);
         if ("hb_line_width".equals(key)) return cfg.getDouble("hb_line_width", 2.0);
         if ("hb_max_dist".equals(key)) return cfg.getDouble("hb_max_dist", 48.0);
         if ("hb_fill_alpha".equals(key)) return cfg.getDouble("hb_fill_alpha", 0.12);
@@ -4062,7 +4072,6 @@ rows.add(boolRow("Clean Sans-Serif Font", "Smooth crisp non-Minecrafty font", "u
         if ("block_break".equals(id)) return cfg.getBool("bb_enabled", false);
         if ("block_outline".equals(id)) return cfg.getBool("bo_enabled", false);
         if ("skybox".equals(id)) return cfg.getBool("sky_enabled", false);
-        if ("custom_clouds".equals(id)) return cfg.getBool("amb_clouds_enabled", true);
         if ("quick_wheel".equals(id)) return cfg.getBool("wheel_enabled", true);
         if ("nametags".equals(id)) return cfg.getBool("vis_nametags", false) || cfg.getBool("nt_self_custom", false) || cfg.getBool("nt_hide_others", false) || cfg.getBool("nt_nick_others", false) || cfg.getBool("nt_hide_self_skin", false) || cfg.getBool("nt_hide_others_skin", false);
         if ("inv_scale".equals(id)) return cfg.getBool("ui_inv_scale_enabled", true);
@@ -4106,7 +4115,6 @@ rows.add(boolRow("Clean Sans-Serif Font", "Smooth crisp non-Minecrafty font", "u
         else if ("block_break".equals(id)) cfg.setOption("bb_enabled", Boolean.valueOf(!cfg.getBool("bb_enabled", false)));
         else if ("block_outline".equals(id)) cfg.setOption("bo_enabled", Boolean.valueOf(!cfg.getBool("bo_enabled", false)));
         else if ("skybox".equals(id)) cfg.setOption("sky_enabled", Boolean.valueOf(!cfg.getBool("sky_enabled", false)));
-        else if ("custom_clouds".equals(id)) cfg.setOption("amb_clouds_enabled", Boolean.valueOf(!cfg.getBool("amb_clouds_enabled", true)));
         else if ("quick_wheel".equals(id)) cfg.setOption("wheel_enabled", Boolean.valueOf(!cfg.getBool("wheel_enabled", true)));
         else if ("nametags".equals(id)) cfg.setOption("vis_nametags", Boolean.valueOf(!cfg.getBool("vis_nametags", false)));
         else if ("inv_scale".equals(id)) cfg.setOption("ui_inv_scale_enabled", Boolean.valueOf(!cfg.getBool("ui_inv_scale_enabled", true)));

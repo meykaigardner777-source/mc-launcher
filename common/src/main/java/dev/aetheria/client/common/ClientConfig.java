@@ -578,6 +578,9 @@ public class ClientConfig {
         setDefaultOpt("sky_galaxy_col2", "#22d3ee");
         setDefaultOpt("sky_galaxy_alpha", Double.valueOf(0.42));
         setDefaultOpt("sky_galaxy_tilt", Double.valueOf(38.0));
+        setDefaultOpt("sky_planets_enabled", Boolean.TRUE);
+        setDefaultOpt("sky_planet_scale", Double.valueOf(1.15));
+        setDefaultOpt("sky_planet_alpha", Double.valueOf(0.92));
         setDefaultOpt("sky_shooting_stars", Boolean.TRUE);
         setDefaultOpt("sky_shooting_freq", Double.valueOf(1.0));
         setDefaultOpt("sky_shooting_len", Double.valueOf(1.20));
@@ -623,6 +626,8 @@ public class ClientConfig {
         setDefaultOpt("pvp_kill_sound", Boolean.FALSE);
         setDefaultOpt("pvp_kill_sound_type", "ding");
         setDefaultOpt("pvp_kill_sound_vol", Double.valueOf(0.85));
+        setDefaultOpt("pvp_kill_effect_intensity", Double.valueOf(1.50));
+        setDefaultOpt("pvp_kill_flash", Boolean.TRUE);
         setDefaultOpt("boss_hide", Boolean.FALSE);
         setDefaultOpt("boss_scale", Double.valueOf(1.0));
         setDefaultOpt("boss_y_offset", Double.valueOf(0.0));
@@ -663,6 +668,8 @@ public class ClientConfig {
         setDefaultOpt("pvp_kill_sound", Boolean.FALSE);
         setDefaultOpt("pvp_kill_sound_type", "ding");
         setDefaultOpt("pvp_kill_sound_vol", Double.valueOf(0.85));
+        setDefaultOpt("pvp_kill_effect_intensity", Double.valueOf(1.50));
+        setDefaultOpt("pvp_kill_flash", Boolean.TRUE);
         setDefaultOpt("boss_hide", Boolean.FALSE);
         setDefaultOpt("boss_scale", Double.valueOf(1.0));
         setDefaultOpt("boss_y_offset", Double.valueOf(0.0));

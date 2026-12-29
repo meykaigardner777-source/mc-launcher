@@ -154,9 +154,10 @@ public final class AmbientEffectsEngine {
     }
 
     private static double cloudBankDensity(int cx, int cz, int layer) {
-        double n1 = cloudNoise2D(cx * 0.22 + layer * 7.3, cz * 0.22 - layer * 5.1, layer + 11);
-        double n2 = cloudNoise2D(cx * 0.48 - layer * 3.7, cz * 0.48 + layer * 9.4, layer + 53);
-        return n1 * 0.72 + n2 * 0.28;
+        double n1 = cloudNoise2D(cx * 0.18 + layer * 7.3, cz * 0.18 - layer * 5.1, layer + 11);
+        double n2 = cloudNoise2D(cx * 0.38 - layer * 3.7, cz * 0.38 + layer * 9.4, layer + 53);
+        double n3 = cloudNoise2D(cx * 0.76 + layer * 1.9, cz * 0.76 - layer * 2.3, layer + 97);
+        return n1 * 0.62 + n2 * 0.26 + n3 * 0.12;
     }
     private static double prevPlayerX = 0, prevPlayerZ = 0, lastFootX = 0, lastFootZ = 0;
     private static boolean footSideLeft = true, wasInAir = false;
@@ -498,7 +499,7 @@ public final class AmbientEffectsEngine {
                                 tint = path.contains("cherry") ? 0xFFF2B3CE
                                     : (path.contains("spruce") ? 0xFF4F7C51
                                     : (path.contains("birch") ? 0xFF88BB67
-                                    : (path.contains("pale") ? 0xFFD4D4D8 : 0xFF6AB83E)));
+                                    : (path.contains("pale") ? 0xFFD4D4D8 : (path.contains("red_poplar") ? 0xFFDC2626 : (path.contains("orange_poplar") ? 0xFFEA580C : (path.contains("yellow_poplar") ? 0xFFEAB308 : 0xFF6AB83E))))));
                             }
                             mc.particleEngine.add(new AmbientParticles.LeafParticle(
                                 mc.level, bx + RNG.nextDouble(), by - 0.1, bz + RNG.nextDouble(),
@@ -1171,7 +1172,7 @@ public final class AmbientEffectsEngine {
             wr.y += (wr.vy + Math.sin(wr.age * 5.2 + wr.phase) * 0.55) * dt;
             wr.z += wr.vz * dt;
             wr.trail.add(new Vec3(wr.x, wr.y, wr.z));
-            if (wr.trail.size() > 12) wr.trail.remove(0);
+            if (wr.trail.size() > 16) wr.trail.remove(0);
             float t = wr.age / wr.maxAge;
             int baseA = Math.round(85 * (float) Math.sin(t * Math.PI));
             for (int k = 1; k < wr.trail.size(); k++) {

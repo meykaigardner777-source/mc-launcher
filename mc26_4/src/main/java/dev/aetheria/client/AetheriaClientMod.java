@@ -223,32 +223,7 @@ public class AetheriaClientMod implements ClientModInitializer {
                 if (target == null || !target.isAlive() || (target instanceof net.minecraft.world.entity.LivingEntity le && le.isDeadOrDying())) {
                     ClientState.recordKill();
                     ClientState.clearLastAttackedEntity();
-                    if (hasKillPos) {
-                        String kfx = cfg.getString("pvp_kill_effect", "none");
-                        if ("sculk".equals(kfx)) {
-                            for (int i = 0; i < 14; i++) mc.particleEngine.createParticle(ParticleTypes.SCULK_CHARGE_POP, lastKillX, lastKillY, lastKillZ, (Math.random() - 0.5) * 0.28, Math.random() * 0.22, (Math.random() - 0.5) * 0.28);
-                        } else if ("blood".equals(kfx)) {
-                            for (int i = 0; i < 18; i++) mc.particleEngine.createParticle(ParticleTypes.CRIT, lastKillX, lastKillY, lastKillZ, (Math.random() - 0.5) * 0.35, Math.random() * 0.25, (Math.random() - 0.5) * 0.35);
-                        } else if ("sparkle".equals(kfx)) {
-                            for (int i = 0; i < 16; i++) mc.particleEngine.createParticle(ParticleTypes.FIREWORK, lastKillX, lastKillY, lastKillZ, (Math.random() - 0.5) * 0.28, 0.08 + Math.random() * 0.22, (Math.random() - 0.5) * 0.28);
-                        } else if ("explosion".equals(kfx)) {
-                            mc.particleEngine.createParticle(ParticleTypes.EXPLOSION, lastKillX, lastKillY, lastKillZ, 0.0, 0.0, 0.0);
-                        } else if ("flame".equals(kfx)) {
-                            for (int i = 0; i < 20; i++) mc.particleEngine.createParticle(ParticleTypes.FLAME, lastKillX, lastKillY, lastKillZ, (Math.random() - 0.5) * 0.28, 0.05 + Math.random() * 0.20, (Math.random() - 0.5) * 0.28);
-                        } else if ("enchant".equals(kfx)) {
-                            for (int i = 0; i < 22; i++) mc.particleEngine.createParticle(ParticleTypes.ENCHANT, lastKillX, lastKillY + 0.5, lastKillZ, (Math.random() - 0.5) * 1.4, 0.4 + Math.random() * 0.8, (Math.random() - 0.5) * 1.4);
-                        }
-                    }
-                    if (cfg.getBool("pvp_kill_sound", false)) {
-                        String kst = cfg.getString("pvp_kill_sound_type", "ding");
-                        var ksh = switch (kst) {
-                            case "orb" -> McBridge.soundHolder(SoundEvents.EXPERIENCE_ORB_PICKUP);
-                            case "levelup" -> McBridge.soundHolder(SoundEvents.PLAYER_LEVELUP);
-                            case "anvil" -> McBridge.soundHolder(SoundEvents.ANVIL_LAND);
-                            case "bell" -> McBridge.soundHolder(SoundEvents.NOTE_BLOCK_BELL);
-                            case "amethyst" -> McBridge.soundHolder(SoundEvents.AMETHYST_BLOCK_CHIME);
-                            default -> McBridge.soundHolder(SoundEvents.ARROW_HIT_PLAYER);
-                        };
+                    KillEffectsEngine.triggerKill(mc, hasKillPos ? lastKillX : mc.player.getX(), hasKillPos ? lastKillY - 1.0 : mc.player.getY(), hasKillPos ? lastKillZ : mc.player.getZ(), cfg.getBool("pvp_kill_sound", false));;
                         float kvol = (float) Math.max(0.05, Math.min(1.0, cfg.getDouble("pvp_kill_sound_vol", 0.85)));
                         try { mc.getSoundManager().play(SimpleSoundInstance.forUI(ksh, "ding".equals(kst) ? 1.25F : 1.0F, kvol)); } catch (Throwable ignored) {}
                     }

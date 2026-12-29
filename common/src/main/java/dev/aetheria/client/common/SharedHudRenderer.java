@@ -54,6 +54,7 @@ public final class SharedHudRenderer {
         }
 
         renderLowHpVignette(g, d, cfg, sw, sh);
+        renderKillFlashOverlay(g, cfg, sw, sh);
         if (!d.isF1Hidden()) {
             renderWaypointsInWorld(g, d, cfg, sw, sh);
             renderCrosshair(g, d, sw, sh);
@@ -290,6 +291,20 @@ public final class SharedHudRenderer {
         boolean pulse = ((System.currentTimeMillis() / 220L) % 2L) == 0L;
         g.drawGlassCard(x, y, w, 18, 6, 0xD82A0D12, pulse ? 0xFFEF4444 : 0xFFF59E0B);
         g.text(msg, x + 10, y + 5, 0xFFFCA5A5, true);
+    }
+
+    private static void renderKillFlashOverlay(UiBridge.UiDraw g, ClientConfig cfg, int sw, int sh) {
+        if (!cfg.getBool("pvp_kill_flash", true)) return;
+        float kf = ClientState.getKillFlashAlpha();
+        if (kf <= 0.01F) return;
+        int rgb = ClientState.getKillFlashColor();
+        int a1 = Math.max(4, Math.min(145, Math.round(kf * 130.0F)));
+        int a2 = Math.max(2, Math.min(80, Math.round(kf * 65.0F)));
+        int c1 = (a1 << 24) | rgb, c2 = (a2 << 24) | rgb;
+        g.fill(0, 0, sw, 5, c1); g.fill(0, sh - 5, sw, sh, c1);
+        g.fill(0, 5, 5, sh - 5, c1); g.fill(sw - 5, 5, sw, sh - 5, c1);
+        g.fill(5, 5, sw - 5, 11, c2); g.fill(5, sh - 11, sw - 5, sh - 5, c2);
+        g.fill(5, 11, 11, sh - 11, c2); g.fill(sw - 11, 11, sw - 5, sh - 11, c2);
     }
 
     private static void renderLowHpVignette(UiBridge.UiDraw g, UiBridge.HudData d, ClientConfig cfg, int sw, int sh) {
