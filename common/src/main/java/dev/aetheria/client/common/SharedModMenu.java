@@ -80,6 +80,9 @@ public class SharedModMenu {
     private static final String[] SKY_STAR_SHAPES = {"vanilla", "square", "diamond", "cross", "starburst", "circle", "mixed"};
     private static final String[] SKY_STAR_COL_MODES = {"white", "realistic", "custom", "chroma"};
     private static final String[] SKY_MOON_PHASES = {"vanilla", "full", "waning", "quarter", "crescent", "new"};
+    private static final String[] SKY_PLANET_STYLES = {"mc_square", "pixel_art", "minimal"};
+    private static final String[] SKY_GALAXY_STYLES = {"pixel_nebula", "stardust", "void_rift"};
+    private static final String[] SKY_AURORA_STYLES = {"pixel_curtain", "vertical_beams", "horizon_ribbon"};
     private static final String[] CLOUD_STYLES = {"realistic", "warm_gold", "cyber_aurora", "cotton_candy"};
     private static final String[] HIT_SOUND_TYPES = {"orb", "anvil", "bell", "amethyst", "click"};
     private static final String[] KILL_EFFECT_TYPES = {"none", "lightning", "sculk", "blood", "explosion", "void_implosion", "inferno", "frost_shatter", "sparkle"};
@@ -1347,6 +1350,8 @@ private String getCategoryIcon(String id) {
                 rows.add(colorRow("Day Zenith Color", "opt:sky_day_zenith"));
                 rows.add(colorRow("Day Horizon / Fog Color", "opt:sky_day_horizon"));
                 rows.add(sliderRow("Day Sky Brightness", "Scale overall daytime sky intensity (0.2x - 1.6x)", "sky_day_brightness", 0.2, 1.6, 0.05, false));
+                rows.add(boolRow("Minecraft Pixel Sky Style", "Use crisp Minecraft pixel-art stars, planets & clouds", "sky_pixel_style", true));
+                rows.add(boolRow("Stepped Horizon Bands", "Subtle Minecraft layered sky bands near horizon", "sky_horizon_pixel_bands", true));
             }
             rows.add(accordionRow("sky_sun_set", "SUNRISE / SUNSET GLOW & FADING"));
             if (!foldedAccordions.contains("sky_sun_set")) {
@@ -3347,6 +3352,8 @@ rows.add(boolRow("Clean Sans-Serif Font", "Smooth crisp non-Minecrafty font", "u
         rows.add(boolRow("Hide Portal Particles", "Remove portal particle clutter", "part_hide_portal", false));
         rows.add(boolRow("Hide Block Dust", "Remove block-breaking & falling dust particles", "part_hide_dust", false));
         rows.add(boolRow("Hide Firework Particles", "Remove firework rocket trail & burst particles", "part_hide_firework", false));
+        rows.add(boolRow("Remove Blast & Explosion Particles", "Remove explosion, blast, flash, gust & sonic boom particles", "part_hide_explosion", false));
+        rows.add(boolRow("Remove Fire Particles", "Remove flame, fire, soul flame & lava ember particles", "part_hide_fire", false));
     }
     private SettingRow chatTabsRow() {
         return new SettingRow() {
@@ -4062,6 +4069,14 @@ rows.add(boolRow("Clean Sans-Serif Font", "Smooth crisp non-Minecrafty font", "u
             case "vanilla_timer": return "Icon & Timer";
             case "starburst": return "8-Point Flare";
             case "mixed": return "Multi-Type";
+            case "mc_square": return "MC Square";
+            case "pixel_art": return "Pixel Art";
+            case "pixel_nebula": return "Pixel Nebula";
+            case "stardust": return "Stardust";
+            case "void_rift": return "Void Rift";
+            case "pixel_curtain": return "Pixel Curtain";
+            case "vertical_beams": return "Vertical Beams";
+            case "horizon_ribbon": return "Horizon Ribbon";
         }
         if (raw.contains(" ") || raw.contains(".")) return raw;
         String[] parts = raw.replace('-', '_').split("_");
@@ -4645,6 +4660,7 @@ rows.add(boolRow("Clean Sans-Serif Font", "Smooth crisp non-Minecrafty font", "u
             else if ("sky_moon_halo".equals(key)) def = 0.45;
             else if ("sky_aurora_alpha".equals(key)) def = 0.55;
             else if ("sky_aurora_height".equals(key)) def = 0.45;
+            else if ("sky_aurora_waves".equals(key)) def = 1.20;
             else if ("sky_img_alpha".equals(key)) def = 0.85;
             else if ("sky_img_speed".equals(key)) def = 0.25;
             else if ("sky_img_tilt".equals(key)) def = 0.0;
@@ -4845,7 +4861,7 @@ rows.add(boolRow("Clean Sans-Serif Font", "Smooth crisp non-Minecrafty font", "u
         if ("inv_scale".equals(id)) return cfg.getBool("ui_inv_scale_enabled", true);
         if ("ambient_fx".equals(id)) return cfg.getBool("amb_enabled", true);
         if ("world_env".equals(id)) return !"vanilla".equalsIgnoreCase(cfg.getString("vis_time_mode", "vanilla")) || !"vanilla".equalsIgnoreCase(cfg.getString("vis_weather_mode", "vanilla")) || cfg.getBool("vis_no_fog", false) || cfg.getBool("vis_clear_lava_water", false) || cfg.getBool("vis_no_pumpkin", false) || cfg.getBool("vis_no_spyglass", false) || cfg.getBool("vis_no_portal_overlay", false) || cfg.getBool("vis_no_vignette", false);
-        if ("particles".equals(id)) return cfg.getDouble("part_crit_mult", 1.0) > 1.1 || cfg.getBool("part_hide_rain", false) || cfg.getBool("part_hide_portal", false) || cfg.getBool("part_hide_dust", false) || cfg.getBool("part_hide_firework", false);
+        if ("particles".equals(id)) return cfg.getDouble("part_crit_mult", 1.0) > 1.1 || cfg.getBool("part_hide_rain", false) || cfg.getBool("part_hide_portal", false) || cfg.getBool("part_hide_dust", false) || cfg.getBool("part_hide_firework", false) || cfg.getBool("part_hide_explosion", false) || cfg.getBool("part_hide_fire", false);
         if ("chat_mod".equals(id)) return cfg.getBool("chat_coord_picker", true) || cfg.getBool("chat_compact", true) || cfg.getBool("chat_timestamps", false) || cfg.getBool("chat_mention_highlight", true);
         ClientConfig.HudModule m = cfg.hudModules.get(id); return m != null && m.enabled;
     }

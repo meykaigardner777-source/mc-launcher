@@ -41,12 +41,12 @@ public class SkyRendererMixin {
 
     @Inject(method = "renderSunMoonAndStars(Lcom/mojang/renderpearl/api/commands/RenderPass;Lcom/mojang/blaze3d/vertex/PoseStack;FFFLnet/minecraft/world/level/MoonPhase;FF)V", at = @At("HEAD"), require = 0)
     private void aetheria$horizonLayersOverworld(RenderPass renderPass, PoseStack poseStack, float sunAngle, float moonAngle, float starAngle, MoonPhase moonPhase, float starBrightness, float rainBrightness, CallbackInfo ci) {
-        SkyboxEngine.renderHorizonLayers(renderPass, poseStack, false);
+        SkyboxEngine.renderHorizonLayers(renderPass, poseStack, false, starAngle, starBrightness);
     }
 
     @Inject(method = "renderEndSky(Lcom/mojang/renderpearl/api/commands/RenderPass;)V", at = @At("RETURN"), require = 0)
     private void aetheria$horizonAndStarsEnd(RenderPass renderPass, CallbackInfo ci) {
-        SkyboxEngine.renderHorizonLayers(renderPass, null, true);
+        SkyboxEngine.renderHorizonLayers(renderPass, null, true, 0.0F, 1.0F);
     }
 
     @Inject(method = "renderSunriseAndSunset(Lcom/mojang/renderpearl/api/commands/RenderPass;Lcom/mojang/blaze3d/vertex/PoseStack;FLorg/joml/Vector4fc;)V", at = @At("HEAD"), cancellable = true, require = 0)
@@ -117,7 +117,6 @@ public class SkyRendererMixin {
     @Inject(method = "renderStars(Lcom/mojang/renderpearl/api/commands/RenderPass;FLcom/mojang/blaze3d/vertex/PoseStack;)V", at = @At("HEAD"), cancellable = true, require = 0)
     private void aetheria$customStars(RenderPass renderPass, float starBrightness, PoseStack poseStack, CallbackInfo ci) {
         if (SkyboxEngine.shouldOverrideVanillaStars()) {
-            SkyboxEngine.renderCustomSkyLayers(renderPass, poseStack, starBrightness);
             ci.cancel();
         }
     }

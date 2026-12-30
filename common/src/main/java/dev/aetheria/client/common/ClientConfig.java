@@ -486,7 +486,7 @@ public class ClientConfig {
         setDefaultOpt("vis_time_mode", "vanilla"); setDefaultOpt("vis_weather_mode", "vanilla");
         setDefaultOpt("vis_no_fog", Boolean.FALSE); setDefaultOpt("vis_clear_lava_water", Boolean.FALSE);
         setDefaultOpt("vis_no_pumpkin", Boolean.FALSE); setDefaultOpt("vis_no_spyglass", Boolean.FALSE); setDefaultOpt("vis_no_portal_overlay", Boolean.FALSE); setDefaultOpt("vis_no_vignette", Boolean.FALSE);
-        setDefaultOpt("part_crit_mult", Integer.valueOf(1)); setDefaultOpt("part_hide_rain", Boolean.FALSE); setDefaultOpt("part_hide_portal", Boolean.FALSE); setDefaultOpt("part_hide_dust", Boolean.FALSE); setDefaultOpt("part_hide_firework", Boolean.FALSE);
+        setDefaultOpt("part_crit_mult", Integer.valueOf(1)); setDefaultOpt("part_hide_rain", Boolean.FALSE); setDefaultOpt("part_hide_portal", Boolean.FALSE); setDefaultOpt("part_hide_dust", Boolean.FALSE); setDefaultOpt("part_hide_firework", Boolean.FALSE); setDefaultOpt("part_hide_explosion", Boolean.FALSE); setDefaultOpt("part_hide_fire", Boolean.FALSE);
         setDefaultOpt("chat_compact", Boolean.TRUE); setDefaultOpt("chat_timestamps", Boolean.FALSE);
         setDefaultOpt("chat_mention_highlight", Boolean.TRUE); setDefaultOpt("chat_mention_sound", Boolean.TRUE); setDefaultOpt("chat_coord_picker", Boolean.TRUE);
         setDefaultOpt("wp_auto_clear_death", Boolean.FALSE); setDefaultOpt("minimap_slime", Boolean.FALSE); setDefaultOpt("profile_auto_world", Boolean.TRUE);
@@ -530,7 +530,7 @@ public class ClientConfig {
         setDefaultOpt("bo_exact_shape", Boolean.TRUE); setDefaultOpt("bo_pulse", Boolean.FALSE); setDefaultOpt("bo_always_on_top", Boolean.FALSE);
         setDefaultOpt("amb_campfire_sparks", Boolean.TRUE); setDefaultOpt("amb_butterflies", Boolean.TRUE); setDefaultOpt("amb_snow_drifts", Boolean.TRUE);
         setDefaultOpt("amb_twilight_wisps", Boolean.TRUE); setDefaultOpt("amb_storm_fx", Boolean.TRUE);
-        setDefaultOpt("sky_enabled", Boolean.FALSE); setDefaultOpt("sky_preset", "midnight_nebula");
+        setDefaultOpt("sky_enabled", Boolean.FALSE); setDefaultOpt("sky_preset", "midnight_nebula"); setDefaultOpt("sky_pixel_style", Boolean.TRUE); setDefaultOpt("sky_horizon_pixel_bands", Boolean.TRUE); setDefaultOpt("sky_constellations", Boolean.TRUE); setDefaultOpt("sky_planet_style", "mc_square"); setDefaultOpt("sky_galaxy_style", "pixel_nebula"); setDefaultOpt("sky_aurora_style", "pixel_curtain"); setDefaultOpt("sky_aurora_waves", Double.valueOf(1.2));
         setDefaultOpt("sky_day_zenith", "#2563eb"); setDefaultOpt("sky_day_horizon", "#93c5fd"); setDefaultOpt("sky_day_brightness", Double.valueOf(1.0));
         setDefaultOpt("sky_sunset_show", Boolean.TRUE); setDefaultOpt("sky_sunset_color", "#fb923c"); setDefaultOpt("sky_sunset_intensity", Double.valueOf(1.15)); setDefaultOpt("sky_sunset_spread", Double.valueOf(1.10));
         setDefaultOpt("sky_fade_curve", Double.valueOf(1.0)); setDefaultOpt("sky_night_zenith", "#050816"); setDefaultOpt("sky_night_horizon", "#172554"); setDefaultOpt("sky_night_brightness", Double.valueOf(1.0));

@@ -750,7 +750,7 @@ public final class AmbientEffectsEngine {
         // 6. Cached Feature Block Effects + NEW #1 Campfire/Torch Sparks
         if (tickCounter % 3 == 0 && RNG.nextDouble() < Math.min(1.0, 0.78 * intensity)) {
             TextureAtlasSprite wsp = waterSprite(mc);
-            if (cfg.getBool("amb_campfire_sparks", true) && !CACHED_FIRES.isEmpty() && dotSprite(mc) != null) {
+            if (!cfg.getBool("part_hide_fire", false) && cfg.getBool("amb_campfire_sparks", true) && !CACHED_FIRES.isEmpty() && dotSprite(mc) != null) {
                 BlockPos bp = CACHED_FIRES.get(RNG.nextInt(CACHED_FIRES.size()));
                 boolean isSoul = mc.level.getBlockState(bp).getBlock().toString().toLowerCase().contains("soul");
                 int sparkCol = isSoul ? 0xFF22D3EE : (RNG.nextBoolean() ? 0xFFFB923C : 0xFFFACC15);
