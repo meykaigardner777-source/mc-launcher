@@ -80,9 +80,9 @@ public class SharedModMenu {
     private static final String[] SKY_STAR_SHAPES = {"vanilla", "square", "diamond", "cross", "starburst", "circle", "mixed"};
     private static final String[] SKY_STAR_COL_MODES = {"white", "realistic", "custom", "chroma"};
     private static final String[] SKY_MOON_PHASES = {"vanilla", "full", "waning", "quarter", "crescent", "new"};
-    private static final String[] SKY_PLANET_STYLES = {"mc_square", "pixel_art", "minimal"};
-    private static final String[] SKY_GALAXY_STYLES = {"pixel_nebula", "stardust", "void_rift"};
-    private static final String[] SKY_AURORA_STYLES = {"pixel_curtain", "vertical_beams", "horizon_ribbon"};
+    private static final String[] SKY_PLANET_STYLES = {"classic", "mc_square", "minimal"};
+    private static final String[] SKY_GALAXY_STYLES = {"nebula", "stardust", "void_rift"};
+    private static final String[] SKY_AURORA_STYLES = {"curtain", "vertical_beams", "horizon_ribbon"};
     private static final String[] CLOUD_STYLES = {"realistic", "warm_gold", "cyber_aurora", "cotton_candy"};
     private static final String[] HIT_SOUND_TYPES = {"orb", "anvil", "bell", "amethyst", "click"};
     private static final String[] KILL_EFFECT_TYPES = {"none", "lightning", "sculk", "blood", "explosion", "void_implosion", "inferno", "frost_shatter", "sparkle"};
@@ -1351,7 +1351,7 @@ private String getCategoryIcon(String id) {
                 rows.add(colorRow("Day Horizon / Fog Color", "opt:sky_day_horizon"));
                 rows.add(sliderRow("Day Sky Brightness", "Scale overall daytime sky intensity (0.2x - 1.6x)", "sky_day_brightness", 0.2, 1.6, 0.05, false));
                 rows.add(boolRow("Minecraft Pixel Sky Style", "Use crisp Minecraft pixel-art stars, planets & clouds", "sky_pixel_style", true));
-                rows.add(boolRow("Stepped Horizon Bands", "Subtle Minecraft layered sky bands near horizon", "sky_horizon_pixel_bands", true));
+                rows.add(boolRow("Stepped Horizon Bands", "Optional layered pixel sky bands near horizon", "sky_horizon_pixel_bands", false));
             }
             rows.add(accordionRow("sky_sun_set", "SUNRISE / SUNSET GLOW & FADING"));
             if (!foldedAccordions.contains("sky_sun_set")) {
