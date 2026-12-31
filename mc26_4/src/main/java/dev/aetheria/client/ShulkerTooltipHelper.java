@@ -59,8 +59,9 @@ public final class ShulkerTooltipHelper {
             if (!anyCopied) {
                 try {
                     int idx = 0;
-                    for (ItemStack it : container.nonEmptyItems()) {
+                    for (var tmpl : container.nonEmptyItems()) {
                         if (idx >= rawItems.size()) break;
+                        ItemStack it = tmpl.create();
                         if (it != null && !it.isEmpty()) rawItems.set(idx++, it);
                     }
                 } catch (Throwable ignored) {}

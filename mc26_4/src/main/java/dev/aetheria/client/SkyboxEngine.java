@@ -796,9 +796,9 @@ public final class SkyboxEngine {
         double nowSec = System.currentTimeMillis() / 1000.0;
         float spinSpd = (float) Math.max(0.0, Math.min(4.0, cfg.getDouble("sky_star_spin_speed", 1.0)));
         if (isEnd) {
-            starPose.mulPose(new org.joml.Quaternionf().rotateY((float) (nowSec * 0.008 * spinSpd)));
+            starPose.mulPose(new Matrix4f().rotateY((float) (nowSec * 0.008 * spinSpd)));
         } else {
-            starPose.mulPose(new org.joml.Quaternionf().rotateY((float) Math.toRadians(-90.0)).rotateX(starAngle * spinSpd));
+            starPose.mulPose(new Matrix4f().rotateY((float) Math.toRadians(-90.0)).rotateX(starAngle * spinSpd));
         }
         renderCustomSkyLayers(pass, starPose, isEnd ? 1.0F : starBrightness);
 
