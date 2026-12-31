@@ -15,7 +15,9 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.ItemContainerContents;
 import net.minecraft.world.item.component.ItemLore;
 
+import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 import java.util.*;
 
 public final class ShulkerTooltipHelper {
@@ -23,15 +25,59 @@ public final class ShulkerTooltipHelper {
     private static final int ROWS = 3;
     private static final int CELL = 18;
 
+    private static boolean deferredFieldChecked = false;
+    private static Field deferredTooltipField = null;
+    private static Field tooltipStackField = null;
+    private static GuiGraphicsExtractor suppressTarget = null;
+
     private ShulkerTooltipHelper() {}
+
+    public static void clearDeferredTooltip(GuiGraphicsExtractor g) {
+        if (g == null) return;
+        suppressTarget = g;
+        try {
+            if (!deferredFieldChecked) {
+                deferredFieldChecked = true;
+                for (Class<?> c = g.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+                    try {
+                        Field f = c.getDeclaredField("deferredTooltip");
+                        f.setAccessible(true);
+                        deferredTooltipField = f;
+                    } catch (NoSuchFieldException ignored) {}
+                    try {
+                        Field f2 = c.getDeclaredField("tooltipStack");
+                        f2.setAccessible(true);
+                        tooltipStackField = f2;
+                    } catch (NoSuchFieldException ignored) {}
+                    if (deferredTooltipField == null) {
+                        for (Field f : c.getDeclaredFields()) {
+                            if (!Modifier.isStatic(f.getModifiers()) && Runnable.class.isAssignableFrom(f.getType())) {
+                                f.setAccessible(true);
+                                deferredTooltipField = f;
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+            if (deferredTooltipField != null) deferredTooltipField.set(g, null);
+            if (tooltipStackField != null) tooltipStackField.set(g, ItemStack.EMPTY);
+        } catch (Throwable ignored) {}
+    }
+
+    public static boolean consumeSuppressDeferred(GuiGraphicsExtractor g) {
+        if (g != null && g == suppressTarget) {
+            suppressTarget = null;
+            clearDeferredTooltip(g);
+            return true;
+        }
+        return false;
+    }
 
     public static boolean renderIfApplicable(GuiGraphicsExtractor g, Minecraft mc, int sw, int sh, int mouseX, int mouseY, ItemStack stack) {
         return tryRender(g, mc, sw, sh, mouseX, mouseY, stack) == 2;
     }
 
-    /**
-     * @return 0 = not applicable/skipped, 1 = rendered (keep vanilla tooltip), 2 = rendered & suppress vanilla tooltip
-     */
     public static int tryRender(GuiGraphicsExtractor g, Minecraft mc, int sw, int sh, int mouseX, int mouseY, ItemStack stack) {
         if (g == null || mc == null || stack == null || stack.isEmpty()) return 0;
         ClientConfig cfg = ClientConfig.get();
@@ -149,7 +195,6 @@ public final class ShulkerTooltipHelper {
             if (py + ph > sh - 4) py = Math.max(4, sh - ph - 4);
             if (py < 4) py = 4;
 
-            // Stratum 1: Card backdrop + Header
             g.nextStratum();
             u.drawSoftShadow(px, py, pw, ph, 7);
             int bg = ClientState.lerpColor(0xF20B0D14, accent, 0.14F);
@@ -166,7 +211,6 @@ public final class ShulkerTooltipHelper {
             int gx = px + pad;
             int gy = py + pad + hdrH;
 
-            // Stratum 2: Slot frames & 3D/2D item sprites
             g.nextStratum();
             if (isEmpty) {
                 u.text(emptyTxt, gx, gy + 3, 0xFF71717A, false);
@@ -192,7 +236,6 @@ public final class ShulkerTooltipHelper {
                 }
             }
 
-            // Stratum 3: Item counts, durability bars & footer text cleanly above items
             g.nextStratum();
             if (!isEmpty) {
                 if (useGrid) {
@@ -220,7 +263,11 @@ public final class ShulkerTooltipHelper {
             if (footerH > 0) {
                 u.text(footerTxt, gx, gy + bodyH + 2, 0xFF8E8E99, false);
             }
-            return hideVanilla ? 2 : 1;
+            if (hideVanilla) {
+                clearDeferredTooltip(g);
+                return 2;
+            }
+            return 1;
         } finally {
             InventoryScaleHelper.resumeScale(scr, g, pausedScale);
         }

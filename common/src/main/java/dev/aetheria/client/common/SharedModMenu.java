@@ -80,9 +80,6 @@ public class SharedModMenu {
     private static final String[] SKY_STAR_SHAPES = {"vanilla", "square", "diamond", "cross", "starburst", "circle", "mixed"};
     private static final String[] SKY_STAR_COL_MODES = {"white", "realistic", "custom", "chroma"};
     private static final String[] SKY_MOON_PHASES = {"vanilla", "full", "waning", "quarter", "crescent", "new"};
-    private static final String[] SKY_PLANET_STYLES = {"classic", "mc_square", "minimal"};
-    private static final String[] SKY_GALAXY_STYLES = {"nebula", "stardust", "void_rift"};
-    private static final String[] SKY_AURORA_STYLES = {"curtain", "vertical_beams", "horizon_ribbon"};
     private static final String[] CLOUD_STYLES = {"realistic", "warm_gold", "cyber_aurora", "cotton_candy"};
     private static final String[] HIT_SOUND_TYPES = {"orb", "anvil", "bell", "amethyst", "click"};
     private static final String[] KILL_EFFECT_TYPES = {"none", "lightning", "sculk", "blood", "explosion", "void_implosion", "inferno", "frost_shatter", "sparkle"};
@@ -1350,8 +1347,6 @@ private String getCategoryIcon(String id) {
                 rows.add(colorRow("Day Zenith Color", "opt:sky_day_zenith"));
                 rows.add(colorRow("Day Horizon / Fog Color", "opt:sky_day_horizon"));
                 rows.add(sliderRow("Day Sky Brightness", "Scale overall daytime sky intensity (0.2x - 1.6x)", "sky_day_brightness", 0.2, 1.6, 0.05, false));
-                rows.add(boolRow("Minecraft Pixel Sky Style", "Use crisp Minecraft pixel-art stars, planets & clouds", "sky_pixel_style", true));
-                rows.add(boolRow("Stepped Horizon Bands", "Optional layered pixel sky bands near horizon", "sky_horizon_pixel_bands", false));
             }
             rows.add(accordionRow("sky_sun_set", "SUNRISE / SUNSET GLOW & FADING"));
             if (!foldedAccordions.contains("sky_sun_set")) {
@@ -1412,6 +1407,7 @@ private String getCategoryIcon(String id) {
             rows.add(accordionRow("sky_sunmoon", "SUN & MOON CUSTOMIZATION"));
             if (!foldedAccordions.contains("sky_sunmoon")) {
                 rows.add(boolRow("Show Sun", "Toggle Sun visibility", "sky_sun_show", true));
+                rows.add(boolRow("Force Square Minecraft Sun", "Draw crisp square Minecraft sun even over round-sun packs", "sky_square_sun", true));
                 rows.add(sliderRow("Sun Size", "Resize the Sun disc (0.3x - 3.5x)", "sky_sun_scale", 0.3, 3.5, 0.05, false));
                 rows.add(sliderRow("Sun Glow Halo", "Soft radial glow halo around the Sun (0% - 100%)", "sky_sun_halo", 0.0, 1.0, 0.05, false));
                 rows.add(colorRow("Sun Tint Color", "opt:sky_sun_color"));
@@ -4660,7 +4656,6 @@ rows.add(boolRow("Clean Sans-Serif Font", "Smooth crisp non-Minecrafty font", "u
             else if ("sky_moon_halo".equals(key)) def = 0.45;
             else if ("sky_aurora_alpha".equals(key)) def = 0.55;
             else if ("sky_aurora_height".equals(key)) def = 0.45;
-            else if ("sky_aurora_waves".equals(key)) def = 1.20;
             else if ("sky_img_alpha".equals(key)) def = 0.85;
             else if ("sky_img_speed".equals(key)) def = 0.25;
             else if ("sky_img_tilt".equals(key)) def = 0.0;

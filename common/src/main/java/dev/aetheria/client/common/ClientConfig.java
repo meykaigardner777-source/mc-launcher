@@ -530,7 +530,7 @@ public class ClientConfig {
         setDefaultOpt("bo_exact_shape", Boolean.TRUE); setDefaultOpt("bo_pulse", Boolean.FALSE); setDefaultOpt("bo_always_on_top", Boolean.FALSE);
         setDefaultOpt("amb_campfire_sparks", Boolean.TRUE); setDefaultOpt("amb_butterflies", Boolean.TRUE); setDefaultOpt("amb_snow_drifts", Boolean.TRUE);
         setDefaultOpt("amb_twilight_wisps", Boolean.TRUE); setDefaultOpt("amb_storm_fx", Boolean.TRUE);
-        setDefaultOpt("sky_enabled", Boolean.FALSE); setDefaultOpt("sky_preset", "midnight_nebula"); setDefaultOpt("sky_pixel_style", Boolean.TRUE); setDefaultOpt("sky_horizon_pixel_bands", Boolean.FALSE); setDefaultOpt("sky_constellations", Boolean.FALSE); setDefaultOpt("sky_planet_style", "classic"); setDefaultOpt("sky_galaxy_style", "nebula"); setDefaultOpt("sky_aurora_style", "curtain"); setDefaultOpt("sky_aurora_waves", Double.valueOf(1.2));
+        setDefaultOpt("sky_enabled", Boolean.FALSE); setDefaultOpt("sky_preset", "midnight_nebula"); setDefaultOpt("sky_square_sun", Boolean.TRUE);
         setDefaultOpt("sky_day_zenith", "#2563eb"); setDefaultOpt("sky_day_horizon", "#93c5fd"); setDefaultOpt("sky_day_brightness", Double.valueOf(1.0));
         setDefaultOpt("sky_sunset_show", Boolean.TRUE); setDefaultOpt("sky_sunset_color", "#fb923c"); setDefaultOpt("sky_sunset_intensity", Double.valueOf(1.15)); setDefaultOpt("sky_sunset_spread", Double.valueOf(1.10));
         setDefaultOpt("sky_fade_curve", Double.valueOf(1.0)); setDefaultOpt("sky_night_zenith", "#050816"); setDefaultOpt("sky_night_horizon", "#172554"); setDefaultOpt("sky_night_brightness", Double.valueOf(1.0));

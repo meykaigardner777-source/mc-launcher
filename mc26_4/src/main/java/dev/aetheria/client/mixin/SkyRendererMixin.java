@@ -83,7 +83,12 @@ public class SkyRendererMixin {
             poseStack.scale(sc, 1.0F, sc);
             aetheria$sunPushed = true;
         }
-        SkyboxEngine.renderCelestialOverlay(renderPass, poseStack, true, rainBrightness);
+        boolean forceSquare = cfg.getBool("sky_square_sun", true);
+        SkyboxEngine.renderCelestialOverlay(renderPass, poseStack, true, rainBrightness, forceSquare);
+        if (forceSquare) {
+            if (aetheria$sunPushed) { poseStack.popPose(); aetheria$sunPushed = false; }
+            ci.cancel();
+        }
     }
 
     @Inject(method = "renderSun(Lcom/mojang/renderpearl/api/commands/RenderPass;FLcom/mojang/blaze3d/vertex/PoseStack;)V", at = @At("RETURN"), require = 0)
@@ -106,7 +111,7 @@ public class SkyRendererMixin {
             poseStack.scale(sc, 1.0F, sc);
             aetheria$moonPushed = true;
         }
-        SkyboxEngine.renderCelestialOverlay(renderPass, poseStack, false, rainBrightness);
+        SkyboxEngine.renderCelestialOverlay(renderPass, poseStack, false, rainBrightness, false);
     }
 
     @Inject(method = "renderMoon(Lcom/mojang/renderpearl/api/commands/RenderPass;Lnet/minecraft/world/level/MoonPhase;FLcom/mojang/blaze3d/vertex/PoseStack;)V", at = @At("RETURN"), require = 0)
